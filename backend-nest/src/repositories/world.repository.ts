@@ -162,6 +162,21 @@ export const worldRepository = {
   },
 
   /**
+   * R2 — Riga del mondo **senza regioni**: chi crea una partita ha bisogno di
+   * `start_date` e `template_id`, non di idratare migliaia di geometrie sul
+   * percorso del POST. La lettura completa resta dentro il bootstrap, dove il
+   * tempo è già contato dalla finestra del client.
+   */
+  findMeta: (id: string): WorldRecord | null => (db.prepare('SELECT * FROM worlds WHERE id = ?').get(id) as WorldRecord | undefined) ?? null,
+
+  /** R2 — Una sola regione **del mondo indicato**, senza caricare il mondo:
+   *  la scelta del giocatore (l'id da solo non basta: due mondi possono
+   *  condividere un id di provincia). */
+  findRegion: (worldId: string, regionId: string): { id: string; name: string; owner: string; color: string } | null =>
+    (db.prepare('SELECT id, name, owner, color FROM world_regions WHERE world_id = ? AND id = ?').get(worldId, regionId) as
+      { id: string; name: string; owner: string; color: string } | undefined) ?? null,
+
+  /**
    * Solo il `template_id` (preset) del mondo, **senza** caricare le regioni.
    * `findById` include `regions` (migliaia di geometrie): chi deve solo leggere
    * il template — es. i filoni del preset — non deve pagarne il costo.

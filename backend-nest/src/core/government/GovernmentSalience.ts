@@ -1,6 +1,6 @@
 /** Pure salience policy: snapshots remain readable; only actionable facts become agenda. */
 import type { Figure, GovernmentAgendaInput, VoiceUrgency } from './GovernmentAgenda';
-import { formatGovernmentNumber, governmentFigureValue } from './GovernmentNumberFormat';
+import { coverageFigure, formatCoverageMonths, formatGovernmentNumber, governmentFigureValue } from './GovernmentNumberFormat';
 
 /** Unknown inputs stay unknown: absence is not zero, peace, or a baseline. */
 export interface GovernmentSalienceContext {
@@ -119,7 +119,7 @@ export function evaluateGovernmentSalience(input: GovernmentAgendaInput): {
   const militaryFigures: Figure[] = [];
   let priority: DefenceCondition['priority'] = 'change';
   let urgency: VoiceUrgency = 'urgente';
-  if (finite(context?.readinessPct) && context.readinessPct <= 50 && !context.initialReadinessEstimate) {
+  if (finite(context?.readinessPct) && context.readinessPct < 50 && !context.initialReadinessEstimate) {
     priority = 'readiness';
     militaryReasons.push(`La prontezza operativa delle forze è ${fmt(context.readinessPct)}%, sotto la soglia operativa di revisione del 50%.`);
     militaryFigures.push(fact('Prontezza', context.readinessPct, '%', 'salience.readinessPct'));
@@ -147,8 +147,14 @@ export function evaluateGovernmentSalience(input: GovernmentAgendaInput): {
   if (finite(context?.supplyCoverageMonths) && context.supplyCoverageMonths < 1) {
     if (priority === 'change') priority = 'operations';
     urgency = 'critica';
-    militaryReasons.push(`La copertura dei rifornimenti è ${fmt(context.supplyCoverageMonths)} mesi, inferiore a un mese.`);
-    militaryFigures.push(fact('Copertura rifornimenti', context.supplyCoverageMonths, 'mesi', 'salience.supplyCoverageMonths'));
+    // C13: sotto il mese la copertura si dice in giorni. «0 mesi» per 1,4 giorni
+    // di carburante nascondeva proprio la magnitudine del caso critico.
+    militaryReasons.push(`La copertura dei rifornimenti è di ${formatCoverageMonths(context.supplyCoverageMonths)}, sotto il mese di margine.`);
+    const supply = coverageFigure(context.supplyCoverageMonths);
+    militaryFigures.push({
+      label: 'Copertura rifornimenti', value: supply.value, unit: supply.unit,
+      basis: { kind: 'measured', source: 'salience.supplyCoverageMonths' },
+    });
   }
   if (finite(input.defence?.mobilized) && input.defence.mobilized >= 1000) {
     if (priority === 'change') priority = 'mobilization';

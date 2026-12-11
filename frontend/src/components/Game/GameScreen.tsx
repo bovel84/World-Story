@@ -63,6 +63,7 @@ import {
 import type { ActiveModule } from '../../stores/moduleState';
 import { buildThematicMapModel } from '../Map/thematicMapModel';
 import { assetsForStatus } from '../Map/mapThematicContext';
+import { WaitElapsed } from './WaitElapsed';
 
 export interface GameScreenProps {
   nation: NationSnapshot;
@@ -77,7 +78,7 @@ export interface GameScreenProps {
 export function GameScreen({ nation, timeline, feed, orders, playback, advance, shell }: GameScreenProps) {
   // P02 — La seduta del gabinetto arriva dall'hook degli ordini, non dallo
   // store della bozza: è una lettura del Governo, non una proprietà del testo.
-  const { cabinet, cabinetLoading, cabinetError, loadCabinet, queuePlayerAction } = orders;
+  const { cabinet, cabinetLoading, cabinetError, loadCabinet, queuePlayerAction, refreshPendingActions } = orders;
   const {
     currentGame, currentWorld, selectedRegion, setSelectedRegion, setCurrentGame, setCurrentWorld,
     setHistory, pendingActions, changedRegions, history: actionHistory,
@@ -458,6 +459,7 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
         sessionLoading={cabinetLoading}
         sessionError={cabinetError}
         onQueueOrder={queuePlayerAction}
+        onRefreshPendingActions={refreshPendingActions}
         pendingActions={pendingActions}
         nationalName={nationalName}
         onWithdrawOrder={id => void orders.removeQueuedAction(id)}
@@ -554,9 +556,17 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
           )}
           <CompactBriefing briefing={briefing} onOpenDossier={() => openModule('nation')} />
           {shell.isProcessingTurn && (
-            <div className="turn-progress-banner" role="status" aria-live="polite">
+            <div className="turn-progress-banner">
               <span className="turn-progress-spinner" aria-hidden="true" />
-              <span className="turn-progress-text">{shell.turnProgress || 'Elaborazione mossa...'}</span>
+              <span className="turn-progress-text" role="status" aria-live="polite">{shell.turnProgress || 'Elaborazione mossa...'}</span>
+              {/* Fase del job indipendente: non sostituisce SSE né ack locali. */}
+              {shell.turnJobPhase && (
+                <span className="turn-job-phase" role="status" aria-live="polite" data-turn-job-phase>
+                  {shell.turnJobPhase}
+                </span>
+              )}
+              {/* Fuori dalla live region: il tempo non viene annunciato ad ogni tick. */}
+              <WaitElapsed />
               <button
                 className="btn-intervene"
                 onClick={advance.handleIntervene}

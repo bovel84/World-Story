@@ -31,6 +31,7 @@
 
 import { indexPolities } from '../core/simulation/npc-policy';
 import { materializeNpcMilitary } from '../core/simulation/OperationalState';
+import { npcEstimatedMilitaryProfile } from '../core/simulation/NpcInitialProfiles';
 import { militaryPersistenceRepository } from '../repositories';
 import { countryInitialProfiles } from '../repositories/country-initial-profile.repository';
 import type { MaterialFulfillment, ResourceStock } from '../core/simulation/MaterialEconomy';
@@ -101,6 +102,9 @@ export interface WarFrontContext {
   adoptArsenal?(polityId: string, units: Record<string, number>): void;
   /** Scarta gli arsenali RAM se un refresh derivato post-commit fallisce. */
   invalidateArsenalCache?(): void;
+  /** Data d'inizio del mondo: ancora **strict** del profilo usato dal seed
+   *  NPC (una riga di un'altra epoca non appartiene a questa partita). */
+  startDate?(): string;
   /** Turno corrente, per la riga dell'arsenale (facoltativo). */
   currentTurn?(): number;
   /** Nota nazionale: il giocatore legge il perché di un fatto, non un silenzio. */
@@ -803,7 +807,7 @@ export class WarFrontService {
       const assigned = equipmentQuantity(equipment, rifleEquipmentId());
       const covered = unitStatusFromCoverage({ assigned, required: requiredRifles });
       const status: MilitaryUnitState['status'] = personnel < organic ? 'degraded' : covered;
-      const readiness = unitReadiness({ unit: { ...unit, personnel, equipment, status }, epoch });
+      const readiness = unitReadiness({ unit: { ...unit, personnel, equipment, status }, epoch, date });
       events.push(`🎖️ «${unit.name}» rientra in linea: reparto di nuovo ${status === 'operational' ? 'operativo' : 'inquadrato'} dopo il ripiegamento (uomini e pezzi invariati).`);
       return { ...unit, status, readiness, updatedDate: date };
     });
@@ -861,16 +865,30 @@ export class WarFrontService {
       for (const front of frontsOfPolity) for (const regionId of front.regionIds) frontRegionIds.add(String(regionId));
       const formations = Math.max(0, Math.round(Number(this.ctx.formationsForPolity?.(polityId) ?? 0)));
       const depotBefore = { ...(this.ctx.depotForPolity?.(polityId) || {}) };
+      const profile = countryInitialProfiles.get(this.ctx.gameId, polityId);
+      // Solo la **prima** materializzazione e solo con la sezione militare
+      // **esplicitamente** stimata (`llm-estimate` nella provenienza per
+      // sezione): i reparti iniziali ricevono la stessa assegnazione del
+      // giocatore (`equipBootstrapForces`) e l'ancora di prontezza. Il ripiego
+      // legacy sulla fonte complessiva (`historical+map`) non apre questo
+      // percorso: quei profili non hanno un deposito seminato dal bootstrap.
+      // La guardia è strict anche su polity e data d'inizio: un profilo
+      // iniettato o di un'altra epoca non alimenta il seed.
+      const estimate = mine.length === 0
+        ? npcEstimatedMilitaryProfile(profile, polityId, this.ctx.startDate?.())
+        : null;
+      const estimatedProfile = estimate ?? undefined;
       const seed = materializeNpcMilitary({
         polityId,
         epoch: this.epoch(),
         date: this.ctx.currentDate(),
         formations,
-        activePersonnel: countryInitialProfiles.get(this.ctx.gameId, polityId)?.military.activePersonnel,
+        activePersonnel: profile?.military.activePersonnel,
         regions: this.ctx.polityRegionsFor?.(polityId) || [],
         frontRegionIds: [...frontRegionIds],
         depot: depotBefore,
         existing: mine,
+        ...(estimatedProfile ? { estimatedProfile } : {}),
       });
       // Nessun reparto e nessuna formazione da convertire: la polity resta legacy.
       if (mine.length === 0 && seed.createdUnitIds.length === 0) continue;
@@ -1021,7 +1039,7 @@ export class WarFrontService {
             }),
             updatedDate: date,
           } as MilitaryUnitState;
-          return { ...refreshed, readiness: unitReadiness({ unit: refreshed, epoch }) };
+          return { ...refreshed, readiness: unitReadiness({ unit: refreshed, epoch, date }) };
         });
 
       // Il primo passaggio persiste il seed anche senza trasferimenti. Dopo il

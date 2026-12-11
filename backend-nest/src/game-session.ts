@@ -11,14 +11,19 @@ import { RegionGeometryService } from './game/RegionGeometryService';
 import { MilitaryService, createProductionNotices, type ProductionNotices } from './game/MilitaryService';
 import { OrderExecutionService, type PendingAction } from './game/OrderExecutionService';
 import { LLMRouter } from './llm';
-import { CountryInitialProfileError, buildCountryInitialProfile, generateCountryInitialProfile, countryProfileRegions, validateCountryInitialProfile, type CountryInitialProfile } from './core/simulation/CountryInitialProfile';
+import { CountryInitialProfileError, buildCountryInitialProfile, describeCountryProfileProvenance, generateCountryInitialProfile, countryProfileRegions, validateCountryInitialProfile, mapPopulationsAreModern, militaryEstimateConstraints, COUNTRY_BOOTSTRAP_SECTION_MAX_TOKENS, type CountryInitialProfile, type CountryProfileInput } from './core/simulation/CountryInitialProfile';
+import { BootstrapBusyError, BOOTSTRAP_WINDOW_EXHAUSTED_MESSAGE, bootstrapWindowExhausted } from './game/BootstrapQueue';
 import { countryInitialProfiles, type CountryInitialProfilesSnapshot } from './repositories/country-initial-profile.repository';
+import { npcInitialEstimates } from './repositories/npc-initial-estimate.repository';
+import { selectNpcCandidates, npcEstimatedMilitaryProfile, type NpcEstimateBasis } from './core/simulation/NpcInitialProfiles';
+import { estimateNpcProfiles, NPC_ESTIMATE_SYSTEM, type NpcEstimateCandidate } from './game/NpcInitialEstimateService';
 import type { WorldStateOptions } from './core/simulation/WorldStateEngine';
 import { GameController } from './agents';
 import { PromptBuilder, PromptEngine } from './prompt-builder';
 import { buildMinisterWorldContext } from './prompts/national-context';
 import { buildMinisterOpeningBrief, renderMinisterOpening, type SituationBrief } from './core/government/MinisterOpening';
 import { memorySection } from './core/government/MinisterMemory';
+import { governmentReplyText, MinisterReplyUnusableError } from './core/government/MinisterReplyText';
 import {
   arsenalRepository, worldRepository, gameRepository, relationshipRepository, chatRepository, nationalAccountRepository, operationalObjectRepository, type PressureRecord, type CrisisStateRecord, type CrisisSnapshot, type OperationalObjectsSnapshot, type ArsenalSnapshot } from './repositories';
 import { captureEconomicSnapshot } from './repositories/economy-snapshot.repository';
@@ -29,14 +34,18 @@ import { NationStateService } from './game/NationStateService';
 import { SimulationCoordinator } from './game/SimulationCoordinator';
 import { WorldMutationService } from './game/WorldMutationService';
 import { GameDataService } from './game/GameDataService';
-import { buildVerifiedWorldSnapshot, type VerifiedWorldSnapshot } from './core/government/VerifiedWorldSnapshot';
+import { buildVerifiedWorldSnapshot, type VerifiedWorldGameData, type VerifiedWorldSnapshot } from './core/government/VerifiedWorldSnapshot';
+import { buildCouncilMemoryView, type CouncilMemoryView } from './core/government/CouncilMemoryView';
+import { projectCouncilProposals, type CouncilProposalContext, type CouncilProposalView } from './core/government/CouncilProposalView';
 import { readPreviousVerifiedWorldSnapshot } from './core/government/VerifiedWorldSnapshotHistory';
-import { derivedInfrastructureObjects } from './core/simulation/DerivedInfrastructure';
+import { derivedInfrastructureObjects, mergeDerivedObjects } from './core/simulation/DerivedInfrastructure';
 import { renderRealityConcerns } from './core/government/RealitySignals';
+import { presetGovernments } from './game/PresetGovernments';
 import { buildRealityAdvisorContext, guardRealityAdvisorOutput, verifiedRequestCorrection, renderSignedActs, advisorOpeningRequest, isAdvisorBriefingRequest, isAdvisorAdditionalProposalsRequest, withAdvisorStrategicContext, type RealityAdvisorContext, type RealityAdvisorResult } from './core/government/RealityAdvisor';
 import { generateHistoricalBaseline, awaitHistoricalBaseline, renderPolityHistoricalBaselines, type PolityHistoricalBaseline } from './core/government/HistoricalBaseline';
-import { advisorReplyWithProposals, parseAdvisorResponse, resolveFocusSituation } from './core/government/AdvisorSituations';
-import { resolveCouncilIssue, type CouncilIssue } from './core/government/CouncilIssue';
+import { advisorReplyWithProposals, parseAdvisorResponse, resolveFocusSituation, type AdvisorResponse } from './core/government/AdvisorSituations';
+import { advisorBriefingEngine, mergePaxBriefingMemory, paxBriefingMemory, type PaxBriefingMemory } from './core/government/PaxBriefing';
+import { resolveCouncilIssue, MAX_BRIEFING_COUNCIL_ISSUES, type CouncilIssue } from './core/government/CouncilIssue';
 import type { CurrentReactionAction } from './core/simulation/ReactionContext';
 import { WorldIntelService } from './game/WorldIntelService';
 import { NpcTurnService } from './game/NpcTurnService';
@@ -59,18 +68,20 @@ import { readGovernmentDossier } from './core/government/GovernmentDossier';
 import { briefingFor, openingMessage } from './core/government/MinisterChat';
 import { mandateFor, type MinisterMemory, type MinisterMemoryScope } from './core/government/MinisterMemory';
 import { ministerMemoryRepository } from './repositories/minister-memory.repository';
+import { councilProposalRepository } from './repositories/council-proposal.repository';
 import { getJevConfig } from './core/government/jev/jev.config';
 import type { FactionMemoryEvent } from './core/simulation/FactionMemory';
 import { commitmentsWorthAttention, type Commitment } from './core/simulation/Commitments';
 import type { CommitmentResult } from './game/CommitmentService';
 import { NpcAgendaService } from './game/NpcAgendaService';
 import { buildStorylineSeeds } from './game/StorylineSeeding';
+import { activeStorylines } from './scenario/storylines';
 import { loadPreset } from './utils/preset-loader';
 import { generateNationSituation, renderNationSituation, type NationSituationRecord } from './core/government/NationSituation';
 import type { Storyline, StorylinesFile } from './scenario/storylines';
 import { CommitmentService } from './game/CommitmentService';
 import type { GovernmentVoices } from './prompts/government';
-import { annualDebtServiceMld, creditHeadroom, debtOf, issueSovereignDebt, type MaterialFulfillment, type ResourceStock } from './core/simulation/MaterialEconomy';
+import { annualDebtServiceMld, creditHeadroom, debtOf, issueSovereignDebt, MATERIAL_STOCK_KEYS, type MaterialFulfillment, type MaterialNeeds, type ResourceStock } from './core/simulation/MaterialEconomy';
 import {
   projectProgress, stableRoll,
 } from './core/simulation/MilitaryProduction';
@@ -386,6 +397,8 @@ function worldInitialAccounts(worldId: string): Record<string, NationalAccount> 
     accounts = WorldStateEngine.accounts(regions, {
       modernFacts: hasModernReferenceFacts(startDate),
       startDate,
+      // R5 — La forma di governo è quella dichiarata dal preset del mondo.
+      governmentsByPolity: presetGovernments(worldRepository.getTemplateId(worldId)),
     });
   } catch (error) {
     console.warn('[GameSession] Dati iniziali del mondo non disponibili:', error);
@@ -629,13 +642,21 @@ export class GameSession {
       // Il punto storico porta anche il magazzino materiale: così il Dossier può
       // mostrare come cresce o cala la tesoreria senza inventare serie.
       const payload: Record<string, unknown> = { ...account };
-      if (!this.isStrictGame()) {
-        try {
-          const stock = this.resourceStock(this.playerPolityId);
+      try {
+        const stock = this.resourceStock(this.playerPolityId);
+        if (!this.isStrictGame()) {
           payload.money = Number(stock.money) || 0;
           payload.debt = Math.round(debtOf(stock) * 100) / 100;
-        } catch { /* magazzino non disponibile: il punto resta contabile */ }
-      }
+        }
+        // C4 — La storia porta le **stesse** scorte e la stessa lettura
+        // alimentare del motore: senza, ogni delta di cibo, armamenti o
+        // carburante resta ignoto e il Consigliere non può dire «le scorte
+        // sono calate» né «la produzione non copre il consumo».
+        payload.stock = Object.fromEntries(MATERIAL_STOCK_KEYS.map(key => [key, stock[key]]));
+        const food = this.nationState.foodSituation(account);
+        payload.foodCoverageMonths = food.coverageMonths;
+        payload.foodMonthlyBalance = food.monthlyBalance;
+      } catch { /* magazzino non disponibile: il punto resta contabile */ }
       nationalAccountRepository.append(this.id, branchId, this.playerPolityId, this.currentTurn, date, payload);
     } catch (error) {
       console.warn('[GameSession] Impossibile registrare lo storico dei conti:', error);
@@ -793,15 +814,7 @@ export class GameSession {
       // P4 — fabbisogno militare **per polity**: il giocatore usa l'overlay degli
       // oggetti, una NPC materializzata usa i **suoi** reparti (period = base ×
       // ordine, structural = base di pace). Nessun doppio conteggio col legacy.
-      persistentMilitaryNeedsForPolity: polityId => {
-        try {
-          const store = this.operationalStoreFor();
-          if (store.unitsForPolity(polityId).length === 0) return null;
-          return { period: store.militaryNeedsForPolity(polityId), structural: store.baseMilitaryNeedsForPolity(polityId) };
-        } catch {
-          return null;
-        }
-      },
+      persistentMilitaryNeedsForPolity: polityId => this.persistentMilitaryNeedsForPolity(polityId),
     });
     const projectLines = this.advanceProjects(days, asOfDate);
     // Un cantiere dichiarato non resta un cantiere per sempre: alla data
@@ -877,8 +890,8 @@ export class GameSession {
   }
 
   /** Magazzino già noto, senza seminarlo (implementazione in NationStateService). */
-  private peekResourceStock(polityId: string): ResourceStock | null {
-    return this.nationState.peekResourceStock(polityId);
+  private peekResourceStock(polityId: string, options: { repair?: boolean } = {}): ResourceStock | null {
+    return this.nationState.peekResourceStock(polityId, options);
   }
 
   /** Magazzino materiale della polity (implementazione in NationStateService). */
@@ -892,10 +905,24 @@ export class GameSession {
       const profiles = this.initialProfileBook();
       const world = worldRepository.findById(this.worldId);
       this.initialAccountsCache = Object.keys(profiles).length && world
-        ? WorldStateEngine.accounts(countryProfileRegions(world.regions, world.start_date || '1951-01-01'), { startDate: world.start_date, modernFacts: hasModernReferenceFacts(world.start_date), initialProfiles: profiles })
+        ? WorldStateEngine.accounts(countryProfileRegions(world.regions, world.start_date || '1951-01-01'), { startDate: world.start_date, modernFacts: hasModernReferenceFacts(world.start_date), initialProfiles: profiles, governmentsByPolity: this.governmentsByPolity() })
         : worldInitialAccounts(this.worldId);
     }
     return this.initialAccountsCache;
+  }
+
+  /**
+   * R5 — Forme di governo del preset del mondo, lette una volta per sessione
+   * (il file non cambia a runtime; `presetGovernments` è già memoizzato per
+   * template). Il registro statico resta il ripiego per ciò che il preset non
+   * dichiara: la scheda paese non dice «non registrata» un dato che ha.
+   */
+  private presetGovernmentsBook: Readonly<Record<string, string>> | null = null;
+  private governmentsByPolity(): Readonly<Record<string, string>> {
+    if (!this.presetGovernmentsBook) {
+      this.presetGovernmentsBook = presetGovernments(worldRepository.getTemplateId(this.worldId));
+    }
+    return this.presetGovernmentsBook;
   }
 
   /**
@@ -922,6 +949,7 @@ export class GameSession {
       modernFacts: hasModernReferenceFacts(this.worldStartDate),
       startDate: this.worldStartDate,
       initialProfiles: profiles,
+      governmentsByPolity: this.governmentsByPolity(),
       forceCountsByPolity: liveCounts,
       taxRateByPolity: this.taxRatePct !== null && this.playerPolityId
         ? { [this.playerPolityId]: this.taxRatePct }
@@ -1515,6 +1543,47 @@ export class GameSession {
   }
 
   /**
+   * Fabbisogno militare **canonico** di una polity: i suoi reparti persistiti
+   * (materializzazione lazy compresa) e la base di pace. È l'unica derivazione:
+   * tick, semina delle scorte e tetto del magazzino leggono questa.
+   */
+  private persistentMilitaryNeedsForPolity(polityId: string): { period: MaterialNeeds; structural: MaterialNeeds } | null {
+    try {
+      const store = this.operationalStoreFor();
+      if (store.unitsForPolity(polityId).length === 0) return null;
+      return { period: store.militaryNeedsForPolity(polityId), structural: store.baseMilitaryNeedsForPolity(polityId) };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Stessa grandezza, sui soli reparti **già persistiti**: lettura pura, senza
+   * materializzare lo stato militare. La usano le letture (peek dei conti).
+   */
+  private persistedMilitaryNeedsForPolity(polityId: string): MaterialNeeds | null {
+    try {
+      return this.operationalStoreFor().persistedStructuralMilitaryNeeds(polityId);
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Fabbisogno **del periodo** dei soli reparti persistiti, in sola lettura:
+   * stesso gancio, stesso stato, ma con il coefficiente d'ordine che il tick
+   * applica davvero. La usano le letture che devono misurare la copertura reale
+   * (prompt e segnali), mai una scrittura.
+   */
+  private persistedPeriodMilitaryNeedsForPolity(polityId: string): MaterialNeeds | null {
+    try {
+      return this.operationalStoreFor().persistedPeriodMilitaryNeeds(polityId);
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * Store dello stato proprio degli oggetti (impianti, navi, flotte, cantieri,
    * equipaggi). Il **seed lazy** avviene qui, una volta sola, dagli aggregati
    * correnti: non cambia il risultato nazionale (le navi escono dal deposito,
@@ -1558,6 +1627,9 @@ export class GameSession {
           return capacity.blocked ? 0 : capacity.overflowFactor;
         },
         saveArmies: armies => this.saveArmiesForSession(armies),
+        // I mondi strict hanno inventari authored: il bootstrap dal profilo
+        // (mezzi, province, prontezza) non si applica.
+        isStrictGame: () => this.isStrictGame(),
         onWarn: (label, error) => console.warn(`[GameSession] ${label}:`, error),
       });
     }
@@ -1901,7 +1973,10 @@ export class GameSession {
    * sulla nazione entra davvero nei numeri che il motore usa (economia,
    * produzione, credito, dossier).
    */
-  private sessionAccounts(regions?: Iterable<RegionState>): Record<string, NationalAccount> {
+  private sessionAccounts(
+    regions?: Iterable<RegionState>,
+    options: { repairStock?: boolean } = {},
+  ): Record<string, NationalAccount> {
     const opts = this.worldStateOptions();
     // Le regioni di un mondo storico sono migliaia: `WorldStateEngine.accounts`
     // le aggrega tutte (~35 ms misurati) e questa lettura è richiesta molte
@@ -1938,8 +2013,9 @@ export class GameSession {
       // Il magazzino del giocatore è sempre noto (anche da DB). Quello degli NPC
       // si legge solo se già in cache: un tick lo popola per tutte le nazioni,
       // e così una lettura dei conti non diventa N query al database.
+      // `repairStock: false` è la lettura che non deve bonificare né scrivere.
       const stock = polityId === this.playerPolityId
-        ? this.peekResourceStock(polityId)
+        ? this.peekResourceStock(polityId, { repair: options.repairStock !== false })
         : this.nationState.peekStockCached(polityId);
       if (!stock) return null;
       const revenue = Math.abs(Number(base?.monthlyRevenue) || 0) * 12;
@@ -2072,6 +2148,9 @@ export class GameSession {
       gameId: this.id,
       playerPolityId: () => this.playerPolityId,
       currentDate: () => this.currentDate,
+      // Ancora strict del profilo NPC: la riga deve essere di questa partita e
+      // di questa data d'inizio, non di un'altra epoca.
+      startDate: () => this.worldStartDate,
       epoch: () => this.military.epoch(),
       operationalObjects: () => this.operationalStoreFor(),
       regions: () => this.regions,
@@ -2146,6 +2225,15 @@ export class GameSession {
       // TIME-STEP: nel substep l'estrazione è già nel silo (`monthlyExtraction:
       // false`), nella lettura del Dossier no.
       materialOverlay: (options?: { monthlyExtraction?: boolean; stepDays?: number }) => this.operationalStoreFor().materialFlow(options),
+      // OP-OBJECTS PERSISTENT: le scorte militari iniziali nascono dai reparti
+      // reali, non dal fabbisogno legacy del conto. Stessa grandezza del tick e
+      // dell'allarme dei rifornimenti (una sola contabilità): il gancio canonico
+      // per le scritture, la lettura pura dei reparti persistiti per i peek.
+      persistentMilitaryNeedsForPolity: polityId => this.persistentMilitaryNeedsForPolity(polityId),
+      persistedMilitaryNeedsForPolity: polityId => this.persistedMilitaryNeedsForPolity(polityId),
+      // Solo l'ancora di prontezza iniziale: nessuna seconda derivazione del
+      // fabbisogno passa da qui.
+      operationalObjects: () => this.operationalStoreFor(),
     });
     this.gameData = new GameDataService({
       gameId: this.id,
@@ -2168,6 +2256,13 @@ export class GameSession {
       peekArsenal: polityId => this.military.peekArsenal(polityId),
       resourceStock: polityId => this.resourceStock(polityId),
       resourceLedger: polityId => this.resourceLedger(polityId),
+      // C6 — il prompt legge la stessa grandezza dei segnali, senza
+      // materializzare reparti: la fotografia dei soli reparti persistiti.
+      persistedMilitaryNeedsForPolity: polityId => this.persistedMilitaryNeedsForPolity(polityId),
+      // Round 2 — la **copertura** si misura sul fabbisogno del periodo (quello
+      // che il tick sottrae e che i segnali confrontano con le scorte), mentre
+      // il tetto dei magazzini resta sulla base strutturale di pace.
+      persistedPeriodMilitaryNeedsForPolity: polityId => this.persistedPeriodMilitaryNeedsForPolity(polityId),
       modifiersFor: polityId => this.modifiersFor(polityId),
       productionOrders: () => this.getProduction().orders,
       governmentVoices: () => this.governmentVoices,
@@ -2212,6 +2307,8 @@ export class GameSession {
       mentionedNpcPolityIds: texts => this.mentionedNpcPolityIds(texts),
       eventDetail: event => this.eventDetail(event),
       arsenalUnits: polityId => this.military.arsenalUnits(polityId),
+      nationalArsenalUnits: polityId => this.military.nationalUnits(polityId),
+      applyArsenalAttrition: (polityId, intensity) => this.military.applyArsenalAttrition(polityId, intensity),
       saveArsenal: (polityId, units) => this.military.saveArsenal(polityId, units),
       resourceStock: polityId => this.resourceStock(polityId),
       saveResourceStock: (polityId, stock) => this.saveResourceStock(polityId, stock),
@@ -2348,7 +2445,7 @@ export class GameSession {
       withLock: fn => this.withLock(fn),
     });
     this.bootstrap = new SessionBootstrapService({
-      initializeCountryProfiles: estimate => this.initializeCountryProfiles(estimate),
+      initializeCountryProfiles: (estimate, deadlineAt) => this.initializeCountryProfiles(estimate, deadlineAt),
       gameId: this.id,
       worldId: this.worldId,
       state: this.state,
@@ -2360,6 +2457,7 @@ export class GameSession {
       restoreEnding: () => this.restoreEnding(),
       seedInitialResources: () => this.seedInitialResources(),
       materializeDerivedInfrastructure: () => this.materializeDerivedInfrastructure(),
+      recordAccountSnapshot: date => this.recordAccountSnapshot(date),
       syncRegionsToDB: () => this.syncRegionsToDB(),
       revivePausedRunFromRow: row => this._revivePausedRunFromRow(row),
     });
@@ -2462,7 +2560,10 @@ export class GameSession {
       for (const [regionId, objects] of additions) {
         const region = this.regions.get(regionId);
         if (!region) continue;
-        region.objects = [...(region.objects ?? []), ...objects];
+        // Upsert per id: se la capacità del conto cresce, l'oggetto derivato
+        // della regione viene **sostituito** (livello totale), non duplicato
+        // con lo stesso `derived-<type>-<region>`.
+        region.objects = mergeDerivedObjects(region.objects, objects);
       }
       this.syncRegionsToDB();
     } catch (error) {
@@ -2476,6 +2577,9 @@ export class GameSession {
     const gameData = this.buildGameData();
     const branchId = gameRepository.getHeadBranch(this.id);
     const operationalRows = operationalObjectRepository.list(this.id);
+    // Una sola lettura del motore per copertura e saldo alimentare: l'allarme
+    // giudica le scorte **e** la produzione, non solo le settimane di magazzino.
+    const food = this.nationState.foodSituation();
     const profile = countryInitialProfiles.get(this.id, this.playerPolityId);
     const initialReadinessPct = profile && this.currentDate === profile.startDate
       && this.operationalStoreFor().initialReadinessUnchangedFromRows(operationalRows)
@@ -2487,8 +2591,14 @@ export class GameSession {
       // legacy capacity into synthetic facilities/armies on first access.
       operationalRows,
       initialReadinessPct,
+      // Round 2 — la copertura dei segnali si misura sullo stesso fabbisogno del
+      // periodo che il prompt mostra; `null` senza reparti persistiti, così si
+      // resta sui `monthlyNeeds` registrati.
+      periodMilitaryNeeds: this.persistedPeriodMilitaryNeedsForPolity(this.playerPolityId),
       commitments: this.commitments.all(),
-      foodCoverageMonths: this.nationState.foodCoverageMonths(),
+      foodCoverageMonths: food.coverageMonths,
+      foodMonthlyBalance: food.monthlyBalance,
+      foodMonthsToEmpty: food.monthsToEmpty,
       decisions: gameRepository.listPressures(this.id).map(record => ({
         id: record.id, title: record.title, status: record.status,
         resolution: record.resolution, resolvedDate: record.resolvedDate, createdTurn: record.createdTurn,
@@ -2508,6 +2618,149 @@ export class GameSession {
     });
     snapshot.dossier = readGovernmentDossier(snapshot);
     return snapshot;
+  }
+
+  /**
+   * Task 1 — La memoria del Consiglio, in sola lettura.
+   *
+   * Il ramo è quello head, il mandato è derivato server-side dal governo in
+   * carica, e i record sono letti per sedia dallo store esistente. Il modello
+   * puro non tocca il database: questo adapter raccoglie solo fonti canoniche
+   * già presenti nella sessione.
+   *
+   * Round 2 — **Nessuno snapshot caldo.** `getVerifiedWorldSnapshot()` passa da
+   * `GameDataService.build()`, che materializza scorte (`resourceStock`),
+   * crisi (`peekCrisis`), arsenali e relazioni. Qui si costruisce il sottoinsieme
+   * minimo di `VerifiedWorldGameData` che il costruttore puro usa davvero:
+   * conto del giocatore, nome, data/turno, risultati già raccolti, coda corrente
+   * e sola scorta **già nota** (lettura non riparante). Nessun seed, nessuna
+   * bonifica d'epoca, nessuna chiamata al provider.
+   */
+  getCouncilMemoryView(): CouncilMemoryView {
+    const polityId = this.playerPolityId;
+    // Un solo conto, con lo stesso overlay dei modificatori del governo; la
+    // scorta in sola lettura non ripara righe legacy né ne crea di nuove.
+    const accounts = this.sessionAccounts(undefined, { repairStock: false });
+    const account = accounts[polityId] ?? null;
+    const pending = this.getPendingActions();
+    const gameData: VerifiedWorldGameData = {
+      id: this.id,
+      currentDate: this.currentDate,
+      currentTurn: this.currentTurn,
+      playerPolityId: polityId,
+      playerPolityName: this.publicPolityName(polityId),
+      worldState: {
+        ...(account ? { accounts: { [polityId]: account } } : {}),
+        resources: { stock: this.peekResourceStock(polityId, { repair: false }) ?? undefined },
+      },
+      // Solo letture già in sessione: i risultati canonici per gli eventi
+      // recenti e la coda corrente (sotto) per gli atti firmati.
+      actions: this.actions,
+      results: this.results,
+    };
+    const snapshot = buildVerifiedWorldSnapshot({
+      gameData,
+      branchId: gameRepository.getHeadBranch(this.id),
+      signedActs: pending
+        .filter(action => action.status === 'pending')
+        .map(action => ({
+          id: action.id, text: action.text,
+          status: 'signed_pending_execution' as const, createdAt: action.createdAt,
+        })),
+    });
+    // Stessa lettura dei conti per il governo: nessuna seconda `sessionAccounts`
+    // e nessun percorso riparante. La coesione resta la misura già del motore.
+    const government = governmentSnapshot(account, this.nationState.governmentMemory());
+    const memoryBySeat = {} as Record<CabinetSeat, ReturnType<typeof ministerMemoryRepository.listMemory>>;
+    for (const seat of CABINET_SEATS) {
+      memoryBySeat[seat] = ministerMemoryRepository.listMemory({
+        gameId: this.id,
+        branchId: snapshot.branchId,
+        seat,
+        mandate: mandateFor(seat, government, snapshot.polityId),
+      });
+    }
+    // Task 2 — Le proposte di prima classe sono lette dallo stesso journal per
+    // la stessa sedia/mandato e proiettate con la coda corrente. La scheda del
+    // ministro e la rotta `council-proposals` mostrano così lo stesso `id`,
+    // stato e `actionId`, senza dedurre «eseguito» dall'assenza dell'ordine.
+    const proposalsBySeat = {} as Record<CabinetSeat, CouncilProposalView[]>;
+    for (const seat of CABINET_SEATS) {
+      proposalsBySeat[seat] = this.councilProposalViews(
+        seat, snapshot.branchId, government, snapshot.polityId, pending,
+      );
+    }
+    return buildCouncilMemoryView({
+      snapshot,
+      worldRevision: gameRepository.getWorldRevision(this.id),
+      // La misura esatta già calcolata dal governo in carica: nessuna seconda
+      // formula e nessuna deduzione dalla pressione politica.
+      governmentCohesion: government.cohesion,
+      memoryBySeat,
+      proposalsBySeat,
+    });
+  }
+
+  /**
+   * Task 2 — Il contesto caldo di una sedia per il registro delle proposte.
+   *
+   * È la stessa lettura non riparante della memoria del Consiglio: un solo
+   * conto con l'overlay del governo, nessuna scorta creata o corretta, nessun
+   * provider. Lo scope (partita, ramo head, sedia, mandato) e l'ancora
+   * (turno/data/revisione correnti) sono derivati dal server; il client non li
+   * compone. `queueVersion` è esposto perché il ripristino lo incrementa anche
+   * quando ramo, turno e revisione restano uguali.
+   */
+  getCouncilProposalContext(seat: CabinetSeat): CouncilProposalContext {
+    const accounts = this.sessionAccounts(undefined, { repairStock: false });
+    const account = accounts[this.playerPolityId] ?? null;
+    const government = governmentSnapshot(account, this.nationState.governmentMemory());
+    const branchId = gameRepository.getHeadBranch(this.id);
+    const pending = this.getPendingActions();
+    const stock = this.peekResourceStock(this.playerPolityId, { repair: false }) ?? null;
+    const mandate = mandateFor(seat, government, this.playerPolityId);
+    const scope = { gameId: this.id, branchId, seat, mandate };
+    const numberOrNull = (value: unknown): number | null =>
+      typeof value === 'number' && Number.isFinite(value) ? value : null;
+    return {
+      gameId: this.id,
+      seat,
+      branchId,
+      turn: this.currentTurn,
+      date: this.currentDate,
+      worldRevision: gameRepository.getWorldRevision(this.id),
+      queueVersion: this.getQueueVersion(),
+      mandate,
+      scope,
+      metrics: {
+        debtRatioPct: numberOrNull(account?.debtRatioPct),
+        monthlyBalanceUsdBillions: numberOrNull(account?.monthlyBalance),
+        treasuryUsdBillions: numberOrNull(stock?.money),
+      },
+      proposals: projectCouncilProposals(
+        councilProposalRepository.activeByScope(scope),
+        pending,
+      ),
+    };
+  }
+
+  /** Proiezione unica del journal per una sedia: stessa query per GET e scheda. */
+  private councilProposalViews(
+    seat: CabinetSeat,
+    branchId: string | null,
+    government: ReturnType<typeof governmentSnapshot>,
+    polityId: string,
+    pending: readonly PendingAction[],
+  ): CouncilProposalView[] {
+    return projectCouncilProposals(
+      councilProposalRepository.activeByScope({
+        gameId: this.id,
+        branchId,
+        seat,
+        mandate: mandateFor(seat, government, polityId),
+      }),
+      pending,
+    );
   }
 
   // =========================================================================
@@ -2668,9 +2921,15 @@ export class GameSession {
     return this.diplomacy.sendChatMessage(chatId, content);
   }
 
-  /** «Lascia che parlino»: le nazioni proseguono tra loro (implementazione in DiplomacyService). */
-  async continueChat(chatId: string, exchanges: number = 2): Promise<{ replies: ChatMessageRecord[] }> {
-    return this.diplomacy.continueChat(chatId, exchanges);
+  /** «Lascia che parlino»: le nazioni proseguono tra loro (implementazione in DiplomacyService).
+   *  `replyToLastPlayer` riprende una nota registrata rimasta senza replica
+   *  rispondendo alla delegazione interpellata, senza rispedire la nota. */
+  async continueChat(
+    chatId: string,
+    exchanges: number = 2,
+    options: { replyToLastPlayer?: boolean } = {},
+  ): Promise<{ replies: ChatMessageRecord[] }> {
+    return this.diplomacy.continueChat(chatId, exchanges, options);
   }
 
   /**
@@ -2683,54 +2942,260 @@ export class GameSession {
     playerColor: string = '#FF0000',
     difficulty?: string,
     estimateInitialProfile = false,
+    options: { profileDeadlineAt?: number; syncInitFloorMs?: number } = {},
   ): Promise<string> {
-    return this.bootstrap.initialize(playerRegionId, playerName, playerColor, difficulty, estimateInitialProfile);
+    return this.bootstrap.initialize(playerRegionId, playerName, playerColor, difficulty, estimateInitialProfile, options);
   }
 
   /** Exactly one final bootstrap write per polity, before any stock/read model.
-   * NPCs use deterministic profiles; only the player may request one bounded estimate.
+   * I profili deterministici sono preparati in memoria; il profilo del
+   * giocatore (priorità di budget) viene completato per primo, poi si prova la
+   * stima aggregata degli NPC e solo alla fine si scrivono le righe definitive.
    * Reconstruction intentionally never calls this (legacy games stay compatible). */
-  private initializeCountryProfiles(estimate: boolean): void | Promise<void> {
+  private initializeCountryProfiles(estimate: boolean, profileDeadlineAt?: number): void | Promise<void> {
     if (this.isStrictGame()) return; // Strict authored ledgers/inventories already own initialization.
-    for (const normalized of countryProfileRegions([...this.regions.values()], this.worldStartDate)) {
+    // R1 — L'epoca della mappa si decide sulle regioni GREZZE: la riga sotto
+    // riscrive le popolazioni con la serie storica, e un verdetto preso dopo
+    // quella riscrittura misurerebbe la reference, non la mappa del mondo.
+    const rawRegions = [...this.regions.values()];
+    const mapIsModern = mapPopulationsAreModern(rawRegions);
+    for (const normalized of countryProfileRegions(rawRegions, this.worldStartDate)) {
       const region = this.regions.get(normalized.id);
       if (region) region.population = normalized.population;
     }
     const regions = [...this.regions.values()];
     const owners = [...new Set(regions.map(r => r.owner))].filter(id => id && id !== 'neutral');
+    // Preparazione in memoria: nessuna riga NPC prima della stima del
+    // giocatore. `insertOnce` resta immutabile, quindi la scrittura definitiva
+    // è un solo passaggio finale, dopo la stima NPC e prima della semina.
+    const prepared: Array<{ profile: CountryInitialProfile; input: CountryProfileInput }> = [];
     for (const polityId of owners) {
       if (countryInitialProfiles.get(this.id, polityId) || (estimate && polityId === this.playerPolityId)) continue;
-      const input = { polityId, startDate: this.worldStartDate, regions };
+      const input: CountryProfileInput = { polityId, startDate: this.worldStartDate, regions, mapIsModern };
       const profile = buildCountryInitialProfile(input);
-      if (validateCountryInitialProfile(profile, input)) countryInitialProfiles.insertOnce(this.id, profile);
+      if (validateCountryInitialProfile(profile, input)) prepared.push({ profile, input });
       else console.warn(`[CountryInitialProfile] Invalid authored inputs for ${polityId}; preserving the legacy engine fallback.`);
     }
     this.initialAccountsCache = undefined;
     this.initialProfileCache = undefined;
-    if (!estimate || countryInitialProfiles.get(this.id, this.playerPolityId)) return;
+    const writeProfiles = (profiles: Iterable<CountryInitialProfile>): void => {
+      const written = [...profiles];
+      for (const profile of written) countryInitialProfiles.insertOnce(this.id, profile);
+      this.initialAccountsCache = undefined;
+      this.initialProfileCache = undefined;
+      // Task 3 (blocker review) — il deposito iniziale degli NPC **stimati**
+      // nasce QUI, dopo le righe definitive e l'invalidazione della cache dei
+      // conti, prima di ogni lettura o materializzazione (semina risorse,
+      // fronti, Dossier). Prima dipendeva dalla prima lettura di
+      // `game_arsenals`: un fronte poteva materializzare reparti senza pezzi e
+      // una lettura incidentale poteva cambiare l'esito.
+      this.seedEstimatedNpcDepots(written);
+    };
+    if (!estimate || countryInitialProfiles.get(this.id, this.playerPolityId)) {
+      writeProfiles(prepared.map(item => item.profile));
+      return;
+    }
     const polityId = this.playerPolityId;
+    // R2 — Idratazione del mondo e passata deterministica per politia sono
+    // sincrone e non interrompibili: se la finestra del client si è chiusa nel
+    // frattempo, non si chiede nemmeno la stima (una richiesta LLM non potrebbe
+    // più finire dentro la finestra). Errore leggibile, partita `failed`.
+    if (bootstrapWindowExhausted(profileDeadlineAt)) throw new BootstrapBusyError(BOOTSTRAP_WINDOW_EXHAUSTED_MESSAGE);
+    const profileInput = { polityId, startDate: this.worldStartDate, regions, mapIsModern };
     // Reuse the existing bounded, deduplicated, persisted history path before
     // completing the player's profile. A failed baseline resolves null safely.
     return this.getPolityHistoricalBaseline(polityId).then(baseline => generateCountryInitialProfile({
-      polityId, startDate: this.worldStartDate, regions,
+      ...profileInput,
       countryName: this.publicPolityName(polityId),
       historicalBaseline: baseline?.historicalBackground,
     }, async (system, prompt, signal, sectionOptions) => {
+      // `singleAttempt`: il retry con budget maggiore (e il proprio timer) è di
+      // `completeSection`, che conosce il budget complessivo del bootstrap; un
+      // secondo retry del provider raddoppierebbe la latenza della sezione.
+      // Il budget di default è quello della sezione: mai 1200 token, che un
+      // modello reasoning spende solo in `reasoning` (risposta vuota).
       const response = await this.llm.generate('advisor', system, prompt, {
         temperature: 0.2,
-        maxTokens: sectionOptions?.maxTokens ?? 1_200,
+        maxTokens: sectionOptions?.maxTokens
+          ?? COUNTRY_BOOTSTRAP_SECTION_MAX_TOKENS[sectionOptions?.section ?? 'economy'],
         signal,
         singleAttempt: true,
       });
       return String(response.content ?? '');
-    }, { requireEstimate: true })).then(profile => {
-      if (!validateCountryInitialProfile(profile, { polityId, startDate: this.worldStartDate, regions })) {
+    }, { requireEstimate: true, deadlineAt: profileDeadlineAt })).then(async profile => {
+      if (!validateCountryInitialProfile(profile, profileInput)) {
         throw new CountryInitialProfileError('profilo non conforme ai vincoli di validazione');
       }
-      countryInitialProfiles.insertOnce(this.id, profile);
-      this.initialAccountsCache = undefined;
-      this.initialProfileCache = undefined;
+      // Stime NPC DOPO il profilo del giocatore (che ha la priorità sul budget)
+      // e PRIMA di qualsiasi scrittura/semina: la partita legge una sola riga
+      // definitiva per paese.
+      const finals = await this.npcProfilesForBootstrap(prepared, profileDeadlineAt);
+      writeProfiles([profile, ...prepared.map(item => finals.get(item.profile.polityId) ?? item.profile)]);
     });
+  }
+
+  /**
+   * Task 3 (blocker review) — deposito iniziale degli NPC **stimati**.
+   *
+   * Il primo seed dei reparti NPC (`WarFrontService`, `materializeNpcMilitary`)
+   * legge il deposito **persistito** (`game_arsenals`) senza seed: se la riga
+   * non esiste, i pezzi non si inventano. Per gli NPC appena stimati la riga
+   * deve quindi esistere prima di ogni lettura/materializzazione, non nascere
+   * come effetto collaterale della prima lettura di `MilitaryService`.
+   *
+   * Si semina solo chi è stato **appena accettato** con la sezione militare
+   * esplicitamente stimata; lo stesso predicato strict del fronte
+   * (`npcEstimatedMilitaryProfile`) evita di seminare i profili deterministici.
+   * `arsenalUnits` resta l'unico seed/validatore dei pezzi: legge prima il DB,
+   * quindi una riga già persistita — anche vuota o consumata — resta com'è e
+   * non viene mai riempita di nuovo.
+   */
+  private seedEstimatedNpcDepots(profiles: readonly CountryInitialProfile[]): void {
+    const player = String(this.playerPolityId || '');
+    const startDate = this.worldStartDate;
+    const ordered = [...profiles].sort((a, b) => String(a.polityId).localeCompare(String(b.polityId)));
+    for (const profile of ordered) {
+      if (!profile || String(profile.polityId) === player) continue;
+      if (!npcEstimatedMilitaryProfile(profile, profile.polityId, startDate)) continue;
+      this.military.arsenalUnits(String(profile.polityId));
+    }
+  }
+
+  /**
+   * Stima aggregata dei candidati NPC, al massimo tre, nel tempo residuo del
+   * bootstrap. La selezione usa i filoni del preset e i rapporti del MONDO
+   * (`getForWorld`, prima che la partita copi la sua diplomazia), mai lo stato
+   * mutato dei turni. Un errore del provider o della cache è un ripiego
+   * silenzioso sui profili deterministici: non rende `failed` una partita
+   * altrimenti pronta e non allunga il budget del giocatore.
+   */
+  private async npcProfilesForBootstrap(
+    prepared: readonly { profile: CountryInitialProfile; input: CountryProfileInput }[],
+    profileDeadlineAt?: number,
+  ): Promise<ReadonlyMap<string, CountryInitialProfile>> {
+    const finals = new Map(prepared.map(item => [item.profile.polityId, item.profile]));
+    if (!prepared.length || profileDeadlineAt === undefined) return finals;
+    try {
+      const storylineFile = this.presetStorylineFile();
+      const stances = this.playerRelationshipStances();
+      const selected = selectNpcCandidates({
+        playerPolityId: this.playerPolityId,
+        // Solo le politie ancora senza profilo sono stimabili: una riga già
+        // persistita non si ricalcola né si sovrascrive.
+        ownedPolityIds: prepared.map(item => item.profile.polityId),
+        storylinePolityIds: this.npcStorylinePartyIds(storylineFile),
+        neighbourPolityIds: this.playerNeighbourPolityIds(),
+        alliedPolityIds: stances.allied,
+        hostilePolityIds: stances.hostile,
+      });
+      const byPolity = new Map(prepared.map(item => [item.profile.polityId, item]));
+      const candidates: NpcEstimateCandidate[] = [];
+      for (const polityId of selected) {
+        const item = byPolity.get(polityId);
+        if (!item) continue;
+        const basis: NpcEstimateBasis = {
+          polityId: item.profile.polityId,
+          countryName: this.publicPolityName(item.profile.polityId),
+          startDate: item.profile.startDate,
+          context: this.npcEstimateContext(item.profile.polityId, storylineFile),
+          baseline: item.profile,
+          // Vincoli REALI del firewall, con la popolazione del profilo
+          // deterministico: non il totale di mappa né il registro statico.
+          constraints: militaryEstimateConstraints(item.input, item.profile.population),
+        };
+        candidates.push({ base: item.profile, input: item.input, basis });
+      }
+      if (!candidates.length) return finals;
+      const estimates = await estimateNpcProfiles(candidates, {
+        repository: npcInitialEstimates,
+        complete: async (prompt, signal) => {
+          const response = await this.llm.generate('advisor', NPC_ESTIMATE_SYSTEM, prompt, {
+            temperature: 0.2,
+            maxTokens: COUNTRY_BOOTSTRAP_SECTION_MAX_TOKENS['military-resources'],
+            signal,
+            singleAttempt: true,
+          });
+          return String(response.content ?? '');
+        },
+        deadlineAt: profileDeadlineAt,
+      });
+      for (const [polityId, profile] of estimates) finals.set(polityId, profile);
+      return finals;
+    } catch (error) {
+      console.warn('[NpcInitialEstimate] Stima NPC non disponibile, si prosegue con i profili deterministici:', error);
+      return finals;
+    }
+  }
+
+  /** Partecipanti ai filoni del preset attivi alla data che toccano il
+   * giocatore: il livello più alto della selezione NPC. */
+  private npcStorylinePartyIds(file: StorylinesFile | undefined): string[] {
+    if (!file) return [];
+    const player = String(this.playerPolityId || '').toUpperCase();
+    const ids = new Set<string>();
+    for (const storyline of activeStorylines(file, this.worldStartDate)) {
+      const parties = (storyline.parties ?? []).map(party => String(party));
+      if (!parties.some(party => party.toUpperCase() === player)) continue;
+      for (const party of parties) if (party.toUpperCase() !== player) ids.add(party);
+    }
+    return [...ids];
+  }
+
+  /** Vicini geografici del giocatore, dalla sola adiacenza della mappa. */
+  private playerNeighbourPolityIds(): string[] {
+    const player = this.playerPolityId;
+    const ids = new Set<string>();
+    for (const region of this.regions.values()) {
+      if (region.owner !== player) continue;
+      for (const borderId of region.borders || []) {
+        const other = this.regions.get(borderId)?.owner;
+        if (other && other !== player && other !== 'neutral') ids.add(other);
+      }
+    }
+    return [...ids].sort();
+  }
+
+  /** Controparti con un rapporto registrato nel MONDO (baseline, non la
+   * diplomazia mutata della partita). */
+  private playerRelationshipStances(): { allied: string[]; hostile: string[] } {
+    const player = String(this.playerPolityId || '').toUpperCase();
+    const allied = new Set<string>();
+    const hostile = new Set<string>();
+    if (!player) return { allied: [], hostile: [] };
+    try {
+      for (const rel of relationshipRepository.getForWorld(this.worldId)) {
+        const from = String(rel.from || '').toUpperCase();
+        const to = String(rel.to || '').toUpperCase();
+        if (from !== player && to !== player) continue;
+        const other = from === player ? rel.to : rel.from;
+        if (!other || String(other).toUpperCase() === player) continue;
+        if (rel.type === 'ally') allied.add(other);
+        else if (rel.type === 'hostile') hostile.add(other);
+      }
+    } catch (error) {
+      console.warn('[NpcInitialEstimate] Rapporti del mondo non leggibili, selezione senza diplomazia:', error);
+      return { allied: [], hostile: [] };
+    }
+    return { allied: [...allied].sort(), hostile: [...hostile].sort() };
+  }
+
+  /** Contesto di scenario limitato per una politia: nome/data del mondo,
+   * premessa e filoni attivi che la riguardano o riguardano il giocatore. */
+  private npcEstimateContext(polityId: string, file?: StorylinesFile): string {
+    const parts = [`Scenario ${this.state.worldName || this.worldId}, data iniziale ${this.worldStartDate}.`];
+    if (this.state.worldBasePrompt) parts.push(this.state.worldBasePrompt);
+    if (file) {
+      const player = String(this.playerPolityId || '').toUpperCase();
+      const target = String(polityId || '').toUpperCase();
+      const lines = activeStorylines(file, this.worldStartDate)
+        .filter(storyline => (storyline.parties ?? []).some(party => {
+          const id = String(party).toUpperCase();
+          return id === target || id === player;
+        }))
+        .map(storyline => `${storyline.title}: ${storyline.summary}`);
+      if (lines.length) parts.push(lines.join(' '));
+    }
+    return parts.join(' ');
   }
 
   /** Ricostruzione da stato DB (implementazione in SessionBootstrapService). */
@@ -3705,6 +4170,9 @@ export class GameSession {
       .flatMap(id => { const record = this.cachedNationSituation(id); return record ? [record] : []; });
     if (relatedSituations.length) result.advisorContext.polityNationSituations = relatedSituations;
     result.advisorContext.presetContext = { name: (this.worldName ?? '').slice(0, 200), startDate: this.historicalStartDate, premise: (this.worldBasePrompt ?? '').slice(0, 2500) };
+    // C9 — Il Consigliere può dire quali sezioni del profilo iniziale non sono
+    // una stima del modello. Sola lettura del profilo persistito.
+    result.advisorContext.countryProfileProvenance = describeCountryProfileProvenance(this.getCountryInitialProfile());
     result.advisorContext = withAdvisorStrategicContext(result.advisorContext, this.historicalStartDate, this.results, query);
     if (focusIssue !== undefined) result.advisorContext.focusIssue = resolveCouncilIssue(result.advisorContext.verifiedWorldSnapshot, focusIssue, undefined, result.advisorContext);
     if (focusSituation !== undefined) result.advisorContext.focusSituation = resolveFocusSituation(result.advisorContext.verifiedWorldSnapshot, focusSituation, result.advisorContext);
@@ -3926,6 +4394,68 @@ export class GameSession {
   }
 
   /**
+   * WS-CONSULENTE-PAX §5.4 — la memoria del briefing sul ramo corrente:
+   * il turno **precedente** (continuità dei filoni) e quello **già presentato**
+   * in questo turno («altre proposte»). Una lettura che fallisce non deve mai
+   * impedire un briefing: si torna `null` come se la memoria non ci fosse.
+   *
+   * Solo `/advisor/opening` e `/advisor/reality` leggono e scrivono questa
+   * memoria e applicano la rilettura deterministica (`advisorBriefingResponse`).
+   * `getAdvisorUnchecked` e `getAdvisorStream` restano senza memoria: sono il
+   * commento proattivo e il trasporto in streaming, non un nuovo briefing.
+   */
+  private advisorBriefingMemory(): { previous: PaxBriefingMemory | null; current: PaxBriefingMemory | null } {
+    try {
+      const branchId = gameRepository.getHeadBranch(this.id) || gameRepository.ensureMainBranch(this.id);
+      return {
+        previous: gameRepository.getPreviousAdvisorBriefing(this.id, branchId, this.currentTurn),
+        current: gameRepository.getAdvisorBriefing(this.id, branchId, this.currentTurn),
+      };
+    } catch (error) {
+      console.warn('[GameSession] Memoria del briefing non disponibile:', error);
+      return { previous: null, current: null };
+    }
+  }
+
+  /**
+   * WS-CONSULENTE-PAX §5.5 — interpretazione del testo di un briefing `pax`.
+   *
+   * Le schede narrative sono l'unica fonte (D6): niente fusione delle
+   * situazioni deterministiche dei segnali. Se il modello non ne ha prodotta
+   * nessuna si rilegge lo stesso testo con la lista del motore (Ruling A),
+   * senza copertura del briefing legacy, e la memoria del turno **non** si
+   * salva: quel briefing non è un briefing `pax`. Dopo un briefing riuscito la
+   * memoria si scrive sul ramo, in merge quando la richiesta è «altre
+   * proposte» (§8bis D3).
+   *
+   * Il tetto di otto questioni vale per la chat: qui si passa il cap del
+   * briefing (`MAX_BRIEFING_COUNCIL_ISSUES`), altrimenti la nona scheda e oltre
+   * perderebbe la sua proposta di Consiglio.
+   */
+  private advisorBriefingResponse(
+    context: RealityAdvisorContext, text: string, message: string, origin: 'advisor' | 'president',
+  ): AdvisorResponse {
+    const snapshot = context.verifiedWorldSnapshot;
+    const additional = isAdvisorAdditionalProposalsRequest(message);
+    const parsed = parseAdvisorResponse(snapshot, text, origin, { includeDeterministicSituations: false, maxIssues: MAX_BRIEFING_COUNCIL_ISSUES, strategicContext: context });
+    if (!parsed.situations.some(situation => situation.basis === 'story')) {
+      if (additional) return parsed;
+      const fallback = parseAdvisorResponse(snapshot, text, origin, { includeDeterministicSituations: true, maxIssues: MAX_BRIEFING_COUNCIL_ISSUES, strategicContext: context });
+      return { reply: fallback.reply, situations: fallback.situations, issues: fallback.issues };
+    }
+    try {
+      const branchId = gameRepository.getHeadBranch(this.id) || gameRepository.ensureMainBranch(this.id);
+      const memory = paxBriefingMemory(snapshot, parsed);
+      const current = additional ? gameRepository.getAdvisorBriefing(this.id, branchId, this.currentTurn) : null;
+      gameRepository.storeAdvisorBriefing(this.id, branchId, additional ? mergePaxBriefingMemory(current, memory) : memory);
+    } catch (error) {
+      // La memoria è continuità, non verità di gioco: un errore non invalida il briefing già generato.
+      console.warn('[GameSession] Memoria del briefing non salvata:', error);
+    }
+    return parsed;
+  }
+
+  /**
    * Prima apertura del Governo: generazione LLM vera (storico + presente +
    * direzioni). Il briefing deterministico resta solo come fallback quando il
    * provider non è disponibile o la generazione fallisce.
@@ -3942,15 +4472,21 @@ export class GameSession {
     const context = this.advisorContext('', undefined, undefined, 'briefing');
     const gameData = this.buildGameData();
     gameData.advisorContext = context;
+    // La memoria del briefing si legge solo qui e in `getRealityAdvisor`:
+    // `getAdvisorUnchecked`/`getAdvisorStream` non leggono né scrivono la memoria.
+    if (advisorBriefingEngine() === 'pax') gameData.advisorBriefingMemory = this.advisorBriefingMemory();
     let text: string | null = null;
+    const openingMessage = advisorOpeningRequest(context.verifiedWorldSnapshot, this.historicalStartDate);
     try {
-      text = await this.gameController.getAdvisorWithPrompts(gameData, advisorOpeningRequest(context.verifiedWorldSnapshot, this.historicalStartDate), [], signal);
+      text = await this.gameController.getAdvisorWithPrompts(gameData, openingMessage, [], signal);
     } catch {
       text = null;
     }
     this.assertFenceValid(fence);
     if (text === null || !text.trim()) return { ...this.advisorResult('', undefined, undefined, 'briefing'), fallback: true };
-    const result = parseAdvisorResponse(context.verifiedWorldSnapshot, text, 'advisor', { includeDeterministicSituations: true, strategicContext: context });
+    const result = advisorBriefingEngine() === 'pax'
+      ? this.advisorBriefingResponse(context, text, openingMessage, 'advisor')
+      : parseAdvisorResponse(context.verifiedWorldSnapshot, text, 'advisor', { includeDeterministicSituations: true, strategicContext: context });
     return { ...result, advisorContext: context, fallback: false };
   }
 
@@ -3970,6 +4506,10 @@ export class GameSession {
     const context = initial;
     const gameData = this.buildGameData();
     gameData.advisorContext = context.advisorContext;
+    // Solo `/advisor/opening` e `/advisor/reality` (questo percorso) leggono e
+    // scrivono la memoria del briefing e applicano la rilettura deterministica:
+    // `getAdvisorUnchecked` e `getAdvisorStream` restano fuori di proposito.
+    if (mode === 'briefing' && advisorBriefingEngine() === 'pax') gameData.advisorBriefingMemory = this.advisorBriefingMemory();
     let text: string;
     try {
       text = await this.gameController.getAdvisorWithPrompts(gameData, message, history, signal);
@@ -3979,9 +4519,11 @@ export class GameSession {
       return context; // Safe deterministic recovery, no extra completion.
     }
     this.assertFenceValid(fence);
-    const result = parseAdvisorResponse(context.advisorContext.verifiedWorldSnapshot, text, 'president', {
-      includeDeterministicSituations: mode === 'briefing' && !isAdvisorAdditionalProposalsRequest(message), strategicContext: context.advisorContext,
-    });
+    const result = mode === 'briefing' && advisorBriefingEngine() === 'pax'
+      ? this.advisorBriefingResponse(context.advisorContext, text, message, 'president')
+      : parseAdvisorResponse(context.advisorContext.verifiedWorldSnapshot, text, 'president', {
+        includeDeterministicSituations: mode === 'briefing' && !isAdvisorAdditionalProposalsRequest(message), strategicContext: context.advisorContext,
+      });
     // PromptEngine already performs the single proposal repair (chat + stream).
     // Revalidate the final transport here, without spending another completion.
     return { ...result, advisorContext: context.advisorContext };
@@ -4007,7 +4549,7 @@ export class GameSession {
     // inclusi). Il testo PUBBLICO (proattivo/semplice) non deve mai contenere
     // blocchi fenced: si pubblica solo la prosa.
     if (ministerSeat) return text;
-    return advisorReplyWithProposals(parseAdvisorResponse(this.getVerifiedWorldSnapshot(), text, 'advisor', { includeDeterministicSituations: false, strategicContext: gameData.advisorContext }));
+    return advisorReplyWithProposals(parseAdvisorResponse(this.getVerifiedWorldSnapshot(), text, 'advisor', { includeDeterministicSituations: false, ...(isAdvisorBriefingRequest(message) ? { maxIssues: MAX_BRIEFING_COUNCIL_ISSUES } : {}), strategicContext: gameData.advisorContext }));
   }
 
   /** Apertura automatica: solo letture, stesso provider, nessun percorso di decisione/memoria. */
@@ -4089,14 +4631,25 @@ export class GameSession {
       const { question, request } = this.ministerSelectiveFrom(address, message);
       const text = await this.getAdvisorUnchecked(question, history, signal, request, address.seat);
       this.assertFenceValid(fence);
-      const parsed = parseAdvisorResponse(this.getVerifiedWorldSnapshot(), this.guardVerifiedProse(text), 'minister', { includeDeterministicSituations: false });
+      const parsed = parseAdvisorResponse(this.getVerifiedWorldSnapshot(), this.guardVerifiedProse(this.publicMinisterText(text, seat)), 'minister', { includeDeterministicSituations: false });
       return { reply: parsed.reply, issues: parsed.issues, seat };
     }
     const question = this.ministerPromptFor(address, message, true);
     const text = await this.getAdvisorUnchecked(question, history, signal, undefined, address.seat);
     this.assertFenceValid(fence);
-    const parsed = parseAdvisorResponse(this.getVerifiedWorldSnapshot(), this.guardVerifiedProse(text), 'minister', { includeDeterministicSituations: false });
+    const parsed = parseAdvisorResponse(this.getVerifiedWorldSnapshot(), this.guardVerifiedProse(this.publicMinisterText(text, seat)), 'minister', { includeDeterministicSituations: false });
     return { reply: parsed.reply, issues: parsed.issues, seat };
+  }
+
+  /**
+   * P0.1b — L'involucro tecnico del provider non è un intervento: si decodifica
+   * QUI, prima di `parseAdvisorResponse`, così le direttive validate dentro il
+   * `message` (proposta compresa) non vengono lette come JSON spezzato.
+   */
+  private publicMinisterText(text: string, seat: string): string {
+    const publicText = governmentReplyText(text);
+    if (publicText === null) throw new MinisterReplyUnusableError(seat);
+    return publicText;
   }
 
   /**
@@ -4234,7 +4787,8 @@ export class GameSession {
     gameData.advisorContext = this.advisorContext(message);
     const text = await this.gameController.getAdvisorStreamWithPrompts(gameData, message, history, onToken);
     // Public text has no fenced blocks, but concrete proposals remain visible.
-    return advisorReplyWithProposals(parseAdvisorResponse(this.getVerifiedWorldSnapshot(), text, 'advisor', { includeDeterministicSituations: false, strategicContext: gameData.advisorContext }));
+    // Un briefing pax può superare le otto questioni della chat: il cap sale.
+    return advisorReplyWithProposals(parseAdvisorResponse(this.getVerifiedWorldSnapshot(), text, 'advisor', { includeDeterministicSituations: false, ...(isAdvisorBriefingRequest(message) ? { maxIssues: MAX_BRIEFING_COUNCIL_ISSUES } : {}), strategicContext: gameData.advisorContext }));
   }
 
   // =========================================================================

@@ -22,6 +22,7 @@ import { shouldResetSuggestions } from '../components/Game/suggestionsLifecycle'
 import { useSimulationStore } from '../stores/simulationRuntime';
 import { useToast } from '../components/ui/ToastProvider';
 import { simulationErrorMessage } from '../utils/errors';
+import { turnJobPhase } from '../components/Game/waitFeedback';
 
 export interface UseWorldAdvanceOptions {
   publishEventDetails: (details: any[]) => void;
@@ -37,6 +38,8 @@ export interface UseWorldAdvanceOptions {
   activeSimulationIdRef: React.MutableRefObject<string | undefined>;
   setIsProcessingTurn: React.Dispatch<React.SetStateAction<boolean>>;
   setTurnProgress: React.Dispatch<React.SetStateAction<string>>;
+  /** Fase esplicita del job, separata da SSE e dagli ack locali. */
+  setTurnJobPhase: React.Dispatch<React.SetStateAction<string | null>>;
 }
 
 export interface WorldAdvance {
@@ -61,6 +64,7 @@ export function useWorldAdvance({
   activeSimulationIdRef,
   setIsProcessingTurn,
   setTurnProgress,
+  setTurnJobPhase,
 }: UseWorldAdvanceOptions): WorldAdvance {
   const { loading, setLoading } = useUIStore();
   const { notify } = useToast();
@@ -88,6 +92,8 @@ export function useWorldAdvance({
     setLoading(true);
     setIsProcessingTurn(true);
     setTurnProgress('Avvio della simulazione…');
+    // P1A: nuova operazione → nessuna fase del job precedente resta a schermo.
+    setTurnJobPhase(null);
     // F06 µ2: token di generazione — game switch e restore invalidano questa risposta.
     const commandToken = useSimulationStore.getState().beginCommand();
 
@@ -95,7 +101,14 @@ export function useWorldAdvance({
       const idempotencyKey = typeof crypto?.randomUUID === 'function'
         ? crypto.randomUUID()
         : `jump-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      const result = await gameApi.timeSkip(currentGame.id, days, idempotencyKey);
+      const result = await gameApi.timeSkip(currentGame.id, days, idempotencyKey, ({ status }) => {
+        // F06 µ2: una risposta vecchia (o di un'altra partita) non aggiorna la
+        // vista nuova. Lo stato del job vive in uno stato separato: non
+        // sostituisce la narrazione SSE né l'ack locale di Intervieni.
+        if (useSimulationStore.getState().isStale(commandToken)) return;
+        if (useGameStore.getState().currentGame?.id !== currentGame.id) return;
+        setTurnJobPhase(turnJobPhase(status));
+      });
       // F06 passo 3: guardia all’applicazione per risposte vecchie — un game
       // switch o un restore avvenuti durante l’attesa scartano la risposta.
       if (useSimulationStore.getState().isStale(commandToken)) return;
@@ -267,6 +280,9 @@ export function useWorldAdvance({
         setTimeout(() => setTurnProgress(''), 8000);
       }
     } finally {
+      // Solo il comando ancora corrente può spegnere la fase: un job vecchio
+      // non deve cancellare quella di un'avanzata avviata nel frattempo.
+      if (!useSimulationStore.getState().isStale(commandToken)) setTurnJobPhase(null);
       setLoading(false);
       setIsProcessingTurn(false);
     }

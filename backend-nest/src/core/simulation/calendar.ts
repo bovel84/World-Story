@@ -75,6 +75,33 @@ export function daysBetween(from: string | null | undefined, to: string | null |
   return days > 0 ? days : 0;
 }
 
+/**
+ * Data di schema della colonna `games.current_date`: non significa «1951»,
+ * significa «mai inizializzata». Un bootstrap fallito lasciava questo valore
+ * anche per mondi 1914/2000 (C11).
+ */
+export const SCHEMA_DEFAULT_GAME_DATE = '1951-01-01';
+
+/**
+ * Data di gioco effettiva di una riga `games`.
+ *
+ * Il sentinella vale solo al primo turno: una partita che ha davvero raggiunto
+ * il 1951 (es. mondo 1914 dopo 37 anni di storia) conserva la sua data. Una
+ * data assente ricade sulla data del mondo; il sentinella resta l'ultimo
+ * ripiego solo se nemmeno il mondo ne dichiara una.
+ */
+export function resolveStoredGameDate(
+  stored: string | null | undefined,
+  worldStartDate: string | null | undefined,
+  currentTurn: number | null | undefined,
+): string {
+  const fallback = worldStartDate && worldStartDate.trim() ? worldStartDate : SCHEMA_DEFAULT_GAME_DATE;
+  const value = typeof stored === 'string' ? stored.trim() : '';
+  if (!value) return fallback;
+  if (value === SCHEMA_DEFAULT_GAME_DATE && Number(currentTurn ?? 1) <= 1) return fallback;
+  return value;
+}
+
 /** Grammatical Italian date ("12 gennaio 1951"), independent of host timezone. */
 export function formatItalianDate(date: string): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);

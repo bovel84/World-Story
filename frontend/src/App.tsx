@@ -15,7 +15,7 @@ const CountryStage = lazy(() => import('./components/Game/CountryStage').then(mo
 const GameScreen = lazy(() => import('./components/Game/GameScreen').then(mod => ({ default: mod.GameScreen })));
 const LLMSettingsModal = lazy(() => import('./components/Game/LLMSettingsModal'));
 import { hasSeenOpening } from './components/Game/openingFlag';
-import { GameLoader, WORLD_GEN_PHASES } from './components/Game/GameLoader';
+import { GameLoader } from './components/Game/GameLoader';
 // DISATTIVATO: editor mappe (temporaneo) — mapApi era usato solo dall’editor/«Le mie mappe»
 import { useGameStore, useUIStore } from './stores';
 import { useNationSnapshot } from './hooks/useNationSnapshot';
@@ -198,14 +198,13 @@ function App() {
   const {
     setIsProcessingTurn,
     setTurnProgress,
+    setTurnJobPhase,
     difficulty,
     setDifficulty,
     showSaveModal,
     setShowSaveModal,
     showSavePicker,
     setShowSavePicker,
-    genPhase,
-    setGenPhase,
     genProgress,
     setGenProgress,
     genPhaseText,
@@ -252,6 +251,7 @@ function App() {
     activeSimulationIdRef,
     setIsProcessingTurn,
     setTurnProgress,
+    setTurnJobPhase,
   });
 
   const renderGame = () => (
@@ -275,7 +275,7 @@ function App() {
       {loading && currentView === 'select-country' && (
         <GameLoader
           title="Creazione del mondo…"
-          phase={genPhaseText ?? WORLD_GEN_PHASES[genPhase]}
+          phase={genPhaseText ?? undefined}
           progress={genProgress ?? undefined}
         />
       )}
@@ -303,8 +303,7 @@ function App() {
           onBack={() => setCurrentView('select-template')}
           onProgress={(ratio, phase) => {
             setGenProgress(ratio);
-            setGenPhaseText(phase ?? null);
-            setGenPhase(Math.min(WORLD_GEN_PHASES.length - 1, Math.floor(ratio * WORLD_GEN_PHASES.length)));
+            setGenPhaseText(phase || null);
           }}
           onGenerated={(game, actualRegionId) => {
             setCurrentGame(game);

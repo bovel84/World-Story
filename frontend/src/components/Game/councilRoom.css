@@ -80,7 +80,13 @@
 .council-board-section p { margin: 5px 0; }
 .council-board-question > p { font-size: 17px; font-weight: 500; }
 .council-board-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
-.council-board-measure { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; padding: 0 0 12px; border-bottom: 1px solid #cbd7de; }
+/* P0.2 — La colonna del valore era `auto`, quindi larga quanto il suo
+   contenuto: un valore in prosa (come lo scrive un ministro) si prendeva tutta
+   la riga e la colonna dell'articolo restava a larghezza zero — una lettera per
+   riga a ogni larghezza. `fit-content(55%)` tiene la misura naturale finché il
+   valore è breve e la limita a poco più di metà riga quando è lungo: l'articolo
+   conserva sempre il resto della riga e va a capo normalmente. */
+.council-board-measure { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(55%); gap: 3px 12px; padding: 0 0 12px; border-bottom: 1px solid #cbd7de; }
 .council-board-measure-label { font-weight: 600; }
 .council-board-measure-value { font-variant-numeric: tabular-nums; font-weight: 700; }
 .council-board-measure-status, .council-board-provenance { font-size: 11px; color: #526a7b; }

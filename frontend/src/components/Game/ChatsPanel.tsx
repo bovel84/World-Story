@@ -16,9 +16,14 @@ import { useSimulationStore } from '../../stores/simulationRuntime';
 import type { Region } from '../../types';
 import { publicNarrativeText } from '../../services/publicNarrative';
 import { formatGameDate, formatChatStamp, orderChatsByLatest, groupChatsByGameDate } from './chatTimeline';
-import { isNewDiplomaticMessagePersisted, pickDiplomaticTargetIds } from './diplomaticChatNavigation';
+import {
+  isNewDiplomaticMessagePersisted, isPendingUnknownSameThread, pendingUnknownFor, pickDiplomaticTargetIds,
+  reconcileUnknownSend, reconciledDraft, diplomaticSendFailure,
+  type DiplomaticSendFailureKind, type PendingUnknownSend,
+} from './diplomaticChatNavigation';
 import { isNearBottom } from './chatScroll';
 import { diplomaticMessageForDisplay } from './diplomaticOpeningView';
+import { WaitElapsed } from './WaitElapsed';
 
 interface ChatsPanelProps {
   gameId: string;
@@ -27,6 +32,15 @@ interface ChatsPanelProps {
   playerPolityId: string;
   /** Modalità riunione: una sola chat di gruppo con tutte le nazioni, niente elenco */
   uniqueMeeting?: boolean;
+}
+
+/** Operazione di rete in corso per una chat: invio di una nota o dialogo auto. */
+type ChatActivity = 'send' | 'auto';
+
+/** Operazione attiva con il suo inizio reale, conservato per chat. */
+interface ChatOperation {
+  kind: ChatActivity;
+  startedAt: number;
 }
 
 /** Politia interlocutrice, dedotta dalle regioni (owner = polityId) */
@@ -64,13 +78,25 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
   const [showNewChat, setShowNewChat] = useState(false);
   const [showArchive, setShowArchive] = useState(false);
   const [inputText, setInputText] = useState('');
-  const [sending, setSending] = useState(false);
-  const [loadingMessages, setLoadingMessages] = useState(false);
+  /** Operazione in corso PER CHAT: un invio su A non blocca il composer di B
+   *  e non mostra il suo indicatore di scrittura nel thread aperto. Per ogni
+   *  operazione si conserva l'istante reale di inizio: uscire e rientrare
+   *  nella stessa chat non azzera il tempo trascorso. */
+  const [activityByChat, setActivityByChat] = useState<Record<string, ChatOperation>>({});
+  const activityRef = useRef<Record<string, ChatOperation>>({});
+  const [loadingChatId, setLoadingChatId] = useState<string | null>(null);
   /** Selezione multipla per le chat di gruppo (stile Pax Historia) */
   const [selectedPolityIds, setSelectedPolityIds] = useState<Set<string>>(new Set());
-  /** «Lascia che parlino» in corso */
-  const [autoRunning, setAutoRunning] = useState(false);
   const [error, setError] = useState('');
+  /** P0.1a — tipo di esito fallito: decide testo e azione di «Riprova». */
+  const [failureKind, setFailureKind] = useState<DiplomaticSendFailureKind | null>(null);
+  /** P0.1a — invii con esito ignoto, per chat: finché non sono riconciliati
+   *  il composer non può inviare di nuovo la stessa nota. */
+  const [pendingUnknown, setPendingUnknown] = useState<Record<string, PendingUnknownSend>>({});
+  /** L'esito ignoto corrente, leggibile anche dall'effetto di cambio chat senza
+   *  ri-eseguirlo quando il record viene riconciliato. */
+  const pendingUnknownRef = useRef(pendingUnknown);
+  pendingUnknownRef.current = pendingUnknown;
   const [subject, setSubject] = useState('');
   const [countrySearch, setCountrySearch] = useState('');
   const [creating, setCreating] = useState(false);
@@ -78,10 +104,35 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
   const followMessages = useRef(true);
   const openingRequest = useRef(0);
   const detailsRef = useRef<HTMLDetailsElement>(null);
+  const isBusy = (chatId: string) => Boolean(activityRef.current[chatId]);
+  const setActivity = (chatId: string, activity: ChatActivity | null) => {
+    const next = { ...activityRef.current };
+    if (activity) {
+      // Stessa operazione già in corso: conserva il suo inizio. Una nuova
+      // operazione (o un tipo diverso) parte dall'istante reale attuale.
+      const previous = activityRef.current[chatId];
+      next[chatId] = {
+        kind: activity,
+        startedAt: previous?.kind === activity ? previous.startedAt : Date.now(),
+      };
+    } else {
+      delete next[chatId];
+    }
+    activityRef.current = next;
+    setActivityByChat(next);
+  };
+  /** Una risposta appartiene alla partita e al turno correnti: il thread
+   *  autorevole si aggiorna anche se il giocatore ha aperto un'altra chat. */
   const currentContext = () => {
     const generation = useSimulationStore.getState().commandGeneration;
     return () => useSimulationStore.getState().commandGeneration === generation
       && useChatStore.getState().gameId === gameId;
+  };
+  /** Composer, avviso e «Riprova» appartengono alla chat che li ha originati:
+   *  l'esito di A non deve mai comparire nel composer di B. */
+  const visibleContext = (chatId: string) => {
+    const isCurrent = currentContext();
+    return () => isCurrent() && useChatStore.getState().activeChatId === chatId;
   };
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -90,6 +141,18 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
 
   // Partita locale senza backend — chat non disponibili
   const isLocal = gameId.startsWith('local_');
+  const activeActivity = activeChatId ? activityByChat[activeChatId] : undefined;
+  const activeActivityKind = activeActivity?.kind;
+  const sending = activeActivityKind === 'send';
+  const autoRunning = activeActivityKind === 'auto';
+  const loadingMessages = loadingChatId === activeChatId;
+
+  // Un cambio partita azzera le operazioni in corso del pannello.
+  useEffect(() => {
+    activityRef.current = {};
+    setActivityByChat({});
+    setLoadingChatId(null);
+  }, [gameId]);
 
   // Caricamento dell'elenco chat al mount
   useEffect(() => {
@@ -106,9 +169,22 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
 
   useEffect(() => {
     followMessages.current = true;
-    setInputText('');
+    // Un invio irrisolto resta nel suo thread: tornando su quella chat la sua
+    // bozza è di nuovo visibile (e bloccata dal guard), mai su un'altra.
+    setInputText(pendingUnknownFor(pendingUnknownRef.current, activeChatId, gameId)?.text ?? '');
     setError('');
+    // L'esito fallito appartiene alla conversazione lasciata: non deve
+    // proporre «Riprova» su una chat diversa. Un invio irrisolto resta però
+    // tracciato e viene mostrato di nuovo tornando su quella chat.
+    setFailureKind(null);
   }, [activeChatId, gameId]);
+
+  const clearPendingUnknown = (chatId: string) => setPendingUnknown(prev => {
+    if (!(chatId in prev)) return prev;
+    const next = { ...prev };
+    delete next[chatId];
+    return next;
+  });
 
   // Politie dalle regioni: owner unici, esclusi giocatore e neutri
   const polities = useMemo<PolityOption[]>(() => {
@@ -161,19 +237,20 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
     setActiveChat(chatId);
     setShowNewChat(false);
     if (isLocal) return;
-    setLoadingMessages(true);
+    setLoadingChatId(chatId);
     try {
       const data = await chatsApi.messages(gameId, chatId);
       if (!isCurrent() || request !== openingRequest.current) return;
       setMessages(chatId, data.messages || []);
       markRead(chatId);
       setError('');
+      setFailureKind(null);
     } catch (e) {
       if (!isCurrent() || request !== openingRequest.current) return;
       console.error('[ChatsPanel] Impossibile caricare i messaggi:', e);
       setError(e instanceof Error ? e.message : 'Impossibile caricare i messaggi.');
     } finally {
-      if (isCurrent() && request === openingRequest.current) setLoadingMessages(false);
+      if (isCurrent() && request === openingRequest.current) setLoadingChatId(null);
     }
   };
 
@@ -184,6 +261,7 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
     setCreating(true);
     try {
       setError('');
+      setFailureKind(null);
       const { chat } = await chatsApi.create(gameId, names, { subject: subject.trim() });
       if (!isCurrent()) return;
       setSubject('');
@@ -212,15 +290,19 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
     });
   };
 
-  // «Lascia che parlino»: le nazioni proseguono la trattativa tra loro
-  const handleAutoChat = async () => {
-    if (!activeChatId || autoRunning || sending) return;
-    const chatId = activeChatId;
+  // «Lascia che parlino»: le nazioni proseguono la trattativa tra loro.
+  // Un errore del provider resta un avviso italiano: si riconcilia la
+  // cronologia e «Riprova» prosegue il dialogo, senza rinviare note.
+  const runAutoChat = async (chatId: string, exchanges: number) => {
     const isCurrent = currentContext();
-    setError('');
-    setAutoRunning(true);
+    const isVisible = visibleContext(chatId);
+    if (isVisible()) {
+      setError('');
+      setFailureKind(null);
+    }
+    setActivity(chatId, 'auto');
     try {
-      const { replies } = await chatsApi.auto(gameId, chatId, 2);
+      const { replies } = await chatsApi.auto(gameId, chatId, exchanges);
       if (!isCurrent()) return;
       for (const r of replies || []) {
         appendMessage(chatId, r);
@@ -238,10 +320,20 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
       } catch { /* preserve the messages already delivered via SSE */ }
       if (!isCurrent()) return;
       console.error('[ChatsPanel] Impossibile far parlare le nazioni:', e);
-      setError(e instanceof Error ? e.message : 'Le nazioni non riescono a proseguire la trattativa.');
+      // L'avviso e «Riprova» restano sulla chat che ha avviato il dialogo.
+      if (isVisible()) {
+        const failure = diplomaticSendFailure('auto');
+        setError(failure.notice);
+        setFailureKind(failure.kind);
+      }
     } finally {
-      setAutoRunning(false);
+      setActivity(chatId, null);
     }
+  };
+
+  const handleAutoChat = async () => {
+    if (!activeChatId || isBusy(activeChatId)) return;
+    await runAutoChat(activeChatId, 2);
   };
 
   // The backend persists the player note BEFORE requesting the LLM answer.
@@ -249,21 +341,24 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
   const handleSend = async () => {
     const text = inputText.trim();
     const chatId = activeChatId;
-    if (!text || !chatId || sending || autoRunning) return;
+    if (!text || !chatId || isBusy(chatId) || pendingUnknownFor(pendingUnknown, chatId, gameId)) return;
     const previousIds = new Set((useChatStore.getState().messagesByChat[chatId] ?? [])
       .map(message => message.id).filter(Boolean));
+    const isCurrent = currentContext();
+    const isVisible = visibleContext(chatId);
     followMessages.current = true;
     setInputText('');
-    setSending(true);
-    const commandGeneration = useSimulationStore.getState().commandGeneration;
-    const isCurrent = () => useSimulationStore.getState().commandGeneration === commandGeneration
-      && useChatStore.getState().gameId === gameId;
+    setActivity(chatId, 'send');
     try {
       const { message, reply, replies, continuationError } = await chatsApi.send(gameId, chatId, text);
       if (!isCurrent()) return;
       appendMessage(chatId, message);
       for (const response of replies?.length ? replies : reply ? [reply] : []) appendMessage(chatId, response);
-      setError(continuationError || '');
+      if (isVisible()) {
+        setError(continuationError || '');
+        setFailureKind(null);
+      }
+      clearPendingUnknown(chatId);
       try {
         await chatsApi.markRead(gameId, chatId);
         if (isCurrent()) markRead(chatId);
@@ -274,29 +369,196 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
     } catch (e) {
       if (!isCurrent()) return;
       console.error('[ChatsPanel] Impossibile completare la risposta diplomatica:', e);
-      const details = e instanceof Error ? e.message : 'Risposta diplomatica non disponibile.';
       try {
         const data = await chatsApi.messages(gameId, chatId);
         if (!isCurrent()) return;
         const messages = data.messages ?? [];
         const persisted = isNewDiplomaticMessagePersisted(previousIds, messages, text);
+        // La risposta può essere arrivata anche se il client ha perso l'HTTP:
+        // in quel caso non c'è nulla da riprovare e nessuna replica da duplicare.
+        const replyArrived = messages.some(message => message.role === 'polity'
+          && !!message.id && !previousIds.has(message.id));
         setMessages(chatId, messages);
         markRead(chatId);
-        if (persisted) {
-          setError(`La tua nota è stata registrata, ma la controparte non ha risposto: ${details}`);
+        clearPendingUnknown(chatId);
+        if (persisted && replyArrived) {
+          if (isVisible()) {
+            setError('');
+            setFailureKind(null);
+          }
           void refreshChats();
         } else {
-          setInputText(text);
-          setError(`Messaggio non inviato: ${details}`);
+          const failure = diplomaticSendFailure(persisted ? 'persisted' : 'draft');
+          // Bozza e «Riprova» appartengono ad A: mai al composer di B.
+          if (isVisible()) {
+            if (!persisted) setInputText(text);
+            setError(failure.notice);
+            setFailureKind(failure.kind);
+          }
+          if (persisted) void refreshChats();
         }
       } catch {
         if (!isCurrent()) return;
-        setInputText(text);
-        setError('Esito non verificabile. Controlla la cronologia prima di riprovare per evitare doppioni.');
+        // Esito ignoto: conserva testo e ID noti. Fino alla riconciliazione
+        // il composer non invia nulla, così la nota non può essere duplicata.
+        setPendingUnknown(prev => ({
+          ...prev,
+          [chatId]: {
+            chatId, text, previousIds: [...previousIds], gameId,
+          },
+        }));
+        if (isVisible()) {
+          setInputText(text);
+          const failure = diplomaticSendFailure('unknown');
+          setError(failure.notice);
+          setFailureKind(failure.kind);
+        }
       }
     } finally {
-      setSending(false);
+      setActivity(chatId, null);
     }
+  };
+
+  // «Riprova» dopo una nota registrata senza replica: modalità replica sul
+  // testo esatto dell'ultima nota del giocatore. In un gruppo risponde la
+  // delegazione interpellata e la nota non viene rispedita.
+  const requestReply = async (chatId: string) => {
+    const isCurrent = currentContext();
+    const isVisible = visibleContext(chatId);
+    if (isVisible()) {
+      setError('');
+      setFailureKind(null);
+    }
+    setActivity(chatId, 'auto');
+    try {
+      const { replies } = await chatsApi.auto(gameId, chatId, 1, { replyToLastPlayer: true });
+      if (!isCurrent()) return;
+      if (replies?.length) {
+        for (const reply of replies) appendMessage(chatId, reply);
+      } else {
+        // La nota aveva già una replica: il servizio non genera un nuovo
+        // intervento. Si riconcilia il thread autorevole senza inventare
+        // dialoghi e senza toccare il composer di un'altra chat.
+        const data = await chatsApi.messages(gameId, chatId);
+        if (!isCurrent()) return;
+        const messages = data.messages ?? [];
+        setMessages(chatId, messages);
+        if (isVisible()) {
+          const last = messages[messages.length - 1];
+          const next = last && last.role !== 'player' ? null : diplomaticSendFailure('persisted');
+          setError(next ? next.notice : '');
+          setFailureKind(next ? next.kind : null);
+        }
+      }
+      try {
+        await chatsApi.markRead(gameId, chatId);
+        if (isCurrent()) markRead(chatId);
+      } catch (readError) {
+        console.warn('[ChatsPanel] Replica ricevuta, lettura non sincronizzata:', readError);
+      }
+      void refreshChats();
+    } catch (e) {
+      if (!isCurrent()) return;
+      console.error('[ChatsPanel] La controparte non ha ancora risposto:', e);
+      if (isVisible()) {
+        const next = diplomaticSendFailure('persisted');
+        setError(next.notice);
+        setFailureKind(next.kind);
+      }
+    } finally {
+      setActivity(chatId, null);
+    }
+  };
+
+  // Esito ignoto: prima si riconcilia la cronologia, senza chiamare il
+  // provider. Testo registrato e ID precedenti dicono se la nota è arrivata:
+  // una nota consegnata si toglie dal composer solo se è ancora lei, una bozza
+  // confermata non inviata torna nel composer. L'identità è partita + chat: un
+  // nuovo turno o una revisione (commandGeneration) non rende l'esito certo,
+  // quindi la generazione non sblocca mai il composer senza aver interrogato
+  // il thread autorevole.
+  const reconcileUnknown = async (chatId: string) => {
+    const pending = pendingUnknown[chatId];
+    if (!pending) {
+      await openChat(chatId);
+      return;
+    }
+    // Se il contesto cambia durante la GET, il risultato viene scartato e il
+    // record resta in guardia (finally riabilita il pulsante, non l'invio).
+    const isCurrent = currentContext();
+    const isVisible = visibleContext(chatId);
+    if (!isPendingUnknownSameThread(pending, { chatId, gameId })) {
+      // Il record appartiene a un'altra partita: non va applicato né
+      // cancellato da qui. Si apre solo il thread della partita corrente.
+      await openChat(chatId);
+      return;
+    }
+    setActivity(chatId, 'send');
+    try {
+      const data = await chatsApi.messages(gameId, chatId);
+      if (!isCurrent()) return;
+      const messages = data.messages ?? [];
+      setMessages(chatId, messages);
+      markRead(chatId);
+      clearPendingUnknown(chatId);
+      const { delivered, replyArrived } = reconcileUnknownSend(pending, messages);
+      // Il testo riconciliato entra solo nel composer della chat di origine.
+      if (isVisible()) {
+        setInputText(current => reconciledDraft(delivered ? 'delivered' : 'unsent', current, pending.text));
+      }
+      if (delivered && replyArrived) {
+        if (isVisible()) {
+          setError('');
+          setFailureKind(null);
+        }
+        void refreshChats();
+        return;
+      }
+      if (isVisible()) {
+        const next = diplomaticSendFailure(delivered ? 'persisted' : 'draft');
+        setError(next.notice);
+        setFailureKind(next.kind);
+      }
+      if (delivered) void refreshChats();
+    } catch (e) {
+      if (!isCurrent()) return;
+      console.error('[ChatsPanel] Impossibile verificare l’esito dell’invio:', e);
+      if (isVisible()) {
+        const next = diplomaticSendFailure('unknown');
+        setError(next.notice);
+        setFailureKind(next.kind);
+      }
+    } finally {
+      setActivity(chatId, null);
+    }
+  };
+
+  // P0.1a — «Riprova» non ripete mai una nota già registrata: dopo un invio
+  // fallito con nota persistita chiede una sola replica sul testo esatto,
+  // mentre una bozza mai accettata può essere rispedita. Se l'esito è ignoto
+  // prima riconcilia la cronologia, senza chiamare il provider.
+  const handleRetry = async () => {
+    const chatId = activeChatId;
+    // Anche un invio irrisolto lasciato in un'altra conversazione e ritrovato
+    // qui ha il suo «Riprova»: l'esito ignoto vive nel record per chat.
+    const kind = failureKind ?? (pendingUnknownFor(pendingUnknown, chatId, gameId) ? 'unknown' : null);
+    if (!kind || !chatId || isBusy(chatId)) return;
+    const failure = diplomaticSendFailure(kind);
+    if (failure.retry === 'resend') {
+      setFailureKind(null);
+      await handleSend();
+      return;
+    }
+    if (failure.retry === 'reconcile') {
+      setFailureKind(null);
+      await reconcileUnknown(chatId);
+      return;
+    }
+    if (failure.retry === 'auto') {
+      await runAutoChat(chatId, 1);
+      return;
+    }
+    await requestReply(chatId);
   };
 
   if (isLocal) {
@@ -308,6 +570,11 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
   }
 
   const activeChat = chats.find(c => c.id === activeChatId);
+  // Un invio irrisolto in questa chat resta visibile (e blocca il composer)
+  // anche dopo aver cambiato conversazione e essere tornati qui.
+  const activePendingUnknown = pendingUnknownFor(pendingUnknown, activeChatId, gameId);
+  const shownFailureKind = failureKind ?? (activePendingUnknown ? 'unknown' : null);
+  const shownError = error || (activePendingUnknown ? diplomaticSendFailure('unknown').notice : '');
   const activeInterlocutors = activeChat?.participants?.filter(p => p.role !== 'player') || [];
   const participantTitle = activeInterlocutors.length > 0
     ? activeInterlocutors.map(p => p.name).join(' · ')
@@ -345,7 +612,12 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
           <span className="chat-item-main">
             <span className="chat-item-name">{title}</span>
             <span className="chat-item-last">{c.lastMessage
-              ? publicNarrativeText(diplomaticMessageForDisplay(c.lastMessage, c.subject, 'polity'), playerPolityName)
+              ? (c.lastMessageRole === 'player'
+                ? c.lastMessage
+                : publicNarrativeText(
+                  diplomaticMessageForDisplay(c.lastMessage, c.subject, c.lastMessageRole || 'polity'),
+                  playerPolityName,
+                ))
               : 'La trattativa è aperta. Scrivi il primo messaggio.'}</span>
             <span className="chat-item-participants">{names}</span>
           </span>
@@ -380,7 +652,7 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
         <div className="chat-thread-header">
           <div className="chat-thread-heading">
             {!uniqueMeeting && (
-              <button type="button" className="btn-chat-back" onClick={() => setActiveChat(null)} aria-label="Torna alle conversazioni" title="Alle chat">←</button>
+              <button type="button" className="btn-chat-back" onClick={() => { setError(''); setFailureKind(null); setActiveChat(null); }} aria-label="Torna alle conversazioni" title="Alle chat">←</button>
             )}
             <div className="chat-thread-identity">
               <strong className="chat-thread-title" title={activeTitle}>{activeTitle}</strong>
@@ -447,22 +719,40 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
                     <span className="chat-sender-name">{m.role === 'player' ? `${playerPolityName} (tu)` : m.senderName || activeChat?.polityName}</span>
                   </div>
                   <div className={`chat-bubble ${m.role}`}>
-                    {publicNarrativeText(diplomaticMessageForDisplay(m.content, activeChat?.subject, m.role), playerPolityName)}
+                    {m.role === 'player'
+                      ? m.content
+                      : publicNarrativeText(diplomaticMessageForDisplay(m.content, activeChat?.subject, m.role), playerPolityName)}
                   </div>
                 </article>
               </React.Fragment>
             ))
           )}
           {(sending || autoRunning) && (
-            <div className="chat-typing" role="status" aria-live="polite">
-              <span className="typing-dot" /><span className="typing-dot" /><span className="typing-dot" />
-              <span>{autoRunning ? 'Le nazioni stanno dialogando' : 'La delegazione sta scrivendo'}</span>
+            <div className="chat-wait">
+              <div className="chat-typing" role="status" aria-live="polite">
+                <span className="typing-dot" /><span className="typing-dot" /><span className="typing-dot" />
+                <span>{autoRunning ? 'Le nazioni stanno dialogando' : 'La delegazione sta scrivendo'}</span>
+              </div>
+              <WaitElapsed
+                operationKey={`${activeChatId}:${sending ? 'send' : 'auto'}`}
+                startedAt={activeActivity?.startedAt}
+                className="chat-elapsed"
+              />
             </div>
           )}
           <div ref={messagesEndRef} />
         </div>
 
-        {error && <div className="chat-error" role="alert">{error}</div>}
+        {shownError && (
+          <div className="chat-error" role="alert">
+            <span>{shownError}</span>
+            {shownFailureKind && (
+              <button type="button" className="btn-chat-retry" onClick={() => void handleRetry()}>
+                {diplomaticSendFailure(shownFailureKind).retryLabel}
+              </button>
+            )}
+          </div>
+        )}
         <div className="chat-composer">
           {!activeChat?.archived && !sending && !autoRunning && activeMessages.length > 0 && activeMessages[activeMessages.length - 1].role === 'polity' && (
             <p className="chat-turn-hint">Le delegazioni attendono la vostra risposta</p>
@@ -493,7 +783,7 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
             <button
               className="btn-chat-send"
               type="submit"
-              disabled={!inputText.trim() || sending || autoRunning || !!activeChat?.archived}
+              disabled={!inputText.trim() || sending || autoRunning || !!activeChat?.archived || !!activePendingUnknown}
               title="Invia" aria-label="Invia messaggio"
             >
               {sending ? '…' : <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="m21 3-7 18-4-7-7-4 18-7Z M10 14 21 3" /></svg>}
@@ -515,7 +805,9 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
   return (
     <div className="chats-panel">
       <header className="chat-list-header"><h2>{showNewChat ? 'Nuova chat diplomatica' : 'Chat diplomatiche'}</h2></header>
-      {error && <div className="chat-error" role="alert">{error}</div>}
+      {/* Nell'elenco non c'è una chat attiva: nessun «Riprova» senza contesto
+          (sarebbe un pulsante che non può fare nulla). Il messaggio resta. */}
+      {error && <div className="chat-error" role="alert"><span>{error}</span></div>}
       {chatLoadError && <div className="chat-error" role="alert">Impossibile aggiornare le chat: {chatLoadError}</div>}
       <div className="chats-list">
         {showNewChat ? (

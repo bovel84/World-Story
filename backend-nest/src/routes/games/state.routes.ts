@@ -10,11 +10,12 @@ import { countryRepository } from '../../repositories/country.repository';
 import { getSessionRegistry } from '../../session-registry';
 import { readGovernmentAgenda, readCabinetSession } from '../../game/GovernmentReadings';
 import { nationalQuestions, nationalSituationLines } from '../../core/government/RealitySignals';
+import { describeCountryProfileProvenance } from '../../core/simulation/CountryInitialProfile';
 import { buildOpeningContext, buildDeterministicOpeningResponse } from '../../core/government/OpeningNarrative';
 import { renderOpeningNarrative } from '../../core/government/OpeningNarrativeRenderer';
 import { SimulationInProgressError, SimulationPausedError, SimulationStaleCheckpointError, GameOverError, type TurnResultRecord, type PausedBatchResult } from '../../game-session';
 import { IdempotencyConflictError, simulationJobService } from '../../jobs/SimulationJobService';
-import { addDays, jumpHorizon } from '../../core/simulation/calendar';
+import { addDays, jumpHorizon, resolveStoredGameDate } from '../../core/simulation/calendar';
 import { addSSEClient, removeSSEClient, broadcastToGame, hasClients } from '../../sse';
 import { LLMError } from '../../llm';
 import path from 'path';
@@ -51,7 +52,7 @@ router.post('/', async (req, res) => {
   const playerRegionId = req.body.playerRegionId || req.body.player_region_id;
 
   try {
-    const { session, playerId, gameId } = getSessionRegistry().createSession(
+    const { playerId, gameId, region } = getSessionRegistry().createSession(
       worldId,
       playerName || '',
       playerRegionId,
@@ -60,16 +61,13 @@ router.post('/', async (req, res) => {
       true, // Server-owned: at most one bootstrap estimate, never a Government read.
     );
     // ASYNC BOOTSTRAP — non si attende il Dossier LLM: la partita esiste già,
-    // il client fa polling su /bootstrap-status. Player e regione sono noti dal
-    // setup sincrono della sessione.
-    const player = session.getPlayer();
-    const region = session.getRegion(playerRegionId);
-
+    // il client fa polling su /bootstrap-status. Regione e politia arrivano dal
+    // world, quindi sono note anche se il bootstrap è ancora in coda (C8).
     res.json({
       game_id: gameId,
       player_id: playerId,
-      player_polity_id: player?.polityId ?? region?.owner,
-      region: { id: region?.id ?? playerRegionId, name: region?.name },
+      player_polity_id: region.polityId,
+      region: { id: region.id, name: region.name },
       bootstrap_status: 'initializing',
     });
   } catch (e: any) {
@@ -145,7 +143,8 @@ router.get('/:id', (req, res) => {
   res.json({
     id: game.id,
     currentTurn: game.current_turn,
-    currentDate: game.current_date,
+    // C11 — il sentinella 1951 non è una data di gioco: mai mostrarlo al client.
+    currentDate: resolveStoredGameDate(game.current_date, game.world?.start_date, game.current_turn),
     maxTurns: game.max_turns,
     status: game.status,
     queueVersion: Number(game.queue_version || 0),
@@ -209,13 +208,17 @@ router.get('/:id/ongoing-processes', (req, res) => {
 router.get('/:id/national-state', (req, res) => {
   try {
     const session = getSessionRegistry().getSessionOrThrow(req.params.id);
+    const initialProfile = session.getCountryInitialProfile();
     res.json({
       accounts: session.getNationalAccounts(),
       history: session.getNationalHistory(),
       resources: session.getResources(),
       // Dossier Nazionale — la baseline del Turno 0 (CountryInitialProfile).
       // Sola lettura: serve al dossier per il confronto «attuale vs inizio».
-      initialProfile: session.getCountryInitialProfile(),
+      initialProfile,
+      // C9 — Quali sezioni del profilo iniziale sono un fallback deterministico
+      // (e quali campi sono stati riparati). `null` quando è tutto stimato.
+      initialProfileProvenance: describeCountryProfileProvenance(initialProfile),
       // Anime del governo + dettaglio del bilancio: il Dossier Nazione legge
       // voci e pressioni calcolate dal motore, mai stimate nel browser.
       government: session.getGovernment(),
@@ -299,6 +302,55 @@ router.get('/:id/government/cabinet', (req, res) => {
 });
 
 /**
+ * Task 1 — La memoria del Consiglio: stato compatto, sette schede, atti e
+ * eventi canonici. Sola lettura: nessun input del client, nessuna scrittura,
+ * nessuna chiamata al provider. Il modello puro è `CouncilMemoryView`.
+ *
+ * Questa rotta **non ricostruisce** una sessione fredda: `getSessionOrThrow`
+ * caricherebbe il gioco dal database e materializzerebbe stato. Una sessione
+ * non ancora in memoria è un `409` ritentabile; il client apre la partita con
+ * `GET /games/:id`, che è il percorso normale che la riscalda.
+ */
+router.get('/:id/government/council-memory', (req, res) => {
+  const registry = getSessionRegistry();
+  const bootstrap = registry.getBootstrapStatus(req.params.id);
+  if (bootstrap?.status === 'initializing') {
+    res.status(425).json({
+      error: 'Inizializzazione della partita in corso',
+      bootstrap_status: 'initializing',
+    });
+    return;
+  }
+  if (bootstrap?.status === 'failed') {
+    res.status(409).json({ error: bootstrap.error, bootstrap_status: 'failed' });
+    return;
+  }
+  // Esistenza della partita senza `findById`: quello idrata le regioni del
+  // mondo e la prima lettura può scrivere oggetti geografici. `getBootstrapState`
+  // è una lettura della sola riga `games`; `null` = nessuna partita.
+  if (!gameRepository.getBootstrapState(req.params.id)) {
+    res.status(404).json({ error: 'Partita non trovata' });
+    return;
+  }
+  const session = registry.peekLoaded(req.params.id);
+  if (!session) {
+    res.status(409).json({
+      error: 'Partita non ancora caricata in memoria: aprila prima di leggere il Consiglio',
+      code: 'session_cold',
+      retryable: true,
+    });
+    return;
+  }
+  try {
+    res.json(session.getCouncilMemoryView());
+  } catch (e: any) {
+    // La piccola eccezione italiana riguarda solo questa rotta; per il resto
+    // valgono i contratti esistenti.
+    respondRouteError(res, e, 'Lettura della memoria del Consiglio non riuscita');
+  }
+});
+
+/**
  * WS-GAME-OPENING — La narrativa dell'apertura: sola lettura, deterministica.
  *
  * Prologo dal preset (`world.basePrompt`) + le voci delle sedie che il motore
@@ -333,7 +385,7 @@ router.get('/:id/opening-narrative', async (req, res) => {
     const snapshot = session.getVerifiedWorldSnapshot();
     const context = buildOpeningContext({
       worldName: game?.world?.name,
-      date: game?.current_date,
+      date: game ? resolveStoredGameDate(game.current_date, game.world?.start_date, game.current_turn) : undefined,
       premise: game?.world?.base_prompt ?? game?.world?.basePrompt,
       rules: game?.world?.simulation_rules ?? game?.world?.simulationRules,
       nationName: polityId,

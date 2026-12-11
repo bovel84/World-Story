@@ -10,6 +10,7 @@ import type { ChartDataInput } from './advisorCharts';
 import type { GovernmentVisualSnapshot, MapFocusVisual } from './governmentVisual';
 import { CouncilRoomBoard } from './CouncilRoomBoard';
 import { ActDraftPanel } from './ActDraftPanel';
+import { CouncilProposalCard, councilRosterStateLabel } from './CouncilProposalCard';
 import { SeatCanvas } from './SeatCanvas';
 import { ProposalComparison } from './ProposalComparison';
 import { seatRoads } from './seatProposals';
@@ -36,7 +37,7 @@ import { CABINET_SEATS, type CabinetSeat } from './seatDecisionBoards';
 import { useGameStore } from '../../stores';
 import { useSimulationStore } from '../../stores/simulationRuntime';
 import { useGovernmentCompactLayout } from '../../hooks/useIsMobile';
-import { gameApi, ministerApi, type CabinetSessionView, type CouncilIssue, type GovernmentFollowUpView, type GovernmentSituationView } from '../../services/api';
+import { gameApi, ministerApi, type CabinetSessionView, type CouncilIssue, type CouncilProposalView, type GovernmentFollowUpView, type GovernmentSituationView } from '../../services/api';
 import type { WorkDeclarationInput } from './cabinetOrder';
 import './councilRoom.css';
 
@@ -48,6 +49,11 @@ export interface GovernmentOfficeProps {
   sessionLoading?: boolean;
   sessionError?: string | null;
   onQueueOrder?: (text: string, work?: WorkDeclarationInput, signatureKey?: string) => Promise<boolean>;
+  /**
+   * WS-CONSIGLIO-INTERFACCIA — rilettura canonica della coda dopo la firma
+   * della proposta. Non accoda: la scheda non usa `onQueueOrder`.
+   */
+  onRefreshPendingActions?: () => Promise<void>;
   pendingActions: Array<{ id: string; text: string }>;
   nationalName: string;
   currentDate?: string | null;
@@ -66,7 +72,7 @@ interface RoomDraft extends ProposalActDraft {
 }
 
 export function GovernmentOffice({ open, onClose, gameId, session,
-  onQueueOrder, pendingActions, nationalName, currentDate = null, currentTurn = null, onWithdrawOrder, pictureSources, worldMapAssets, visualSnapshot, onFocusMap }: GovernmentOfficeProps) {
+  onQueueOrder, onRefreshPendingActions, pendingActions, nationalName, currentDate = null, currentTurn = null, onWithdrawOrder, pictureSources, worldMapAssets, visualSnapshot, onFocusMap }: GovernmentOfficeProps) {
   const branchId = useSimulationStore(state => state.state?.branchId ?? null);
   const history = useGameStore(state => state.history);
   const isMobile = useGovernmentCompactLayout();
@@ -87,6 +93,10 @@ export function GovernmentOffice({ open, onClose, gameId, session,
   draftsRef.current = drafts;
   const [inputs, setInputs] = useState<Record<string, string>>({});
   const [target, setTarget] = useState<CabinetSeat | 'council'>('council');
+  // La proposta del Tesoro vive nel server: qui se ne conserva solo la vista
+  // restituita dalla scheda, così il roster legge lo STESSO stato (niente
+  // memoria locale parallela della proposta).
+  const [tesoroProposal, setTesoroProposal] = useState<CouncilProposalView | null>(null);
   const [busy, setBusy] = useState(false);
   const [speaking, setSpeaking] = useState<CabinetSeat | null>(null);
   const [streamText, setStreamText] = useState('');
@@ -485,6 +495,8 @@ export function GovernmentOffice({ open, onClose, gameId, session,
         <div className="council-head"><h2 className="council-title" id="government-office-title">Governo</h2>
           <p className="council-sub">Il Consulente propone le prossime mosse. Scegli cosa discutere al Consiglio.</p></div>
       </div>
+      <CouncilProposalCard open={open} gameId={gameId} seat="tesoro" scopeKey={scopeKey}
+        onRefreshPendingActions={onRefreshPendingActions} onProposalChange={setTesoroProposal} />
       <section className="government-advisor" aria-label="Il Primo Consulente">
         <h3 className="government-advisor-heading">IL PRIMO CONSULENTE</h3>
         <AdvisorChat gameId={gameId} chartData={advisorChartData} scopeKey={scopeKey} onOpenIssue={openIssue} currentTurn={currentTurn ?? 0} visualSnapshot={visualSnapshot} onFocusMap={onFocusMap} />
@@ -499,10 +511,13 @@ export function GovernmentOffice({ open, onClose, gameId, session,
           {CABINET_SEATS.map(seat => {
             const state = pictureSources.brief?.cabinet.find(entry => entry.seat === seat)?.state ?? 'available';
             const label = seatSpeaker(seat);
+            // Il Tesoro mostra lo stato della proposta CORRENTE letto dal
+            // server, non un'etichetta locale indipendente.
+            const proposalState = seat === 'tesoro' ? councilRosterStateLabel(tesoroProposal) : null;
             return <li key={seat}>
-              <button type="button" className="cabinet-pick government-roster-seat" data-seat={seat} data-state={state} title={`Apri la seduta con il ${label}`} onClick={() => startRoom(seat)}>
+              <button type="button" className="cabinet-pick government-roster-seat" data-seat={seat} data-state={state} data-proposal-status={seat === 'tesoro' ? tesoroProposal?.status ?? undefined : undefined} title={`Apri la seduta con il ${label}`} onClick={() => startRoom(seat)}>
                 <span className="government-roster-name">{label}</span>
-                <span className={`government-roster-state council-state-${state}`}>{state === 'engaged' ? 'sul tavolo' : 'disponibile'}</span>
+                <span className={`government-roster-state council-state-${state}`}>{proposalState ?? (state === 'engaged' ? 'sul tavolo' : 'disponibile')}</span>
               </button>
             </li>;
           })}

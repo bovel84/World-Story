@@ -28,7 +28,7 @@
 
 import type { CabinetSeat } from './Cabinet';
 import type { PressureEffect, PressureOption } from '../simulation/PeacetimePressures';
-import { formatGovernmentNumber } from './GovernmentNumberFormat';
+import { formatCoverageMonths, formatGovernmentNumber } from './GovernmentNumberFormat';
 
 /** Da dove nasce una situazione: stato, decisione passata, inerzia, o altro. */
 export type SituationOriginType = 'state' | 'previous-decision' | 'inaction' | 'foreign-action' | 'project' | 'faction';
@@ -85,6 +85,26 @@ export interface SituationFactSource {
   readonly mobilized: number;
   readonly forces?: number;
   readonly foodCoverageMonths: number | null;
+  /** Saldo alimentare mensile del motore (produzione − consumo), se misurato. */
+  readonly foodMonthlyBalance?: number | null;
+  /** Mesi di scorte prima dell'esaurimento al saldo attuale, se misurato. */
+  readonly foodMonthsToEmpty?: number | null;
+}
+
+/**
+ * La copertura alimentare, con la sua magnitudine (C5): una copertura da sola
+ * non dice se manca il tempo o se c'è ancora un anno di margine. Saldo e tempo
+ * all'esaurimento compaiono solo se il motore li ha misurati.
+ */
+export function foodCoverageLine(facts: SituationFactSource): string | null {
+  if (facts.foodCoverageMonths === null) return null;
+  const detail = [
+    facts.foodMonthlyBalance !== undefined && facts.foodMonthlyBalance !== null
+      ? `saldo ${formatGovernmentNumber(facts.foodMonthlyBalance, 'money')} al mese` : null,
+    facts.foodMonthsToEmpty !== undefined && facts.foodMonthsToEmpty !== null
+      ? `esaurimento in ${formatCoverageMonths(facts.foodMonthsToEmpty)}` : null,
+  ].filter((part): part is string => part !== null).join(', ');
+  return `Copertura alimentare ${formatCoverageMonths(facts.foodCoverageMonths)}${detail ? ` (${detail})` : ''}`;
 }
 
 /** Il minimo della Pressure che serve alla vista (record persistito o generato). */
@@ -226,9 +246,7 @@ export function situationFacts(pressure: Pick<SituationPressureInput, 'template'
   const tax = `Prelievo effettivo ${formatGovernmentNumber(facts.taxRatePct, 'percent')}%`;
   const army = `Potenziale militare ${formatGovernmentNumber(facts.militaryPower, 'integer')}`;
   const mobilized = `Forze mobilitate ${formatGovernmentNumber(facts.mobilized, 'integer')}`;
-  const food = facts.foodCoverageMonths !== null
-    ? `Copertura alimentare ${formatGovernmentNumber(facts.foodCoverageMonths, 'ratio')} mesi`
-    : null;
+  const food = foodCoverageLine(facts);
   const domains = AFFECTED_DOMAINS[pressure.template] ?? [];
 
   if (pressure.kind === 'external') {
@@ -318,13 +336,16 @@ export const SITUATION_FOLLOW_UP_DAYS = 30;
 /** Il seguito di una decisione: chi lo porta, quando, e con quali fatti reali. */
 /** Le misure di OGGI, senza template: servono al rapporto di un atto eseguito. */
 export function measuredOutcomeLines(facts: SituationFactSource): readonly string[] {
-  const lines = [
-    facts.foodCoverageMonths !== null ? `Copertura alimentare ${formatGovernmentNumber(facts.foodCoverageMonths, 'ratio')} mesi` : null,
+  const numeric = [
     `Disavanzo annuo ${formatGovernmentNumber(facts.deficitRatioPct, 'percent')}% del PIL`,
     `Debito ${formatGovernmentNumber(facts.debtRatioPct, 'percent')}% del PIL`,
     `Tensione sociale ${formatGovernmentNumber(facts.socialTension, 'ratio')}/100`,
-  ];
-  return lines.filter((line): line is string => typeof line === 'string' && Number.isFinite(Number(line.match(/-?[\d.,]+/)?.[0]?.replace(',', '.') ?? 'NaN')));
+  ].filter(line => Number.isFinite(Number(line.match(/-?[\d.,]+/)?.[0]?.replace(',', '.') ?? 'NaN')));
+  // La copertura alimentare ha già il suo guardiano (`null` = non misurata) e
+  // può essere senza cifre — «Copertura alimentare meno di un giorno» è un
+  // fatto, non una riga da scartare perché non contiene un numero.
+  const food = foodCoverageLine(facts);
+  return food === null ? numeric : [food, ...numeric];
 }
 
 /**

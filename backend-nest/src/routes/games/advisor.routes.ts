@@ -46,6 +46,7 @@ import { councilIssueSituation, InvalidCouncilIssueError, parseCouncilIssues, re
 import {
   composeMeetingNarrativeMessage, normalizeMinisterMeetingBrief, stripNarrativeDirectives,
 } from '../../core/government/MeetingNarrative';
+import { governmentReplyText, MinisterReplyUnusableError } from '../../core/government/MinisterReplyText';
 
 /**
  * WS-MINISTER-UX-05 — Persiste la memoria che il client invia con la richiesta,
@@ -294,13 +295,16 @@ router.post('/:id/government/minister/:seat', async (req, res) => {
       persistMinisterMemory(session, gameId, seat, req.body?.memory);
       return session.getMinisterReply(seat, message, history, controller.signal);
     }, req.body?.council, verifiedMinisterSource(session, req.body));
-    persistJevConversation(session, gameId, seat, message, reply.reply);
-    if (!controller.signal.aborted && !res.destroyed) res.json(reply);
+    const publicReply = governmentReplyText(reply.reply);
+    if (publicReply === null) throw new MinisterReplyUnusableError(seat);
+    persistJevConversation(session, gameId, seat, message, publicReply);
+    if (!controller.signal.aborted && !res.destroyed) res.json({ ...reply, reply: publicReply });
   } catch (e: any) {
     if (!controller.signal.aborted && !res.destroyed) {
       if (e instanceof InvalidCouncilIssueError) res.status(400).json({ error: e.message, code: 'invalid_council_issue' });
       else if (e instanceof InvalidMinisterCouncilError) res.status(400).json({ error: e.message, code: 'invalid_council' });
       else if (e instanceof CouncilMinisterUnavailableError) res.status(502).json({ error: 'minister_unavailable', reason: e.reason, seat: e.seat });
+      else if (e instanceof MinisterReplyUnusableError) res.status(502).json({ error: 'minister_unavailable', reason: 'unusable_reply', seat: e.seat });
       else respondRouteError(res, e, 'Failed to get minister reply');
     }
   } finally {
@@ -330,10 +334,13 @@ router.post('/:id/government/minister/:seat/opening', async (req, res) => {
       ? councilIssueSituation(resolveCouncilIssue(session.getVerifiedWorldSnapshot(), req.body.sourceIssue, undefined, session.getAdvisorEvidenceContext?.()))
       : parseSituationBrief(req.body?.situation);
     const reply = await session.getMinisterOpening(seat, controller.signal, situation);
-    if (!controller.signal.aborted && !res.destroyed) res.json(reply);
+    const publicReply = governmentReplyText(reply.reply);
+    if (publicReply === null) throw new MinisterReplyUnusableError(seat);
+    if (!controller.signal.aborted && !res.destroyed) res.json({ ...reply, reply: publicReply });
   } catch (error) {
     if (!controller.signal.aborted && !res.destroyed) {
       if (error instanceof InvalidCouncilIssueError) res.status(400).json({ error: error.message, code: 'invalid_council_issue' });
+      else if (error instanceof MinisterReplyUnusableError) res.status(502).json({ error: 'minister_unavailable', reason: 'unusable_reply', seat: error.seat });
       else respondRouteError(res, error, 'Failed to render minister opening');
     }
   } finally {
@@ -369,11 +376,16 @@ router.post('/:id/government/minister/:seat/render', async (req, res) => {
     // vengono chiamate. La voce della riunione non lascia traccia nella memoria.
     const message = composeMeetingNarrativeMessage(brief);
     const reply = await session.getMinisterReply(seat, message, [], controller.signal);
+    const publicReply = governmentReplyText(reply.reply);
+    if (publicReply === null) throw new MinisterReplyUnusableError(seat);
     if (!controller.signal.aborted && !res.destroyed) {
-      res.json({ reply: stripNarrativeDirectives(reply.reply), seat, narrativeOnly: true });
+      res.json({ reply: stripNarrativeDirectives(publicReply), seat, narrativeOnly: true });
     }
   } catch (e: any) {
-    if (!controller.signal.aborted && !res.destroyed) respondRouteError(res, e, 'Failed to render meeting narrative');
+    if (!controller.signal.aborted && !res.destroyed) {
+      if (e instanceof MinisterReplyUnusableError) res.status(502).json({ error: 'minister_unavailable', reason: 'unusable_reply', seat: e.seat });
+      else respondRouteError(res, e, 'Failed to render meeting narrative');
+    }
   } finally {
     req.removeListener('aborted', onAborted);
     res.removeListener('close', onClose);
@@ -415,9 +427,11 @@ router.post('/:id/government/minister/:seat/stream', async (req, res) => {
         : serializeCouncilIssues(await session.getMinisterReply(seat, message, history, controller.signal));
     }, req.body?.council, verifiedMinisterSource(session, req.body));
     if (controller.signal.aborted || res.destroyed) return;
-    const validated = /```council_issue\b/i.test(reply) ? serializeCouncilIssues(parseCouncilIssues(session.getVerifiedWorldSnapshot(), reply, 'minister')) : reply;
+    const publicReply = governmentReplyText(reply);
+    if (publicReply === null) throw new MinisterReplyUnusableError(seat);
+    const validated = /```council_issue\b/i.test(publicReply) ? serializeCouncilIssues(parseCouncilIssues(session.getVerifiedWorldSnapshot(), publicReply, 'minister')) : publicReply;
     if (validated) res.write(validated);
-    persistJevConversation(session, gameId, seat, message, reply);
+    persistJevConversation(session, gameId, seat, message, publicReply);
     res.end();
   } catch (e: any) {
     if (controller.signal.aborted || res.destroyed) return;
@@ -429,6 +443,9 @@ router.post('/:id/government/minister/:seat/stream', async (req, res) => {
       // Errore operativo esplicito: mai un EOF pulito che certifichi una
       // risposta parziale come intervento concluso.
       if (!res.headersSent) res.status(502).json({ error: 'minister_unavailable', reason: e.reason, seat: e.seat });
+      else res.destroy();
+    } else if (e instanceof MinisterReplyUnusableError) {
+      if (!res.headersSent) res.status(502).json({ error: 'minister_unavailable', reason: 'unusable_reply', seat: e.seat });
       else res.destroy();
     } else {
       console.error('[Minister STREAM] Error:', e);

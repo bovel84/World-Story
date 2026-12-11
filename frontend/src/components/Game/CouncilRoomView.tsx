@@ -12,6 +12,7 @@ import { activeProposal } from './decisionWorkspace';
 import { inlineEvidenceCards, type EvidenceCardIndex, type InlineEvidenceCard } from './inlineEvidence';
 import { isNearBottom } from './chatScroll';
 import { CABINET_SEATS, type CabinetSeat } from './seatDecisionBoards';
+import { WaitElapsed } from './WaitElapsed';
 
 export interface CouncilRoomViewProps {
   room: CouncilRoomState;
@@ -169,7 +170,14 @@ export function CouncilRoomView({ room, evidenceIndex, onFocusEvidence, national
             )}
             {busy && speaking && <article className="council-room-message assistant council-room-stream" data-seat={speaking}>
               <p className="council-room-speaker">{seatSpeaker(speaking)}</p>
-              <div className="council-room-prose">{streamText ? <RichText text={safeGovernmentVisualText(councilText(streamText), false)} /> : <span className="advisor-typing" role="status" aria-label="Il ministro sta preparando il suo intervento"><i /><i /><i /></span>}</div>
+              <div className="council-room-prose">{streamText
+                ? <RichText text={safeGovernmentVisualText(councilText(streamText), false)} />
+                : <>
+                  <span className="advisor-typing" role="status" aria-label="Il ministro sta preparando il suo intervento"><i /><i /><i /></span>
+                  {/* Fuori dalla live region: il timer non parla ad ogni tick. */}
+                  <WaitElapsed operationKey={`${room.id}:${speaking}`} className="council-room-elapsed" />
+                </>}
+              </div>
             </article>}
             {error && <p className="council-room-error" role="alert">{error}</p>}
             {notice && <p className="council-room-notice" role="status">{notice}</p>}

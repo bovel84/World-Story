@@ -833,8 +833,13 @@ export interface GovernmentVoicesResponse {
 }
 
 
-class ApiError extends Error {
-  constructor(public status: number, message: string) {
+/**
+ * Errore HTTP tipizzato. `code` è il codice macchina che il server aggiunge ai
+ * rifiuti (es. `stale_version`): la UI traduce il codice in una frase italiana e
+ * non mostra mai il corpo grezzo della risposta.
+ */
+export class ApiError extends Error {
+  constructor(public status: number, message: string, public code?: string) {
     super(message);
     this.name = 'ApiError';
   }
@@ -915,12 +920,21 @@ async function fetchApi<T>(
     // Evita di riversare in console intere pagine HTML del proxy: il
     // messaggio compatto resta leggibile anche durante un riavvio del backend.
     console.error('[API Error]', response.status, endpoint, errorText);
-    throw new ApiError(response.status, `API Error: ${response.statusText || response.status} - ${errorText}`);
+    throw new ApiError(response.status, `API Error: ${response.statusText || response.status} - ${errorText}`, errorCode(rawError));
   }
   
   return response.json();
 }
 
+/** Codice macchina del rifiuto, quando il server ne dichiara uno in JSON. */
+function errorCode(raw: string): string | undefined {
+  try {
+    const parsed = JSON.parse(raw) as { code?: unknown };
+    return typeof parsed?.code === 'string' ? parsed.code : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 // ============================================================================
 // World API
@@ -1140,6 +1154,105 @@ export interface CabinetSessionView {
   canonicalMutation: false;
 }
 
+/**
+ * WS-CONSIGLIO-INTERFACCIA — la vista pubblica della proposta.
+ *
+ * I nomi dei campi sono quelli del server (`CouncilProposalView`): la UI non
+ * rinomina né ricompone nulla. `cost` ed `expectedEffect` possono essere
+ * `null` = non misurati (mai zero, mai una stima inventata). `queueState` e
+ * `outcome` provengono SOLO dalla coda per lo stesso `actionId`.
+ */
+export type CouncilProposalStatus = 'proposed' | 'approved' | 'rejected' | 'signed';
+export type CouncilProposalDecision = 'modify' | 'approve' | 'reject';
+export type CouncilProposalQueueState = 'pending' | 'processing';
+export type CouncilProposalOutcome = 'in_coda' | 'in_elaborazione' | 'non_verificato';
+
+export interface CouncilProposalContentView {
+  title: string;
+  problem: string;
+  action: string;
+  cost: string | null;
+  expectedEffect: string | null;
+  risk: string;
+}
+
+export interface CouncilProposalAnchorView {
+  turn: number;
+  date: string;
+  worldRevision: number;
+}
+
+export interface CouncilProposalView {
+  id: string;
+  seat: string;
+  branchId: string | null;
+  intentKey: string;
+  content: CouncilProposalContentView;
+  status: CouncilProposalStatus;
+  version: number;
+  anchor: CouncilProposalAnchorView;
+  createdBy: string;
+  createdDate: string;
+  changedBy: string;
+  changedDate: string;
+  actionId: string | null;
+  queueState: CouncilProposalQueueState | null;
+  outcome: CouncilProposalOutcome;
+}
+
+/** La lettura: proposta, ancora del mondo e versione della coda, dal server. */
+export interface CouncilProposalContextView {
+  seat: string;
+  branchId: string | null;
+  turn: number;
+  date: string;
+  worldRevision: number;
+  queueVersion: number;
+  proposals: CouncilProposalView[];
+}
+
+/** Generazione: solo il server decide ramo, turno, revisione e versione coda. */
+export interface CouncilProposalCreateBody {
+  seat: string;
+  branchId: string | null;
+  turn: number;
+  worldRevision: number;
+  queueVersion: number;
+}
+
+export interface CouncilProposalDecideBody {
+  seat: string;
+  branchId: string | null;
+  turn: number;
+  worldRevision: number;
+  version: number;
+  decision: CouncilProposalDecision;
+  /** Solo per `modify`, entro `COUNCIL_PROPOSAL_FIELD_MAX_CHARS`. */
+  actionText?: string;
+}
+
+export interface CouncilProposalSignBody {
+  seat: string;
+  branchId: string | null;
+  turn: number;
+  worldRevision: number;
+  version: number;
+}
+
+export interface CouncilProposalMutationView {
+  proposal: CouncilProposalView;
+  queueVersion: number;
+}
+
+export interface CouncilProposalCreateView extends CouncilProposalMutationView {
+  created: boolean;
+}
+
+export interface CouncilProposalSignView extends CouncilProposalMutationView {
+  actionId: string | null;
+  replayed: boolean;
+}
+
 /** WS-GAME-OPENING-IMMERSION — narrativa semantica + quadro + consiglio. */
 export interface OpeningNarrativeResponse {
   generated: boolean;
@@ -1315,6 +1428,35 @@ export const gameApi = {
    */
   governmentCabinet: (gameId: string): Promise<CabinetSessionView> =>
     fetchApi(`/games/${gameId}/government/cabinet`),
+
+  /**
+   * WS-CONSIGLIO-INTERFACCIA — il registro canonico del Consiglio.
+   *
+   * Il server è l'unica autorità: la lettura restituisce proposta, stato,
+   * versione, ancora del mondo e prova della coda per lo stesso `actionId`.
+   * Creazione, decisione e firma rimandano SOLO i campi che il server ha
+   * pubblicato (scope/ancora/versione); il client non compone fatti né numeri.
+   */
+  councilProposals: (gameId: string, seat: string, signal?: AbortSignal): Promise<CouncilProposalContextView> =>
+    fetchApi(`/games/${gameId}/government/council-proposals?seat=${encodeURIComponent(seat)}`, { signal }),
+
+  createCouncilProposal: (gameId: string, body: CouncilProposalCreateBody): Promise<CouncilProposalCreateView> =>
+    fetchApi(`/games/${gameId}/government/council-proposals`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  decideCouncilProposal: (gameId: string, proposalId: string, body: CouncilProposalDecideBody): Promise<CouncilProposalMutationView> =>
+    fetchApi(`/games/${gameId}/government/council-proposals/${encodeURIComponent(proposalId)}/decision`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  signCouncilProposal: (gameId: string, proposalId: string, body: CouncilProposalSignBody): Promise<CouncilProposalSignView> =>
+    fetchApi(`/games/${gameId}/government/council-proposals/${encodeURIComponent(proposalId)}/sign`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
 
   /**
    * WS-GAME-OPENING — La narrativa dell'apertura: prologo dal preset + le voci
@@ -1695,7 +1837,7 @@ export const gameApi = {
   /**
    * Time-skip: process pending actions OR just advance date
    */
-  timeSkip: async (gameId: string, jumpDays?: number, idempotencyKey?: string): Promise<{
+  timeSkip: async (gameId: string, jumpDays?: number, idempotencyKey?: string, onProgress?: (job: { status: string }) => void): Promise<{
     type: 'actions_processed' | 'date_advanced' | 'world_advanced' | 'no_event_found' | 'simulation_replayed' | 'awaiting_next' | 'intervened';
     paused?: boolean;
     event?: { id: string; date: string; headline: string; detail: string; source: string; sourceActionIds?: string[] };
@@ -1742,6 +1884,11 @@ export const gameApi = {
     for (;;) {
       try {
         const job = await fetchApi<{ status: string; error?: string }>(`/games/${gameId}/simulation-jobs/${accepted.jobId}`);
+        // Stato pubblico del job come fase esplicita. Il callback è di sola
+        // presentazione: un suo errore non deve interrompere il trasporto.
+        if (onProgress) {
+          try { onProgress({ status: job.status }); } catch { /* ignore UI callback errors */ }
+        }
         if (job.status === 'completed' || job.status === 'failed') {
           // Su failed questa chiamata restituisce il 424/500 con il dettaglio;
           // su completed ricostruisce lo stesso contratto del vecchio time-skip.
@@ -1877,6 +2024,8 @@ export interface ChatSummaryData {
   participants?: { id: string; name: string; color: string; role?: 'player' | 'polity' }[];
   createdAt?: string;
   lastMessage?: string;
+  /** Ruolo dell'ultimo messaggio: l'anteprima non filtra una nota del giocatore. */
+  lastMessageRole?: 'player' | 'polity' | 'system' | null;
   lastMessageAt?: string;
   /** Data del mondo dell'ultimo messaggio (es. «2026-03-04») — per datare l'elenco. */
   lastMessageGameDate?: string;
@@ -1967,10 +2116,15 @@ export const chatsApi = {
    * «Lascia che parlino»: le nazioni della chat proseguono la trattativa
    * tra loro per N repliche senza intervento del giocatore.
    */
-  auto: (gameId: string, chatId: string, exchanges: number = 2): Promise<{ replies: ChatMessageData[] }> => {
+  auto: (
+    gameId: string,
+    chatId: string,
+    exchanges: number = 2,
+    options: { replyToLastPlayer?: boolean } = {},
+  ): Promise<{ replies: ChatMessageData[] }> => {
     return fetchApi(`/games/${gameId}/chats/${chatId}/auto`, {
       method: 'POST',
-      body: JSON.stringify({ exchanges }),
+      body: JSON.stringify({ exchanges, ...options }),
     });
   },
 
@@ -2062,6 +2216,11 @@ export interface CouncilIssue {
   title: string;
   question: string;
   /**
+   * WS-CONSULENTE-PAX — una scheda narrativa non ha chiavi né fatti: vive di
+   * titolo, domanda e mosse. Il server la rivalida dallo stesso `basis`.
+   */
+  basis?: 'story';
+  /**
    * P01 — 2-5 mosse concrete (forma di Pax Historia). Assente sulle schede
    * vecchie: una proposta senza opzioni resta valida.
    */
@@ -2085,21 +2244,27 @@ export interface CouncilIssue {
 /**
  * WS-CONSULENTE-SITUAZIONI — La SITUAZIONE è un oggetto distinto dalla PROPOSTA.
  *
- * Una `AdvisorSituation` è ciò che merita attenzione nel paese. È sempre
- * ancorata a segnali canonici (`signalKeys`) risolti dal server: il client non
- * può aggiungere fatti. L'approfondimento resta nel Consulente; solo una
- * `CouncilIssue` può essere portata al Consiglio.
+ * Una `AdvisorSituation` è ciò che merita attenzione nel paese. Una scheda
+ * `signal` è ancorata a segnali canonici (`signalKeys`) risolti dal server: il
+ * client non può aggiungere fatti. L'eccezione sono le schede narrative
+ * (`basis: 'story'`) del briefing Pax, che non hanno chiavi: il server le
+ * accetta per titolo e sintesi. L'approfondimento resta nel Consulente; solo
+ * una `CouncilIssue` può essere portata al Consiglio.
  */
 export interface AdvisorSituation {
-  /** A server-derived alert awaiting the advisor’s political interpretation. */
-  basis?: 'signal';
+  /**
+   * `'signal'` = allerta derivata dai segnali canonici; `'story'` = scheda
+   * narrativa del briefing Pax, senza chiavi da ricalcolare.
+   */
+  basis?: 'signal' | 'story';
   id: string;
   title: string;
   summary: string;
   /**
    * T02 — Le MOSSE della situazione: la stessa forma di `CouncilIssue.options`
-   * (`{title, content}`). Assente quando la situazione non ha una decisione da
-   * proporre: in quel caso resta solo «Approfondisci». Sono prosa, non fatti.
+   * (`{title, content}`). È prosa, non fatti, e vale anche per le schede
+   * `basis: 'story'` del briefing Pax. Assente quando la situazione non ha una
+   * decisione da proporre: in quel caso resta solo «Approfondisci».
    */
   options?: { title: string; content: string }[];
   /** Chiavi dei segnali canonici: il server le ricalcola, mai il client. */
@@ -2112,14 +2277,25 @@ export interface AdvisorSituation {
   importance?: number;
 }
 
-/** Focus di un approfondimento: il client manda SOLO l'id e i riferimenti
- *  canonici (signalKeys/evidenceKeys); il server ricostruisce titolo e sintesi
- *  dalle fonti reali. `signalKey` resta opzionale per retrocompatibilità con i
- *  chiamanti esistenti: il percorso nuovo usa gli array. */
+/** Focus di un approfondimento: per una scheda `signal` il client manda SOLO
+ *  l'id e i riferimenti canonici (signalKeys/evidenceKeys) e il server
+ *  ricostruisce titolo e sintesi dalle fonti reali. L'eccezione è la scheda
+ *  `basis: 'story'` (briefing Pax), che non ha chiavi: lì il client manda
+ *  titolo e sintesi come presentazione, e il server li accetta. `signalKey`
+ *  resta opzionale per retrocompatibilità con i chiamanti esistenti: il
+ *  percorso nuovo usa gli array. */
 export interface AdvisorSituationFocus {
   id: string;
   signalKeys?: string[];
   evidenceKeys?: string[];
+  /**
+   * WS-CONSULENTE-PAX — per una scheda narrativa non esistono chiavi: il client
+   * manda `basis: 'story'` con titolo e sintesi come presentazione, e il server
+   * le accetta al posto dei riferimenti canonici.
+   */
+  basis?: 'story';
+  title?: string;
+  summary?: string;
   /** @deprecated Usare `signalKeys`; mantenuto solo per i chiamanti esistenti. */
   signalKey?: string;
 }

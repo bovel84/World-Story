@@ -28,6 +28,7 @@ import type { PendingAction } from './OrderExecutionService';
 import type { TurnResultRecord } from './TimelineService';
 import type { SaveData, PausedRunState, PlayerInfo, RegionState, ActionRecord } from '../game-session';
 import { countryInitialProfiles } from '../repositories/country-initial-profile.repository';
+import { councilProposalRepository } from '../repositories/council-proposal.repository';
 import { validateCountryInitialProfile } from '../core/simulation/CountryInitialProfile';
 import { worldRepository } from '../repositories/world.repository';
 import type { CrisisSnapshot } from '../repositories';
@@ -222,6 +223,11 @@ export class GamePersistenceService {
         })) throw new Error('country_initial_profile_snapshot_invalid');
     }
 
+    // Task 2 — il registro delle proposte appartiene al ramo che si lascia. Il
+    // ramo sorgente va letto PRIMA della transazione (un restore con ramo nuovo
+    // cambia l'head): l'archivio partecipa alla stessa transazione del
+    // ripristino, così un errore non lascia proposte archiviate a metà.
+    const restoreSourceBranchId = gameRepository.getHeadBranch(gameId);
     // F04 passo 2: staging della RAM — il restore riuscito lo promuove, un
     // errore a metà lo scarta insieme al rollback DB.
     const staging = this.ctx.captureApplyState();
@@ -295,6 +301,14 @@ export class GamePersistenceService {
         // privato. Le righe outbox pendenti appartengono al futuro scartato:
         // vengono archiviate (mai ripubblicate) nella stessa transazione.
         gameRepository.archivePendingOutbox(gameId);
+
+        // Task 2 — Il registro delle proposte è scope di ramo: dopo un
+        // ripristino nello stesso ramo l'ID vecchio non è più un bersaglio
+        // valido. Le righe restano nel database, archiviate; un nuovo ramo ha
+        // un altro `branchId` e nasce vuoto. Nessuna proposta può rivivere né
+        // essere firmata dal futuro abbandonato. Se questa scrittura fallisce,
+        // l'intera transazione (stato incluso) torna indietro.
+        councilProposalRepository.archiveScope(gameId, restoreSourceBranchId);
 
         // F04 passo 2: il restore crea un ramo figlio con origin nel checkpoint
         // ripristinato (fencing token nuovo); il ramo abbandonato resta in

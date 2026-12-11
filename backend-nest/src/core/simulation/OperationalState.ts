@@ -23,7 +23,7 @@ import {
   personnelUnderArms,
   type MilitaryPersonnelState,
 } from './PersonnelStock';
-import { MILITARY_EPOCH_LABEL, OPERATION_MONTHS, individualWeaponShareFor, militaryManpower } from './MilitaryDoctrine';
+import { MILITARY_EPOCH_LABEL, MOBILITY_EQUIPMENT_ID, OPERATION_MONTHS, establishmentFor, individualWeaponShareFor, militaryManpower, type EquipmentCategoryId } from './MilitaryDoctrine';
 import { EQUIPMENT_CATALOG, EQUIPMENT_CREW, equipmentById, NATURAL_RESOURCE_LABELS, type NaturalResourceKind } from './MilitaryIndustry';
 import type { MaterialNeeds, ResourceStock } from './MaterialEconomy';
 import { materialNeeds } from './MaterialEconomy';
@@ -387,6 +387,19 @@ export interface MilitaryUnitState {
   personnel: number;
   /** Authorized staffing, fixed at creation; casualties never shrink it. Legacy units use epoch doctrine. */
   establishmentPersonnel?: number;
+  /**
+   * Ancora di prontezza del **paese di partenza** (0…1), dal profilo iniziale
+   * (`readinessPct`): addestramento, qualità e logistica non sono modellati
+   * reparto per reparto, quindi la prontezza derivata si misura su questo
+   * tratto dichiarato. È la prontezza **iniziale**, non un tetto permanente:
+   * converge linearmente a 1 in `READINESS_ANCHOR_MONTHS` mesi di gioco
+   * (`readinessAnchorAt`) e si stacca con riarmo/ricostituzione. Assente
+   * (`undefined` = 1) sui reparti nati in partita e sui salvataggi legacy:
+   * nessun moltiplicatore nascosto.
+   */
+  readinessAnchor?: number;
+  /** Data del bootstrap da cui l'ancora iniziale inizia a convergere (ISO). */
+  readinessAnchorDate?: string;
   /** Equipaggiamento **assegnato al reparto** (sottratto dal deposito). */
   equipment: Record<string, number>;
   monthlyNeeds: { fuel: number; weapons: number; food: number };
@@ -937,6 +950,8 @@ export interface SeedRegion {
   name?: string;
   population?: number;
   coastal?: boolean;
+  /** Potenza militare dichiarata dalla mappa: peso dello schieramento. */
+  militaryPower?: number;
 }
 
 const orderedRegions = (regions: readonly SeedRegion[]): SeedRegion[] =>
@@ -1324,6 +1339,25 @@ export interface NpcMilitarySeedInput {
   depot?: Record<string, number>;
   /** Reparti già esistenti della polity (idempotenza e no-resurrection). */
   existing: readonly MilitaryUnitState[];
+  /**
+   * Profilo iniziale **stimato** della polity, presente solo per la **prima**
+   * materializzazione e solo se `npcEstimatedMilitaryProfile` lo accetta: la
+   * sezione `military-resources` deve essere esplicitamente `llm-estimate`
+   * (niente ripiego legacy `historical+map` sulla fonte complessiva) e la riga
+   * deve appartenere alla polity e alla data d'inizio della partita. I reparti
+   * iniziali ricevono la stessa assegnazione del giocatore
+   * (`equipBootstrapForces`) e l'ancora di prontezza del paese. Non porta i
+   * mezzi: i pezzi escono dal deposito **attuale**, mai da `equipmentProfile`.
+   */
+  estimatedProfile?: NpcEstimatedMilitaryProfile | null;
+}
+
+/** Sezione militare del profilo stimato che serve al seed NPC. */
+export interface NpcEstimatedMilitaryProfile {
+  /** Data iniziale del profilo: inizio della convergenza dell'ancora. */
+  startDate: string;
+  /** Prontezza del paese (`readinessPct`, 0…100); assente = nessuna ancora. */
+  readinessPct?: number;
 }
 
 export interface NpcMilitarySeedResult {
@@ -1335,9 +1369,9 @@ export interface NpcMilitarySeedResult {
 }
 
 /** Distribuzione deterministica delle formazioni fra le regioni proprie. */
-function npcRegionSlots(input: {
+export function regionPlacementSlots(input: {
   count: number;
-  regions: NpcMilitarySeedInput['regions'];
+  regions: ReadonlyArray<{ id: string; name?: string | null; militaryPower?: number }>;
   frontRegionIds?: readonly string[];
 }): Array<{ id: string; name: string | null }> {
   const front = new Set((input.frontRegionIds || []).map(String));
@@ -1405,7 +1439,7 @@ export function materializeNpcMilitary(input: NpcMilitarySeedInput): NpcMilitary
     ? new Array<number>(target).fill(menPerFormation)
     : splitExact(input.activePersonnel, target);
   const needs = monthlyNeedsPerFormation(input.epoch);
-  const slots = npcRegionSlots({
+  const slots = regionPlacementSlots({
     count: target - existing.length,
     regions: input.regions,
     frontRegionIds: input.frontRegionIds,
@@ -1450,8 +1484,33 @@ export function materializeNpcMilitary(input: NpcMilitarySeedInput): NpcMilitary
       frontId: null,
     });
   });
-  const units = [...existing, ...created]
-    .map(unit => ({ ...unit, readiness: unitReadiness({ unit, epoch: input.epoch }) }))
+  // Solo la **prima** materializzazione (nessun reparto esistente) e solo con
+  // profilo stimato: la stessa assegnazione del giocatore. I reparti già nati
+  // non si riequipaggiano né risorgono, e i mezzi del profilo non tornano dal
+  // `equipmentProfile`: contano solo i pezzi del deposito attuale. L'ancora
+  // parte dalla data iniziale del profilo, così un NPC materializzato più
+  // tardi non torna alla prontezza iniziale; la misura resta alla data reale.
+  let seededUnits = created;
+  if (existing.length === 0 && input.estimatedProfile) {
+    const declared = Number(input.estimatedProfile.readinessPct);
+    const readinessAnchor = Number.isFinite(declared) ? Math.max(0, Math.min(1, declared / 100)) : undefined;
+    const equipped = equipBootstrapForces({
+      units: created,
+      epoch: input.epoch,
+      depot,
+      regions: input.regions.map(region => ({
+        id: region.id,
+        ...(region.name === undefined || region.name === null ? {} : { name: region.name }),
+        ...(region.militaryPower === undefined ? {} : { militaryPower: region.militaryPower }),
+      })),
+      ...(readinessAnchor === undefined ? {} : { readinessAnchor }),
+      date: input.estimatedProfile.startDate,
+    });
+    depot = equipped.depot;
+    seededUnits = equipped.units;
+  }
+  const units = [...existing, ...seededUnits]
+    .map(unit => ({ ...unit, readiness: unitReadiness({ unit, epoch: input.epoch, date: input.date }) }))
     .sort((a, b) => String(a.id).localeCompare(String(b.id)));
   return { units, depot, createdUnitIds: created.map(unit => unit.id) };
 }
@@ -1598,14 +1657,41 @@ export const UNIT_STATUS_LABEL: Record<MilitaryUnitState['status'], string> = {
   destroyed: 'Distrutta',
 };
 
+/** Tipo di manovra di una formazione, letto da ciò che la formazione porta. */
+export type UnitManoeuvre = 'armoured' | 'mechanised' | 'infantry';
+
+/** Genere grammaticale dell'etichetta d'epoca: il tipo di manovra la segue. */
+export type UnitLabelGender = 'maschile' | 'femminile';
+
 /** Classificazione d'epoca del livello sotto l'armata (il **nome** del reparto). */
-const UNIT_CLASS: Record<MilitaryEpoch, { label: string; ordinal: string }> = {
-  pre_industriale: { label: 'Reggimento', ordinal: '°' },
-  grande_guerra: { label: 'Divisione', ordinal: 'ª' },
-  seconda_guerra: { label: 'Divisione', ordinal: 'ª' },
-  guerra_fredda: { label: 'Reggimento', ordinal: '°' },
-  moderno: { label: 'Brigata', ordinal: 'ª' },
+const UNIT_CLASS: Record<MilitaryEpoch, { label: string; ordinal: string; gender: UnitLabelGender }> = {
+  pre_industriale: { label: 'Reggimento', ordinal: '°', gender: 'maschile' },
+  grande_guerra: { label: 'Divisione', ordinal: 'ª', gender: 'femminile' },
+  seconda_guerra: { label: 'Divisione', ordinal: 'ª', gender: 'femminile' },
+  guerra_fredda: { label: 'Reggimento', ordinal: '°', gender: 'maschile' },
+  moderno: { label: 'Brigata', ordinal: 'ª', gender: 'femminile' },
 };
+
+/**
+ * Genere **dichiarato** dell'etichetta d'epoca (`Reggimento` maschile,
+ * `Brigata`/`Divisione` femminili): il tipo di manovra che si aggiunge al nome
+ * ne segue la concordanza. Non si legge la stringa del nome: la dichiarazione
+ * sta nella tabella qui sopra, accanto all'etichetta.
+ */
+export function unitLabelGender(epoch: MilitaryEpoch): UnitLabelGender {
+  return UNIT_CLASS[epoch]?.gender ?? 'maschile';
+}
+
+/** Tipo di manovra di una formazione (`UnitManoeuvre`), concordato col genere dell'etichetta. */
+export const UNIT_MANOEUVRE_LABEL: Record<UnitLabelGender, Record<UnitManoeuvre, string>> = {
+  maschile: { armoured: 'corazzato', mechanised: 'meccanizzato', infantry: 'di fanteria' },
+  femminile: { armoured: 'corazzata', mechanised: 'meccanizzata', infantry: 'di fanteria' },
+};
+
+/** Qualificatore del tipo di manovra nel genere dell'etichetta (`1ª Brigata meccanizzata`, `1° Reggimento meccanizzato`). */
+export function unitManoeuvreQualifier(epoch: MilitaryEpoch, type: UnitManoeuvre): string {
+  return UNIT_MANOEUVRE_LABEL[unitLabelGender(epoch)][type];
+}
 
 /** Nome deterministico del reparto: «1ª Brigata», «2° Reggimento». */
 export function unitNameFor(epoch: MilitaryEpoch, index: number): string {
@@ -1635,18 +1721,116 @@ export function unitNumberOf(unit: Pick<MilitaryUnitState, 'id'>): number {
  * fattore che dipende da ogni litro consumato la farebbe oscillare a ogni
  * lettura. Il carburante resta un **fatto** del reparto (mesi di scorta) e un
  * **problema** quando la scorta è sotto un mese.
+ *
+ * `date` è la data di gioco: serve all'ancora iniziale del paese, che converge
+ * nel tempo (`readinessAnchorAt`). Senza data l'ancora vale al suo inizio.
  */
 export function unitReadiness(input: {
-  unit: Pick<MilitaryUnitState, 'personnel' | 'equipment' | 'status' | 'establishmentPersonnel'>;
+  unit: Pick<MilitaryUnitState, 'personnel' | 'equipment' | 'status' | 'establishmentPersonnel' | 'readinessAnchor' | 'readinessAnchorDate'>;
   epoch: MilitaryEpoch;
+  /** Data di gioco (ISO): misura la convergenza dell'ancora iniziale. */
+  date?: string | null;
 }): number {
   const menPerFormation = unitEstablishmentPersonnel(input.unit, input.epoch);
   const staffing = menPerFormation > 0 ? Math.min(1, nonNegative(input.unit.personnel) / menPerFormation) : 1;
   const required = unitRifleRequirement(input.unit, input.epoch);
   const assigned = equipmentQuantity(input.unit.equipment, rifleEquipmentId());
   const equipped = required > 0 ? Math.min(1, assigned / required) : 1;
-  const value = (staffing * 0.5 + equipped * 0.5) * UNIT_STATUS_FACTOR[input.unit.status];
+  // L'ancora del paese (`readinessPct` del profilo) vale 1 quando manca: i
+  // reparti nati in partita e i salvataggi legacy non cambiano di una virgola.
+  const anchor = readinessAnchorAt(input.unit, input.date) ?? 1;
+  const value = (staffing * 0.5 + equipped * 0.5) * UNIT_STATUS_FACTOR[input.unit.status] * anchor;
   return round3(Math.max(0, Math.min(1, value)));
+}
+
+/** Mesi di gioco perché l'ancora iniziale del paese converga alla prontezza piena. */
+export const READINESS_ANCHOR_MONTHS = 24;
+
+/** Mese ordinale di una data ISO (`AAAA-MM[-GG]`); `null` se non leggibile. */
+function monthOrdinal(date: string | null | undefined): number | null {
+  const match = /^(\d{4})-(\d{2})/.exec(String(date || ''));
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  if (!Number.isFinite(year) || month < 1 || month > 12) return null;
+  return year * 12 + (month - 1);
+}
+
+/**
+ * Ancora di prontezza **al giorno `date`**: la prontezza iniziale del paese
+ * converge linearmente a 1 in `READINESS_ANCHOR_MONTHS` mesi di gioco dal
+ * bootstrap del reparto. `undefined` = nessun tetto (nessuna ancora, oppure
+ * tempo già scaduto). Vecchi stati con ancora ma senza data restano fissi al
+ * valore dichiarato: nessun salto all'indietro per i salvataggi esistenti.
+ */
+export function readinessAnchorAt(
+  unit: Pick<MilitaryUnitState, 'readinessAnchor' | 'readinessAnchorDate'>,
+  date?: string | null,
+): number | undefined {
+  const stored = unit.readinessAnchor;
+  if (stored === undefined || stored === null || !Number.isFinite(Number(stored))) return undefined;
+  const base = Math.max(0, Math.min(1, Number(stored)));
+  const start = monthOrdinal(unit.readinessAnchorDate);
+  const today = monthOrdinal(date);
+  if (start === null || today === null) return base;
+  const months = Math.max(0, today - start);
+  const progress = Math.min(1, months / READINESS_ANCHOR_MONTHS);
+  if (progress >= 1) return undefined;
+  return Math.max(0, Math.min(1, base + (1 - base) * progress));
+}
+
+/**
+ * Ancora iniziale dopo un movimento di pezzi: `anchor += (1 − anchor) × share`,
+ * dove `share` è la quota della dotazione d'organico ricevuta (pezzi ricevuti ÷
+ * fabbisogno del reparto per quel mezzo, 1 = dotazione piena).
+ *
+ * Tre regole, tutte del ruling:
+ *  - **nessun pezzo mosso** ⇒ l'ancora non si tocca (`share` 0 o negativo);
+ *  - il riarmo e la ricostituzione **spostano** l'ancora verso 1 in proporzione
+ *    ai pezzi ricevuti: un reparto riequipaggiato a metà resta a metà strada;
+ *  - raggiunta la dotazione piena l'ancora non descrive più nulla: i campi si
+ *    staccano (nessuna ancora «morta» sulle righe).
+ *
+ * I rinforzi di soli **uomini** non chiamano questa funzione: l'organico non
+ * cambia la dotazione, quindi l'ancora del bootstrap resta quella del paese.
+ */
+export function releaseReadinessAnchor(unit: MilitaryUnitState, share = 1): MilitaryUnitState {
+  const fraction = Math.max(0, Math.min(1, Number.isFinite(Number(share)) ? Number(share) : 0));
+  if (fraction <= 0) return unit;
+  const stored = unit.readinessAnchor;
+  const base = stored === undefined || stored === null || !Number.isFinite(Number(stored))
+    ? 1
+    : Math.max(0, Math.min(1, Number(stored)));
+  const next = Math.max(0, Math.min(1, base + (1 - base) * fraction));
+  // Dotazione piena: il tetto del bootstrap non descrive più lo stato attuale.
+  if (next >= 1 - 1e-9) return stripReadinessAnchor(unit);
+  if (stored !== undefined && Math.abs(next - base) < 1e-9) return unit;
+  return { ...unit, readinessAnchor: next };
+}
+
+/** Toglie i campi dell'ancora (nessun altro campo toccato). */
+function stripReadinessAnchor<T extends Pick<MilitaryUnitState, 'readinessAnchor' | 'readinessAnchorDate'>>(unit: T): T {
+  if (unit.readinessAnchor === undefined && unit.readinessAnchorDate === undefined) return unit;
+  const { readinessAnchor: _anchor, readinessAnchorDate: _anchorDate, ...rest } = unit;
+  return rest as T;
+}
+
+/**
+ * Ancora **converguta**: dopo `READINESS_ANCHOR_MONTHS` mesi dal bootstrap
+ * (`readinessAnchorAt` non ha più un valore) i campi si staccano dalla riga.
+ * Serve a non lasciare ancore morte sui salvataggi: una riga che porta ancora
+ * un numero vecchio potrebbe farlo risalire in una vista che non passa la data.
+ *
+ * **Rewind**: lo stato segue il database, non un ricalcolo. Il clear viene
+ * scritto con la riga nella stessa scrittura, quindi un ramo ripristinato a
+ * prima della convergenza riporta le righe di allora (ancora compresa) e un ramo
+ * ripristinato dopo non la ritrova. Nessuna ancora «risorge» in silenzio: se la
+ * riga non ce l'ha, non c'è nulla da far risalire.
+ */
+export function settleReadinessAnchor<T extends MilitaryUnitState>(unit: T, date?: string | null): T {
+  if (unit.readinessAnchor === undefined && unit.readinessAnchorDate === undefined) return unit;
+  if (readinessAnchorAt(unit, date) !== undefined) return unit;
+  return stripReadinessAnchor(unit);
 }
 
 /** Stato del reparto dai **fatti**: senza pezzi è in formazione, sotto il 95% affaticato. */
@@ -1734,7 +1918,7 @@ export function materializeUnitsForArmy(input: MaterializeUnitsInput): MilitaryU
   const existing = [...input.existing].sort((a, b) => String(a.id).localeCompare(String(b.id)));
   const target = Math.max(0, Math.round(nonNegative(input.formations ?? input.army.formations)));
   if (target === 0 || existing.length >= target) {
-    return existing.map(unit => ({ ...unit, readiness: unitReadiness({ unit, epoch: input.epoch }) }));
+    return existing.map(unit => ({ ...unit, readiness: unitReadiness({ unit, epoch: input.epoch, date: input.date }) }));
   }
   const created: MilitaryUnitState[] = [];
   if (existing.length === 0) {
@@ -1796,7 +1980,7 @@ export function materializeUnitsForArmy(input: MaterializeUnitsInput): MilitaryU
     }
   }
   return [...existing, ...created]
-    .map(unit => ({ ...unit, readiness: unitReadiness({ unit, epoch: input.epoch }) }));
+    .map(unit => ({ ...unit, readiness: unitReadiness({ unit, epoch: input.epoch, date: input.date }) }));
 }
 
 /**
@@ -1814,13 +1998,15 @@ export function assignBootstrapIndividualWeapons(input: {
   declaredStatus: ArmyOperationalState['status'];
   depot: Record<string, number>;
   epoch: MilitaryEpoch;
+  /** Data di gioco: misura l'ancora iniziale eventualmente già presente. */
+  date?: string;
 }): { units: MilitaryUnitState[]; depot: Record<string, number> } {
   const rifleId = rifleEquipmentId();
   let depot = { ...input.depot };
   // Ordine stabile: la distribuzione non dipende dall'ordine della mappa.
   const ordered = [...input.units].sort((a, b) => String(a.id).localeCompare(String(b.id)));
   const units = ordered.map(unit => {
-    const unchanged = () => ({ ...unit, readiness: unitReadiness({ unit, epoch: input.epoch }) });
+    const unchanged = () => ({ ...unit, readiness: unitReadiness({ unit, epoch: input.epoch, date: input.date }) });
     if (unit.status === 'destroyed') return unchanged();
     const required = unitRifleRequirement(unit, input.epoch);
     const have = equipmentQuantity(unit.equipment, rifleId);
@@ -1836,7 +2022,332 @@ export function assignBootstrapIndividualWeapons(input: {
     const status = unitStatusFromCoverage({
       assigned: equipmentQuantity(equipment, rifleId), required, declared: input.declaredStatus,
     });
-    return { ...unit, equipment, status, readiness: unitReadiness({ unit: { ...unit, equipment, status }, epoch: input.epoch }) };
+    return { ...unit, equipment, status, readiness: unitReadiness({ unit: { ...unit, equipment, status }, epoch: input.epoch, date: input.date }) };
+  });
+  return { units, depot };
+}
+
+/**
+ * Forze reali del paese — gruppi d'organico dei **mezzi** (non armi
+ * individuali). Non è la dottrina: è una **classificazione dei mezzi per
+ * catalogo** (categoria e dominio di `MilitaryIndustry`), raggruppata in gruppi
+ * d'organico che *assomigliano* alle categorie della dottrina ma non lo sono.
+ * La dottrina (`MilitaryDoctrine.ESTABLISHMENT_BY_EPOCH`) dichiara i fabbisogni
+ * e i pesi per categoria d'epoca: qui si legge il catalogo, non quelle voci, e
+ * gli id dei gruppi sono nostri (`armoredMobility`, `mobility`, `artillery`…).
+ * La marina resta fuori: gli scafi hanno equipaggio proprio (`seedShips`) e non
+ * sono dotazione di un reparto di terra; i fucili hanno il loro passaggio
+ * (`assignBootstrapIndividualWeapons`).
+ */
+export interface BootstrapEquipmentGroup {
+  id: string;
+}
+
+export const BOOTSTRAP_EQUIPMENT_GROUPS: Readonly<Record<string, BootstrapEquipmentGroup>> = {
+  armoredMobility: { id: 'armoredMobility' },
+  mobility: { id: 'mobility' },
+  artillery: { id: 'artillery' },
+  supportWeapons: { id: 'supportWeapons' },
+  missiles: { id: 'missiles' },
+  airSupport: { id: 'airSupport' },
+};
+
+/**
+ * Carri di una **brigata corazzata** d'organico — dichiarazione nostra, non
+ * della dottrina: una formazione di manovra corazzata schiera circa un
+ * battaglione di carri. I carri del profilo oltre la quota **organica** diffusa
+ * (formazioni × fabbisogno d'epoca per formazione) formano brigate corazzate
+ * solo a blocchi interi di questo taglio; il resto resta in deposito come
+ * riserva dichiarata. Un'epoca la cui dottrina non prevede corazzati (1914) non
+ * ha brigate corazzate: la costante non si applica.
+ */
+export const ARMOURED_BRIGADE_TANKS = 90;
+
+/**
+ * Carri che rendono una **formazione** corazzata: metà del blocco di brigata.
+ * Una formazione che porta 45 carri è una manovra corazzata anche se il paese
+ * non ne ha abbastanza per una brigata intera (90).
+ */
+export const ARMOURED_FORMATION_MIN_TANKS = Math.round(ARMOURED_BRIGADE_TANKS / 2);
+
+/**
+ * Fanti che un trasporto protetto (APC) porta dietro di sé — misura **nostra**
+ * dichiarata accanto alla regola, non una voce di dottrina: dice quanta fanteria
+ * viaggia davvero protetta. Un APC non è un carro: la sua mobilità è quella
+ * della fanteria, non una specialità corazzata.
+ */
+export const APC_DISMOUNTS = 10;
+
+/** Quota di uomini che deve viaggiare imbarcata perché la formazione sia «meccanizzata». */
+export const MECHANISED_DISMOUNT_SHARE = 0.5;
+
+/**
+ * Tipo di manovra di una **formazione**, letto da ciò che quella formazione
+ * porta davvero — nessuna media nazionale che trascini un reparto in un tipo
+ * che non gli appartiene:
+ *  - **corazzata** solo con almeno `ARMOURED_FORMATION_MIN_TANKS` carri (45);
+ *  - altrimenti **meccanizzata** se la fanteria imbarcata sugli APC
+ *    (`APC × APC_DISMOUNTS`) copre almeno metà degli uomini;
+ *  - altrimenti **di fanteria**.
+ * Il genere della parola lo dà l'etichetta d'epoca (`unitManoeuvreQualifier`).
+ */
+export function unitManoeuvreType(unit: Pick<MilitaryUnitState, 'personnel' | 'equipment'>): UnitManoeuvre {
+  const equipment = unit.equipment || {};
+  const tanks = Object.entries(equipment)
+    .filter(([equipmentId]) => bootstrapEquipmentGroup(equipmentId) === 'armoredMobility')
+    .reduce((sum, [, quantity]) => sum + nonNegative(quantity), 0);
+  if (tanks >= ARMOURED_FORMATION_MIN_TANKS) return 'armoured';
+  const dismounts = equipmentQuantity(equipment, MOBILITY_EQUIPMENT_ID) * APC_DISMOUNTS;
+  const personnel = Math.floor(nonNegative(unit.personnel));
+  if (personnel > 0 && dismounts >= personnel * MECHANISED_DISMOUNT_SHARE) return 'mechanised';
+  return 'infantry';
+}
+
+/**
+ * Gruppo d'organico → categoria della **dottrina** che ne dichiara il fabbisogno
+ * per formazione. La mappatura è nostra: le due classificazioni si assomigliano
+ * ma non coincidono (il gruppo è letto dal catalogo, la categoria dalla
+ * dottrina). L'APC è la mobilità della fanteria: la dottrina la conta nella
+ * stessa categoria dei corazzati (`Corazzati`), senza dare un nome al reparto.
+ */
+const BOOTSTRAP_GROUP_CATEGORY: Readonly<Record<string, EquipmentCategoryId>> = {
+  armoredMobility: 'armoredMobility',
+  mobility: 'armoredMobility',
+  artillery: 'artillery',
+  supportWeapons: 'supportWeapons',
+  missiles: 'missiles',
+  airSupport: 'airSupport',
+};
+
+/**
+ * Gruppo d'organico di un **mezzo** letto dal catalogo: `null` per le voci che
+ * non sono dotazione di un reparto di terra (armi individuali, marina) o che il
+ * catalogo non conosce.
+ */
+export function bootstrapEquipmentGroup(equipmentId: string): string | null {
+  const item = equipmentById(equipmentId);
+  if (!item) return null;
+  // Marina (anche i droni navali): equipaggio proprio, non un reparto di terra.
+  if (item.domain === 'mare' || /naval/i.test(item.category)) return null;
+  if (item.category === 'Fanteria') return null;
+  // La difesa aerea è l'unica «contraerea»: i missili balistici restano missili.
+  if (item.category === 'Difesa aerea') return 'supportWeapons';
+  if (item.domain === 'missili') return 'missiles';
+  if (item.domain === 'aria' || item.domain === 'droni') return 'airSupport';
+  if (item.category === 'Artiglieria') return 'artillery';
+  if (item.category === 'Corazzati') return item.id === MOBILITY_EQUIPMENT_ID ? 'mobility' : 'armoredMobility';
+  return null;
+}
+
+/**
+ * Blocco d'organico d'epoca di un **gruppo** di mezzi: i pezzi per formazione
+ * che la dottrina dichiara (`MilitaryDoctrine.ESTABLISHMENT_BY_EPOCH`,
+ * `perFormation`), in pezzi **interi**. È il metro della quota ricevuta nelle
+ * azioni sui reparti (riarmo, ricostituzione) e la **guardia d'epoca**: un
+ * gruppo organico si diffonde fra le formazioni solo se l'epoca ne dichiara la
+ * categoria.
+ * `null` = l'epoca non prevede quella categoria: i pezzi restano in deposito e
+ * la quota ricevuta da un riarmo è 0 (l'ancora non si muove).
+ */
+export function bootstrapGroupBlock(epoch: MilitaryEpoch, groupId: string): number | null {
+  const categoryId = BOOTSTRAP_GROUP_CATEGORY[groupId];
+  if (!categoryId) return null;
+  const demand = Number(establishmentFor(epoch).find(entry => entry.id === categoryId)?.perFormation);
+  if (!Number.isFinite(demand) || demand <= 0) return null;
+  return Math.max(1, Math.round(demand));
+}
+
+/** Blocco d'organico d'epoca del **mezzo** (`null` se non è dotazione di terra o l'epoca non lo prevede). */
+export function bootstrapEquipmentBlock(epoch: MilitaryEpoch, equipmentId: string): number | null {
+  const groupId = bootstrapEquipmentGroup(equipmentId);
+  return groupId ? bootstrapGroupBlock(epoch, groupId) : null;
+}
+
+/**
+ * Divide un totale in parti **quasi uguali** con somma esatta: base uguale e il
+ * resto distribuito alle prime parti (ordine stabile). A differenza di
+ * `splitExact` nessuna parte assorbe tutto il resto.
+ */
+function splitEven(total: number, parts: number): number[] {
+  const count = Math.max(1, Math.round(parts));
+  const value = Math.max(0, Math.round(nonNegative(total)));
+  const base = Math.floor(value / count);
+  const remainder = value - base * count;
+  return Array.from({ length: count }, (_, index) => base + (index < remainder ? 1 : 0));
+}
+
+/**
+ * Bootstrap del paese — i **mezzi** del profilo raggiungono i reparti, che
+ * stanno in province vere e partono alla prontezza dichiarata dal paese.
+ *
+ * Quattro regole, tutte deterministiche e senza numeri inventati:
+ *  1. **Collocazione**: i reparti senza provincia (la guarnigione nazionale del
+ *     profilo) ricevono una provincia **reale** con la stessa distribuzione del
+ *     seed NPC (`regionPlacementSlots`): peso = potenza militare dichiarata,
+ *     poi id. Chi ha già una provincia la tiene.
+ *  2. **Mezzi organici**: artiglieria, difesa aerea, missili, aviazione e
+ *     trasporto protetto sono **dotazione di ogni formazione**: si ripartiscono
+ *     in parti quasi uguali e non danno il nome (un'epoca che non dichiara la
+ *     categoria — block `null` — non la diffonde: quei pezzi restano in
+ *     deposito come riserva dichiarata). Solo i **carri** oltre la quota
+ *     organica diffusa (`formazioni × perFormation` dell'epoca) formano
+ *     brigate corazzate a blocchi interi di `ARMOURED_BRIGADE_TANKS`, il resto
+ *     resta in deposito. Il **tipo** del reparto è poi letto da ciò che la
+ *     formazione porta (`unitManoeuvreType`): corazzata solo con almeno metà
+ *     del blocco di carri, meccanizzata se la fanteria imbarcata sugli APC
+ *     (`APC × APC_DISMOUNTS`) è almeno metà degli uomini, altrimenti di
+ *     fanteria — nessuna media nazionale. Il nome concorda col genere
+ *     dell'etichetta d'epoca (`unitManoeuvreQualifier`).
+ *     `deposito + assegnato` resta il totale del profilo.
+ *  3. **Prontezza**: l'ancora del paese (`readinessPct`) entra nei reparti
+ *     creati dal profilo, così la misura non contraddice la stima. È la
+ *     prontezza **iniziale**: da `date` converge a 1 in 24 mesi
+ *     (`readinessAnchorAt`).
+ */
+export function equipBootstrapForces(input: {
+  units: readonly MilitaryUnitState[];
+  epoch: MilitaryEpoch;
+  depot: Record<string, number>;
+  /** Province proprie: servono solo ai reparti che non ne hanno una. */
+  regions?: readonly SeedRegion[];
+  /** Prontezza iniziale del paese in scala 0…1 (profilo `readinessPct`, solo
+   * se la sezione militare è una **stima**: il fallback deterministico non ancora). */
+  readinessAnchor?: number;
+  /** Data del bootstrap: inizio della convergenza dell'ancora. */
+  date?: string;
+}): { units: MilitaryUnitState[]; depot: Record<string, number> } {
+  const ordered = [...input.units].sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  if (ordered.length === 0) return { units: [], depot: { ...(input.depot || {}) } };
+  const rifleId = rifleEquipmentId();
+  // 1. Collocazione dei reparti senza provincia (guarnigione del profilo).
+  const homeless = ordered.filter(unit => !unit.regionId);
+  const slots = input.regions && input.regions.length > 0
+    ? regionPlacementSlots({ count: homeless.length, regions: input.regions })
+    : [];
+  const placement = new Map<string, { id: string; name: string | null } | null>();
+  homeless.forEach((unit, index) => placement.set(String(unit.id), slots[index] ?? null));
+  // 2. Mezzi: dotazione organica diffusa a ogni formazione + brigate corazzate
+  // dal solo surplus oltre la quota organica.
+  let depot = { ...(input.depot || {}) };
+  const bags = new Map<string, Record<string, number>>(ordered.map(unit => [String(unit.id), { ...(unit.equipment || {}) }]));
+  const crewOf = (bag: Record<string, number>): number => Object.entries(bag)
+    .filter(([id]) => id !== rifleId)
+    .reduce((sum, [, quantity]) => sum + nonNegative(quantity), 0);
+  const menOf = new Map(ordered.map(unit => [String(unit.id), Math.floor(nonNegative(unit.personnel))]));
+  const formations = ordered.length;
+  const unitIds = ordered.map(unit => String(unit.id));
+  // Pezzi del deposito raggruppati per gruppo d'organico (ordine stabile).
+  const plans = new Map<string, { id: string; items: Array<{ equipmentId: string; quantity: number }> }>();
+  for (const equipmentId of Object.keys(depot).sort((a, b) => a.localeCompare(b))) {
+    const groupId = bootstrapEquipmentGroup(equipmentId);
+    if (!groupId) continue;
+    const quantity = Math.round(nonNegative(depot[equipmentId]));
+    if (quantity <= 0) continue;
+    const plan = plans.get(groupId) ?? { id: groupId, items: [] };
+    plan.items.push({ equipmentId, quantity });
+    plans.set(groupId, plan);
+  }
+  /**
+   * Assegna `quantity` pezzi di una voce alle formazioni indicate, in parti
+   * **quasi uguali** (ordine stabile) e mai oltre la **capacità d'equipaggio**
+   * (un uomo per pezzo; i fucili non sono pezzi serviti da un equipaggio). Ciò
+   * che nessuna formazione assorbe resta in deposito: nessun pezzo inventato.
+   */
+  const issue = (equipmentId: string, quantity: number, targets: readonly string[]): void => {
+    if (targets.length === 0) return;
+    const budget = Math.min(Math.max(0, Math.round(quantity)), equipmentQuantity(depot, equipmentId));
+    if (budget <= 0) return;
+    const shares = splitEven(budget, targets.length);
+    targets.forEach((unitId, index) => {
+      const wanted = shares[index];
+      if (wanted <= 0) return;
+      const bag = bags.get(unitId)!;
+      const room = Math.max(0, (menOf.get(unitId) ?? 0) - crewOf(bag));
+      const pieces = Math.min(wanted, room);
+      if (pieces <= 0) return;
+      const transfer = transferEquipment({ depot, assigned: bag, items: [{ equipmentId, quantity: pieces }] });
+      if (!transfer) return;
+      depot = transfer.depot;
+      bags.set(unitId, transfer.assigned);
+    });
+  };
+  /** Fabbisogno **per formazione** che la dottrina dichiara per il gruppo (`null` = l'epoca non lo prevede). */
+  const demandOf = (groupId: string): number | null => {
+    const categoryId = BOOTSTRAP_GROUP_CATEGORY[groupId];
+    if (!categoryId) return null;
+    const demand = Number(establishmentFor(input.epoch).find(entry => entry.id === categoryId)?.perFormation);
+    return Number.isFinite(demand) && demand > 0 ? demand : null;
+  };
+  const doctrineRank = new Map(establishmentFor(input.epoch).map((entry, index) => [entry.id as string, index]));
+  const rankOf = (plan: { id: string }): number => doctrineRank.get(BOOTSTRAP_GROUP_CATEGORY[plan.id] as string) ?? 99;
+  // Gruppi **organici**: la loro dotazione va a ogni formazione e non dà il nome.
+  // L'epoca che non dichiara la categoria (block `null`, es. i corazzati nel
+  // 1914) non la diffonde: quei pezzi restano in deposito come riserva
+  // dichiarata. Ordine = dottrina d'epoca, poi id.
+  const organic = [...plans.values()]
+    .filter(plan => plan.id !== 'armoredMobility' && bootstrapGroupBlock(input.epoch, plan.id) !== null)
+    .sort((a, b) => rankOf(a) - rankOf(b) || a.id.localeCompare(b.id));
+  for (const plan of organic) {
+    for (const item of plan.items) issue(item.equipmentId, item.quantity, unitIds);
+  }
+  // Carri: prima la quota **organica** diffusa (formazioni × fabbisogno d'epoca
+  // per formazione), poi le brigate corazzate a blocchi interi di
+  // `ARMOURED_BRIGADE_TANKS` dal solo **surplus**. Il resto è riserva.
+  const armouredDemand = demandOf('armoredMobility');
+  const armouredPlan = plans.get('armoredMobility') ?? null;
+  if (armouredPlan && armouredDemand !== null) {
+    const tankTotal = armouredPlan.items.reduce((sum, item) => sum + item.quantity, 0);
+    const organicTanks = Math.min(tankTotal, Math.round(armouredDemand * formations));
+    let organicLeft = organicTanks;
+    for (const item of armouredPlan.items) {
+      if (organicLeft <= 0) break;
+      const pieces = Math.min(organicLeft, equipmentQuantity(depot, item.equipmentId));
+      if (pieces <= 0) continue;
+      issue(item.equipmentId, pieces, unitIds);
+      organicLeft -= pieces;
+    }
+    const surplus = tankTotal - organicTanks;
+    const brigades = Math.min(formations, Math.floor(surplus / ARMOURED_BRIGADE_TANKS));
+    for (let brigade = 0; brigade < brigades; brigade += 1) {
+      // Una formazione corazzata riceve il blocco intero, non una quota
+      // ripartita. Il tipo lo dice poi ciò che il reparto porta davvero.
+      const unitId = unitIds[brigade];
+      let missing = ARMOURED_BRIGADE_TANKS;
+      for (const item of armouredPlan.items) {
+        if (missing <= 0) break;
+        const before = equipmentQuantity(depot, item.equipmentId);
+        if (before <= 0) continue;
+        issue(item.equipmentId, Math.min(missing, before), [unitId]);
+        missing -= before - equipmentQuantity(depot, item.equipmentId);
+      }
+    }
+  }
+  // 3. Tipo di manovra: **per formazione**, da ciò che quella formazione porta
+  // (carri ≥ metà del blocco corazzato, oppure fanteria imbarcata sugli APC ≥
+  // metà degli uomini, altrimenti fanteria). Nessuna media del paese. Il nome
+  // segue il genere dell'etichetta d'epoca del reparto.
+  const typeOf = (unitId: string): string =>
+    unitManoeuvreQualifier(input.epoch, unitManoeuvreType({ personnel: menOf.get(unitId) ?? 0, equipment: bags.get(unitId) || {} }));
+  // 4. Nome dal tipo di manovra e prontezza del paese.
+  const anchor = input.readinessAnchor === undefined
+    ? undefined
+    : Math.max(0, Math.min(1, nonNegative(input.readinessAnchor)));
+  const units = ordered.map(unit => {
+    const key = String(unit.id);
+    const slot = placement.get(key) ?? null;
+    // Nessuna brigata «nuda» quando il tipo è determinabile: il nome dice la
+    // manovra che la formazione porta davvero.
+    const base = unit.name || unitNameFor(input.epoch, unitNumberOf(unit) || 1);
+    const name = `${base} ${typeOf(key)}`;
+    const next: MilitaryUnitState = {
+      ...unit,
+      name,
+      equipment: bags.get(key)!,
+      ...(slot ? { regionId: slot.id, regionName: slot.name } : {}),
+      ...(anchor === undefined ? {} : { readinessAnchor: anchor }),
+      ...(anchor === undefined || !input.date ? {} : { readinessAnchorDate: input.date }),
+    };
+    return { ...next, readiness: unitReadiness({ unit: next, epoch: input.epoch, date: input.date }) };
   });
   return { units, depot };
 }
@@ -1949,14 +2460,35 @@ export function aggregateArmyFromUnits(
   }
   const needsOf = (key: keyof ArmyOperationalState['monthlyNeeds']) =>
     round3(active.reduce((total, unit) => total + nonNegative(unit.monthlyNeeds?.[key]), 0));
+  // Collocazione dell'armata: un oggetto della mappa porta la **sua** provincia
+  // (dove è disegnato) e non si sovrascrive. La guarnigione sintetica non ne ha
+  // una: prende la provincia che ospita più reparti (pareggio: id minore), così
+  // un'armata non resta `null` mentre i suoi reparti stanno in province reali.
+  const placed = army.regionId ? null : majorityUnitRegion(active);
   return {
     ...army,
+    ...(placed ? { regionId: placed.id, regionName: placed.name } : {}),
     formations: active.length,
     personnel,
     equipment,
     monthlyNeeds: { fuel: needsOf('fuel'), weapons: needsOf('weapons'), food: needsOf('food') },
     legacyDerived: false,
   };
+}
+
+/** Provincia che ospita più reparti (pareggio: id minore); `null` senza reparti collocati. */
+function majorityUnitRegion(units: readonly MilitaryUnitState[]): { id: string; name: string | null } | null {
+  const counts = new Map<string, { count: number; name: string | null }>();
+  for (const unit of units) {
+    if (!unit.regionId) continue;
+    const id = String(unit.regionId);
+    const entry = counts.get(id);
+    if (entry) entry.count += 1;
+    else counts.set(id, { count: 1, name: unit.regionName ? String(unit.regionName) : null });
+  }
+  const best = [...counts.entries()]
+    .sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0]))[0];
+  return best ? { id: best[0], name: best[1].name } : null;
 }
 
 /** Legenda leggibile dei tipi di oggetto persistente (per il report e i test). */
@@ -2299,7 +2831,7 @@ export function persistentObjects(input: PersistentObjectsInput): OperatingObjec
     const assigned = equipmentQuantity(unit.equipment, rifleEquipmentId());
     const coveragePct = required > 0 ? round1(Math.min(100, assigned / required * 100)) : 100;
     const staffingPct = menPerFormation > 0 ? round1(Math.min(100, nonNegative(unit.personnel) / menPerFormation * 100)) : 100;
-    const readinessPct = round1(unitReadiness({ unit, epoch: input.epoch }) * 100);
+    const readinessPct = round1(unitReadiness({ unit, epoch: input.epoch, date: input.date }) * 100);
     const status = UNIT_OPERATING_STATUS[unit.status];
     const front = unit.frontId ? frontById.get(String(unit.frontId)) : undefined;
     const orderInfo = UNIT_ORDER_INFO[unit.order ?? UNIT_ORDER_DEFAULT];

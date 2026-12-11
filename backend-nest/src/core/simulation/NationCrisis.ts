@@ -36,6 +36,8 @@
  * Il modulo è **puro e deterministico**: stessi indicatori, stessi giorni,
  * stesso esito.
  */
+import { evaluateFoodShortage, FOOD_COVERAGE_ALARM_MONTHS, FOOD_RUNWAY_ALARM_MONTHS } from './FoodShortage';
+import { formatCoverageMonths } from '../government/GovernmentNumberFormat';
 
 export type CrisisDimension = 'revolt' | 'insolvency' | 'invasion';
 export type CrisisLevel = 'calm' | 'watch' | 'critical';
@@ -81,6 +83,17 @@ export interface CrisisInput {
   /** Scoperto di cassa puro (mld). */
   overdraftMld: number;
   foodCoverageMonths: number | null;
+  /**
+   * Saldo alimentare mensile del motore (produzione − consumo). `null` o
+   * assente = il motore non lo fornisce: vale la soglia storica sulle scorte.
+   */
+  foodMonthlyBalance?: number | null;
+  /**
+   * Mesi di scorte alimentari prima dell'esaurimento al saldo attuale
+   * (`scorte / |saldo|`). `null`/assente = non misurato: vale il segno del
+   * saldo, come prima.
+   */
+  foodMonthsToEmpty?: number | null;
   /** Pressione fiscale effettiva (% del PIL): estrarre troppo alimenta la rivolta. */
   taxRatePct: number;
   /** Potenza militare effettiva del giocatore. */
@@ -184,9 +197,31 @@ function scoreRevolt(input: CrisisInput): { score: number; drivers: string[] } {
     hardship += Math.min(30, overtax * 1.6);
     drivers.push(`pressione fiscale ${round1(input.taxRatePct)}% del PIL`);
   }
-  if (input.foodCoverageMonths !== null && input.foodCoverageMonths < 2) {
-    hardship += Math.min(25, (2 - input.foodCoverageMonths) * 14);
-    drivers.push(`cibo per ${round1(input.foodCoverageMonths)} mesi`);
+  // Fame: la stessa regola del segnale e delle pressioni (`evaluateFoodShortage`).
+  // Un paese che produce quanto consuma non paga disagio per poche settimane di
+  // magazzino; senza il saldo del motore resta la soglia storica.
+  const food = evaluateFoodShortage({
+    coverageMonths: input.foodCoverageMonths ?? null,
+    monthlyBalance: input.foodMonthlyBalance ?? null,
+    monthsToEmpty: input.foodMonthsToEmpty ?? null,
+  });
+  if (food.shortage && input.foodCoverageMonths !== null) {
+    const coverage = input.foodCoverageMonths;
+    const runway = food.monthsToEmpty;
+    const shortfall = Math.max(0, FOOD_COVERAGE_ALARM_MONTHS - coverage);
+    // C5 — Il disagio cresce con la magnitudine, non con il segno del saldo:
+    // i mesi mancanti al margine sotto i due mesi, più il tempo che resta prima
+    // dell'esaurimento. Prima un saldo di −ε con cinque mesi di scorte dava sei
+    // punti di colpo; ora un deficit piccolo con scorte ampie pesa poco, e il
+    // contributo è continuo nella magnitudine.
+    const runwayStress = food.productionDeficit
+      ? runway === null ? 6 : Math.max(0.5, Math.min(6, 6 * (FOOD_RUNWAY_ALARM_MONTHS - runway) / FOOD_RUNWAY_ALARM_MONTHS))
+      : 0;
+    hardship += Math.min(25, shortfall * 14 + runwayStress);
+    const runwayText = runway === null ? null : formatCoverageMonths(runway);
+    drivers.push(shortfall > 0
+      ? `cibo per ${formatCoverageMonths(coverage)}${runwayText ? `, esaurimento in ${runwayText}` : ''}`
+      : `produzione alimentare in deficit${runwayText ? `, scorte esauribili in ${runwayText}` : ''}`);
   }
   if (input.annualGrowthRate < 0) {
     hardship += Math.min(15, -input.annualGrowthRate * 100 * 0.6);

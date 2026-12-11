@@ -554,6 +554,26 @@ export function initDatabase() {
     if (!e.message.includes('duplicate column name')) { /* уже есть */ }
   }
 
+  // Migration (C3): stato del bootstrap del Dossier nazionale PERSISTITO.
+  // Era solo in memoria (`session-registry`): dopo un riavvio una partita con
+  // il profilo fallito tornava `ready` e diventava giocabile con dati di
+  // default. NULL = partita creata prima di questa colonna (legacy), non un
+  // fallimento: la riga si comporta come prima.
+  try {
+    db.exec("ALTER TABLE games ADD COLUMN bootstrap_status TEXT DEFAULT NULL");
+    console.log('[Migration] Added bootstrap status to games');
+  } catch (e: any) {
+    // Solo la colonna già presente è un esito atteso: un errore vero non deve
+    // sparire lasciando la colonna mancante e il warm-up muto (C3).
+    if (!e.message.includes('duplicate column name')) throw e;
+  }
+  try {
+    db.exec("ALTER TABLE games ADD COLUMN bootstrap_error TEXT DEFAULT NULL");
+    console.log('[Migration] Added bootstrap error to games');
+  } catch (e: any) {
+    if (!e.message.includes('duplicate column name')) throw e;
+  }
+
   // Players table
   db.exec(`
     CREATE TABLE IF NOT EXISTS players (
@@ -607,6 +627,17 @@ export function initDatabase() {
     PRIMARY KEY (game_id, polity_id)
   )`);
 
+  // Stime militari iniziali degli NPC (fase B): cache condivisa fra partite
+  // compatibili. La chiave è l'impronta degli input effettivi dello scenario
+  // (`npcEstimateKey`): nessun ID di partita, nessuna riga per-game, quindi una
+  // stima riusabile non si duplica. Il payload è la sola sezione militare
+  // validata; il servizio la rivalida al riuso (una cache non è una fonte).
+  db.exec(`CREATE TABLE IF NOT EXISTS game_npc_initial_estimates (
+    cache_key TEXT PRIMARY KEY,
+    military_json TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  )`);
+
   // Real history is immutable per game/polity/divergence, shared across branches.
   db.exec(`
     CREATE TABLE IF NOT EXISTS game_polity_historical_baselines (
@@ -656,6 +687,25 @@ export function initDatabase() {
         AND COALESCE(g.historical_baseline, '') != ''
     `);
   }
+
+  // WS-CONSULENTE-PAX — Memoria del briefing del consulente, per partita, ramo e
+  // turno (§5.4). `payload` è il riassunto compatto (`PaxBriefingMemory`):
+  // sopravvive al riavvio e si rilegge al turno dopo. Il ramo è la chiave: un
+  // fork non eredita le righe del ramo da cui è nato, e la lettura del turno
+  // precedente risale la catena dei genitori (`game_branches.parent_branch_id`)
+  // fermandosi al primo ramo con una riga; un ramo fratello non antenato resta
+  // invisibile, come il resto dello stato di gioco.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS game_advisor_briefings (
+      game_id TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+      branch_id TEXT NOT NULL,
+      turn INTEGER NOT NULL,
+      date TEXT NOT NULL,
+      payload TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      PRIMARY KEY (game_id, branch_id, turn)
+    )
+  `);
 
   // Actions table
   db.exec(`
@@ -1136,6 +1186,58 @@ export function initDatabase() {
       PRIMARY KEY (game_id, request_key),
       FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE CASCADE
     )
+  `);
+  // WS-COUNCIL-REGISTRY — registro additivo delle proposte del Consiglio.
+  // `branch_id` usa '' come chiave privata del ramo legacy: il valore pubblico
+  // resta `null`, senza confonderlo con un ramo reale. `created_date` e
+  // `changed_date` sono date di GIOCO; `created_at`/`updated_at` sono solo
+  // ordine tecnico e non vengono mai mostrati come data di gioco.
+  // Nessuna FK verso `game_branches`: la chiave legacy '' non è un ramo.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS council_proposals (
+      id TEXT PRIMARY KEY,
+      game_id TEXT NOT NULL,
+      branch_id TEXT NOT NULL DEFAULT '',
+      seat TEXT NOT NULL,
+      mandate TEXT NOT NULL,
+      intent_key TEXT NOT NULL,
+      content_json TEXT NOT NULL,
+      status TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      anchor_turn INTEGER NOT NULL,
+      anchor_date TEXT NOT NULL,
+      anchor_world_revision INTEGER NOT NULL,
+      created_by TEXT NOT NULL,
+      created_date TEXT NOT NULL,
+      changed_by TEXT NOT NULL,
+      changed_date TEXT NOT NULL,
+      action_id TEXT,
+      last_decision TEXT NOT NULL,
+      archived_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE CASCADE
+    )
+  `);
+  // Dedup semantica dello scope, solo tra le righe attive. Dopo un archivio lo
+  // stesso intento può rinascere con un ID nuovo; il vecchio ID resta archiviato
+  // e invisibile. `branch_id` usa `''` come chiave privata del ramo legacy (null
+  // pubblico), quindi il confronto è stabile anche per quel ramo.
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS ux_council_proposals_intent
+    ON council_proposals(game_id, branch_id, seat, mandate, intent_key)
+    WHERE archived_at IS NULL
+  `);
+  // Un ordine canonico appartiene a una sola proposta: una callback che
+  // restituisce un ID già collegato non può creare una seconda firma.
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS ux_council_proposals_action
+    ON council_proposals(game_id, action_id)
+    WHERE action_id IS NOT NULL
+  `);
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_council_proposals_scope
+    ON council_proposals(game_id, branch_id, seat, mandate, archived_at, anchor_turn, anchor_date)
   `);
   for (const sql of [
     "ALTER TABLE pending_actions ADD COLUMN delivery_status TEXT NOT NULL DEFAULT 'queued'",

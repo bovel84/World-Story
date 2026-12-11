@@ -1,4 +1,4 @@
-import type { ResourceKind, ResourceStock } from './MaterialEconomy';
+import type { MaterialNeeds, ResourceKind, ResourceStock } from './MaterialEconomy';
 import { creditLimit, debtOf, storageCapacity } from './MaterialEconomy';
 import type { NationalAccount } from './WorldStateEngine';
 import { tensionFromDebtRatio } from './SovereignDebt';
@@ -113,18 +113,25 @@ export function parseNationalEffects(raw: unknown): NationalEffect[] {
   return effects;
 }
 
-/** Applica i delta alle scorte con quantizzazione e clamp (mai materiali < 0). */
+/** Applica i delta alle scorte con quantizzazione e clamp (mai materiali < 0).
+ *
+ * `capacityNeeds` (facoltativo) è il fabbisogno **efficace** che dimensiona il
+ * magazzino — civile + militare strutturale, la stessa grandezza di
+ * `advanceStock` e dell'allarme dei rifornimenti. Senza, resta la capacità
+ * legacy di `materialNeeds(account)`.
+ */
 export function applyStockEffects(
-  stock: ResourceStock, effects: NationalEffect[], account?: NationalAccount,
+  stock: ResourceStock, effects: NationalEffect[], account?: NationalAccount, capacityNeeds?: MaterialNeeds,
 ): { stock: ResourceStock; applied: Array<{ effect: NationalEffect; delta: number }>; rejected: string[] } {
   const next: ResourceStock = { ...stock, technologies: [...stock.technologies] };
   const applied: Array<{ effect: NationalEffect; delta: number }> = [];
   const rejected: string[] = [];
+  const capacity = storageCapacity(account, capacityNeeds);
   const round = (value: number) => Math.round(value * 1000) / 1000;
   for (const effect of effects) {
     if (effect.kind !== 'stock') continue;
     const resource = effect.resource;
-    const cap = stockCap(resource, stock, account);
+    const cap = stockCap(resource, stock, account, capacityNeeds);
     let delta = clamp(effect.delta, -cap, cap);
     if (delta === 0) { rejected.push(effect.reason); continue; }
     if (resource === 'money') {
@@ -133,7 +140,7 @@ export function applyStockEffects(
       next.research = round(Math.max(0, next.research + delta));
     } else {
       // Il magazzino ha un tetto reale: un aiuto non può sfondare i silos.
-      const ceiling = storageCapacity(account)[resource as 'food' | 'clothing' | 'weapons' | 'fuel'] ?? 0;
+      const ceiling = capacity[resource as 'food' | 'clothing' | 'weapons' | 'fuel'] ?? 0;
       const value = round(Math.max(0, Math.min(ceiling, next[resource] + delta)));
       delta = round(value - next[resource]);
       if (delta === 0) { rejected.push(effect.reason); continue; }
@@ -145,7 +152,9 @@ export function applyStockEffects(
 }
 
 /** Tetto per turno su una risorsa: proporzionale allo stato, mai illimitato. */
-export function stockCap(resource: ResourceKind, stock: ResourceStock, account?: NationalAccount): number {
+export function stockCap(
+  resource: ResourceKind, stock: ResourceStock, account?: NationalAccount, capacityNeeds?: MaterialNeeds,
+): number {
   if (resource === 'money') {
     const gdp = Math.max(0, Number(account?.nominalGdpUsdBillions || 0));
     return Math.max(5, gdp * 0.03);
@@ -155,7 +164,7 @@ export function stockCap(resource: ResourceKind, stock: ResourceStock, account?:
   // Il tetto di turno tiene conto della capacità di stoccaggio reale: un aiuto
   // o una requisizione non possono valere una frazione arbitraria di scorte
   // minuscole. Minimo assoluto basso per non gonfiare i paesi fragili.
-  const ceiling = storageCapacity(account)[resource as 'food' | 'clothing' | 'weapons' | 'fuel'] ?? 0;
+  const ceiling = storageCapacity(account, capacityNeeds)[resource as 'food' | 'clothing' | 'weapons' | 'fuel'] ?? 0;
   return Math.max(1, current * 0.2, ceiling * 0.35);
 }
 

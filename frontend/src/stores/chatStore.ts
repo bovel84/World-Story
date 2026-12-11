@@ -218,6 +218,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const chats = state.chats.map(c => (c.id === chatId ? {
       ...c,
       lastMessage: latest.content,
+      lastMessageRole: latest.role,
       lastMessageAt: latest.createdAt || c.lastMessageAt || new Date().toISOString(),
       lastMessageGameDate: latest.gameDate || c.lastMessageGameDate,
     } : c));
@@ -265,6 +266,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       subject: payload.subject ?? known?.subject,
       archived: latest.id === message.id ? payload.archived ?? known?.archived ?? false : known?.archived ?? false,
       lastMessage: latest.content,
+      lastMessageRole: latest.role,
       lastMessageAt: latest.createdAt || known?.lastMessageAt || new Date().toISOString(),
       lastMessageGameDate: latest.gameDate || known?.lastMessageGameDate,
       unread: isOpen ? 0 : (known?.unread || 0) + 1,

@@ -25,6 +25,8 @@
  * legacy `sourceSituation` già salvate.
  */
 import { addDays } from './calendar';
+import { evaluateFoodShortage, FOOD_COVERAGE_ALARM_MONTHS, FOOD_RUNWAY_ALARM_MONTHS } from './FoodShortage';
+import { formatCoverageMonths, formatGovernmentNumber } from '../government/GovernmentNumberFormat';
 
 export type PressureKind = 'internal' | 'external';
 
@@ -340,6 +342,16 @@ export interface PressureSnapshot {
   mobilized: number;
   /** Mesi di cibo in magazzino; `null` quando il magazzino non è noto. */
   foodCoverageMonths: number | null;
+  /**
+   * Saldo alimentare mensile del motore (produzione − consumo). `null` o
+   * assente = il motore non lo fornisce: vale la soglia storica sulle scorte.
+   */
+  foodMonthlyBalance?: number | null;
+  /**
+   * Mesi prima dell'esaurimento al saldo attuale (`scorte / |saldo|`).
+   * `null`/assente = il motore non lo misura: vale il segno del saldo.
+   */
+  foodMonthsToEmpty?: number | null;
   neighbours: PressureNeighbour[];
 }
 
@@ -480,17 +492,47 @@ const INTERNAL_TEMPLATES: Builder[] = [
     }, score);
   },
 
-  // Carestia: il magazzino alimentare non copre i mesi necessari.
+  // Carestia: la stessa regola del segnale e della crisi (`evaluateFoodShortage`).
+  // Poche settimane di magazzino non sono una carestia per chi produce quanto
+  // consuma; senza il saldo del motore resta la soglia storica dei due mesi.
   (snapshot) => {
     const coverage = snapshot.foodCoverageMonths;
-    if (coverage === null || coverage >= 2) return null;
-    const score = (2 - coverage) / 0.8;
+    const balance = snapshot.foodMonthlyBalance ?? null;
+    const verdict = evaluateFoodShortage({
+      coverageMonths: coverage,
+      monthlyBalance: balance,
+      monthsToEmpty: snapshot.foodMonthsToEmpty ?? null,
+    });
+    if (coverage === null || !verdict.shortage) return null;
+    // Il punteggio misura la gravità misurata, non la sola esistenza del
+    // deficit: mesi mancanti al margine sotto i due mesi, più il tempo che
+    // resta prima dell'esaurimento. Con scorte abbondanti il punteggio resta
+    // basso e la sfida non è urgente — o non esiste affatto.
+    const shortfall = Math.max(0, FOOD_COVERAGE_ALARM_MONTHS - coverage);
+    const runway = verdict.monthsToEmpty;
+    const runwayPressure = verdict.productionDeficit
+      ? runway === null ? 1 : Math.max(0.2, Math.min(2, (FOOD_RUNWAY_ALARM_MONTHS - runway) / 6))
+      : 0;
+    const score = shortfall / 0.8 + runwayPressure;
+    // Il saldo compare solo se il motore lo misura: `productionDeficit` implica
+    // un saldo negativo misurato, mai uno zero inventato dal chiamante.
+    const balanceText = verdict.productionDeficit && balance !== null
+      ? `saldo ${formatGovernmentNumber(balance, 'money')} al mese`
+        + (runway === null ? '' : `, esaurimento in ${formatCoverageMonths(runway)}`)
+      : null;
+    const reserveText = shortfall > 0
+      ? `Il grano in magazzino copre ${formatCoverageMonths(coverage)}, sotto i due mesi di margine`
+      : `Le riserve coprono ${formatCoverageMonths(coverage)}`;
     return candidate({
       id: 'internal:harvest-failure',
       kind: 'internal',
       template: 'harvest-failure',
-      title: 'Carestia incombente',
-      detail: `Il grano in magazzino copre ${coverage.toFixed(1)} mesi. I prezzi del pane salgono nei mercati cittadini.`,
+      // Il titolo segue il fatto: la carestia è il caso delle scorte quasi
+      // finite; un deficit di produzione con magazzino capiente è una
+      // fragilità degli approvvigionamenti, non una fame in corso.
+      title: coverage < 1 ? 'Carestia incombente' : 'Approvvigionamenti alimentari sotto pressione',
+      detail: `${reserveText}${balanceText ? ` (${balanceText})` : ''}.`
+        + ' I prezzi del pane salgono nei mercati cittadini.',
       source: 'Contadini e mercati urbani',
       options: [
         {
