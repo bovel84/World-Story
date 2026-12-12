@@ -3032,6 +3032,28 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 }
 .opening-next:hover { background: var(--op-red-dark); border-color: var(--op-red-dark); }
 
+/* Registro su schermo stretto: numero e testo sopra, stato e comando sotto.
+   La riga non deve mai diventare una striscia orizzontale illeggibile. */
+@media (max-width: 767.98px) {
+  .order-register-act {
+    flex-wrap: wrap;
+    align-items: flex-start;
+    row-gap: 6px;
+  }
+  .order-register-text {
+    flex: 1 1 calc(100% - 32px);
+    min-width: 0;
+  }
+  .order-register-state {
+    margin-left: 0;
+    white-space: normal;
+  }
+  .order-register-withdraw {
+    margin-left: auto;
+    min-height: 44px;
+  }
+}
+
 /* Query leggermente diversa da quella governativa (767.98 invece di 767) per
    non confondere i lettori testuali che isolano l'ultimo blocco mobile. */
 @media (max-width: 767.98px) {

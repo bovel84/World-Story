@@ -253,7 +253,11 @@ describe('arsenale e procurement', () => {
     (session as any).applyWorldChanges({
       nationalEffects: [
         { kind: 'stock', resource: 'food', delta: 10, reason: 'raccolto record' },
-        { kind: 'stock', resource: 'money', delta: -5, reason: 'spesa straordinaria' },
+        // La cassa non è una leva della prosa: nessun delta, in nessun segno,
+        // nemmeno se la voce cita l'ordine che l'avrebbe causata.
+        { kind: 'stock', resource: 'money', delta: 7, reason: 'credito facile', sourceActionId: 'ordine-fittizio' },
+        { kind: 'stock', resource: 'money', delta: -5, reason: 'spesa straordinaria', sourceActionId: 'ordine-fittizio' },
+        { kind: 'stock', resource: 'money', delta: -3, reason: 'tassa una tantum' },
         { kind: 'arsenal', equipmentId: 'fucili', delta: 5, reason: 'mobilitazione generale' },
         { kind: 'modifier', field: 'stability', delta: -12, reason: 'sconfitta al fronte' },
         { kind: 'economy', revenueMultiplierDelta: 0.1, reason: 'boom delle esportazioni' },
@@ -261,7 +265,11 @@ describe('arsenale e procurement', () => {
     });
     const afterResources = session.getResources();
     expect(afterResources.stock.food).toBeGreaterThan(beforeResources.stock.food);
-    expect(afterResources.stock.money).toBeLessThan(beforeResources.stock.money);
+    expect(afterResources.stock.money).toBe(beforeResources.stock.money);
+    // Nessun bollettino inventa una cassa cambiata né un limite inesistente.
+    const notes = (session as any).pendingNationalNotes as string[];
+    expect(notes.some(note => /credito facile|spesa straordinaria|tassa una tantum/.test(note))).toBe(false);
+    expect(notes.some(note => note.includes('limite di turno'))).toBe(false);
     expect(session.getArsenal().units.fucili ?? 0).toBeGreaterThan(beforeArms);
     expect(afterResources.modifiers.stability).toBe(-12);
     expect(afterResources.modifiers.revenueMultiplier).toBeCloseTo(1.1, 5);
@@ -270,6 +278,18 @@ describe('arsenale e procurement', () => {
     expect(afterStability).toBeCloseTo(Math.max(0, beforeStability - 12), 1);
     // Le note sono pronte per la cronaca del tick successivo.
     expect((session as any).pendingNationalNotes.length).toBeGreaterThan(0);
+  });
+
+  it('gli ordini strutturati continuano a muovere la cassa', () => {
+    const { session } = createGame();
+    const stock = session.getResources().stock;
+    (session as any).nationState.resourceStocks.set('DEU', {
+      ...stock, technologies: ['industria_bellica'], money: 100, weapons: 500,
+    });
+    const before = session.getResources().stock.money;
+    // Acquisto strutturato: la cassa scende davvero, fuori dalla prosa.
+    session.procureEquipment('build', 'fucili', 3);
+    expect(session.getResources().stock.money).toBeLessThan(before);
   });
 
   it('un effetto senza motivo viene ignorato dal motore', () => {

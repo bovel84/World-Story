@@ -16,7 +16,8 @@
  */
 
 import { resourceRepository, naturalResourceRepository, modifiersRepository, gameRepository, factionMemoryRepository, type PressureRecord } from '../repositories';
-import { advanceStock, annualDebtServiceMld, capStock, creditHeadroom, creditLimit, debtOf, describeStock, dropRegistryInheritedDebt, effectiveMaterialNeeds, hasUnnormalizedInheritedDebt, materialNeeds, normalizeInheritedDebtStock, normalizeStock, overdraftOf, seedStock, storageCapacity, type MaterialFlowOverlay, type MaterialFulfillment, type MaterialNeeds, type MaterialTick, type ResourceStock } from '../core/simulation/MaterialEconomy';
+import { advanceStock, annualDebtServiceMld, capStock, creditHeadroom, creditLimit, debtOf, describeStock, dropRegistryInheritedDebt, effectiveMaterialNeeds, foodMonthlyBalance, hasUnnormalizedInheritedDebt, materialNeeds, netDebtOf, normalizeInheritedDebtStock, normalizeStock, overdraftOf, seedStock, storageCapacity, type MaterialFlowOverlay, type MaterialFulfillment, type MaterialNeeds, type MaterialTick, type ResourceStock } from '../core/simulation/MaterialEconomy';
+import { naturalResourceRevenueMonthly, withOrdinaryBudget } from '../core/simulation/FiscalBudget';
 import { averageMaturityYears, describeDebtTranche, marketRatePct } from '../core/simulation/SovereignDebt';
 import {
   advanceLedger, applyGlobalExtraction, drawResourceStockpile, effectiveEndowment, emptyMarket, marketQuote, seedLedger, seedMarket, summarizeLedger,
@@ -87,6 +88,31 @@ export interface NationStateContext {
    * fabbisogno **del periodo** (15 giorni = mezzo mese).
    */
   materialOverlay?(options?: { monthlyExtraction?: boolean; stepDays?: number }): MaterialFlowOverlay | null;
+  /**
+   * OP-OBJECTS PERSISTENT: fabbisogno militare **strutturale** dei reparti
+   * persistiti della polity, la stessa grandezza che il tick sottrae e che
+   * l'allarme dei rifornimenti confronta con le scorte. È il gancio canonico
+   * del periodo (`{ period, structural }`): i percorsi di **scrittura** (semina,
+   * tick, tetto del magazzino) lo usano e possono materializzare i reparti.
+   * Assente ⇒ percorso legacy, nessuna regressione.
+   */
+  persistentMilitaryNeedsForPolity?: (polityId: string) => { period: MaterialNeeds; structural: MaterialNeeds } | null;
+  /**
+   * Stessa grandezza, ma sui soli reparti **già persistiti**: lettura pura,
+   * nessun seed e nessuna scrittura. È la sorgente delle **letture** (peek dei
+   * conti, rapporto debito/PIL) che non devono materializzare stato militare.
+   * `null` ⇒ nessun reparto persistito, percorso legacy.
+   */
+  persistedMilitaryNeedsForPolity?: (polityId: string) => MaterialNeeds | null;
+  /**
+   * OP-OBJECTS PERSISTENT: ancora di prontezza iniziale. Dopo una semina la
+   * firma canonica (che include lo stock) va riallineata: i reparti nascono
+   * prima delle scorte, quindi la capacità nasce da loro. Solo un'ancora già
+   * catturata, nessun salvataggio in corso cambia.
+   */
+  operationalObjects?(): {
+    refreshInitialReadinessSignature?(): void;
+  } | null;
 }
 
 /** Sfida di pace come la vede la UI: finestra temporale, priorità e evidenza. */
@@ -270,6 +296,10 @@ class MaterialPeriodReport {
   private readonly produced: Record<string, number> = {};
   private readonly consumed: Record<string, number> = {};
   private readonly fromNature: Record<string, number> = {};
+  /** Flussi **effettivi** del periodo, somma dei tick (non un tasso finale). */
+  private periodRevenue = 0;
+  private periodExpenses = 0;
+  private periodInterest = 0;
   private flowLine = '';
   private stockLine = '';
 
@@ -296,6 +326,12 @@ class MaterialPeriodReport {
     for (const rolled of step.tick.rolledDebts) {
       this.debts.set(rolled.id, `📜 Scadenza del debito — ${describeDebtTranche(rolled)}: rifinanziato al nuovo tasso.`);
     }
+    // Bilancio ordinario **realizzato** nel periodo: la somma dei tick. Se il
+    // tasso del mese evolve, questa cifra non è il tasso finale moltiplicato
+    // per i periodi e il bollettino non lo dichiara tale.
+    this.periodRevenue = round3(this.periodRevenue + (step.tick.budget?.periodRevenue || 0));
+    this.periodExpenses = round3(this.periodExpenses + (step.tick.budget?.periodExpenses || 0));
+    this.periodInterest = round3(this.periodInterest + (step.tick.interestPaid || 0));
     for (const [kind, value] of Object.entries(step.extracted)) {
       if ((value || 0) > 0) this.extracted[kind] = round3((this.extracted[kind] || 0) + (value as number));
     }
@@ -326,6 +362,12 @@ class MaterialPeriodReport {
         : `⚠️ Carenza materiale — ${label}: deficit fino a ${round3(info.max)} in ${info.count} periodi su ${this.steps}.`);
     }
     if (this.flowLine) out.push(`⚙️ Bilancio materiale degli oggetti — ${this.flowLine}.`);
+    if (this.steps > 1 && (this.periodRevenue !== 0 || this.periodExpenses !== 0 || this.periodInterest !== 0)) {
+      out.push(`💵 Bilancio ordinario del periodo (${this.steps} periodi): entrate ${this.periodRevenue}, spese ${this.periodExpenses} (interessi ${this.periodInterest}), saldo ${round3(this.periodRevenue - this.periodExpenses)}.`);
+    }
+    // L'aggregato materiale è **preesistente** al bilancio fiscale e non ne
+    // dipende: un periodo lungo senza entrate/spese misurate deve comunque
+    // dichiarare ciò che gli impianti hanno prodotto, consumato e prelevato.
     if (this.steps > 1) {
       const parts = [
         describeAmounts(this.produced, 'prodotti dagli impianti'),
@@ -354,6 +396,11 @@ class MaterialPeriodReport {
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 
+/** Review finale (item 5) — Intervallo di limitazione degli avvisi di ripiego
+ *  legacy: un minuto per polity e motivo, abbastanza per vedere il problema in
+ *  un tick lungho senza una riga per lettura. */
+const LEGACY_NEEDS_WARN_INTERVAL_MS = 60_000;
+
 /** «Armamenti 1,2 · Carburante 3,4» — etichette del motore, niente inventato. */
 function describeAmounts(amounts: Record<string, number>, verb: string): string {
   const entries = Object.entries(amounts).filter(([, value]) => value > 0);
@@ -368,6 +415,18 @@ export class NationStateService {
   private resourceLedgers = new Map<string, ResourceLedger>();
   private market: WorldMarket = emptyMarket();
   private marketSeeded = false;
+  /**
+   * Rientranza della lettura dei reparti persistiti: il seed degli oggetti
+   * (lazy) legge a sua volta le scorte per le tecnologie. Durante quel giro la
+   * semina resta legacy; il chiamante esterno la riscrive appena i reparti
+   * esistono, quindi il risultato finale ha la contabilità giusta.
+   */
+  private persistentNeedsInFlight = 0;
+
+  /** Review finale — Frequenza minima dei log di ripiego legacy sul fabbisogno
+   *  militare: un tick legge le scorte molte volte e un avviso per lettura
+   *  renderebbe il log illeggibile. */
+  private readonly legacyNeedsWarnings = new Map<string, number>();
 
   /** Modificatori nazionali proposti dal modello (persistenti, poi decadono). */
   private nationalModifiers = new Map<string, NationalModifiers>();
@@ -559,6 +618,15 @@ export class NationStateService {
       natural,
       market: natural.map(summary => marketQuote(market, summary.kind)),
       debt: Math.round(debtOf(stock) * 100) / 100,
+      /** Debito pubblico **lordo**: titoli + scoperto di cassa. */
+      debtGross: Math.round(debtOf(stock) * 100) / 100,
+      /**
+       * Debito **netto** della cassa positiva: lordo − liquidità disponibile.
+       * Con cassa negativa coincide col lordo (lo scoperto è già dentro).
+       */
+      debtNet: Math.round(netDebtOf(stock) * 100) / 100,
+      /** Bilancio ordinario canonico del mese (voci primarie, extra, interessi). */
+      budget: account?.ordinaryBudget ?? null,
       /** Debito pubblico in essere: titoli con tasso e scadenza. */
       debts: stock.debts,
       overdraft: Math.round(overdraftOf(stock) * 100) / 100,
@@ -568,7 +636,10 @@ export class NationStateService {
       averageMaturityYears: averageMaturityYears(stock.debts, this.ctx.currentDate()),
       debtRatioPct: Math.round(debtRatioPct * 10) / 10,
       /** Capacità di stoccaggio e fabbisogno mensile del magazzino materiale. */
-      capacity: storageCapacity(account, effectiveMaterialNeeds(account, overlay)),
+      // Il tetto nasce dal fabbisogno **strutturale** (base di pace dei reparti),
+      // come in `advanceStock`: la guerra consuma di più, non costruisce depositi.
+      capacity: storageCapacity(account, effectiveMaterialNeeds(account, overlay,
+        overlay?.structuralMilitaryNeeds ?? overlay?.militaryNeeds)),
       needs: effectiveMaterialNeeds(account, overlay),
       /**
        * Bilancio materiale del mese (quanto produco, quanto consumo, saldo e
@@ -593,19 +664,171 @@ export class NationStateService {
 
   // ── Magazzino ───────────────────────────────────────────────────────────
 
-  private seedNationalStock(account: NationalAccount, polityId: string): ResourceStock {
+  /**
+   * Fabbisogno militare **strutturale** dei reparti persistiti della polity
+   * (base di pace, senza coefficiente d'ordine), per i percorsi di **scrittura**
+   * (semina, tick): è la stessa grandezza usata da `advanceStock` e dall'allarme
+   * dei rifornimenti (`GovernmentSalienceSnapshot`), presa dal gancio canonico
+   * del periodo. Le scorte iniziali non possono nascere su una contabilità
+   * diversa da quella che le consuma.
+   *
+   * `null` quando non esistono reparti persistiti (partita legacy): il
+   * chiamante ricade sulla semina di sempre.
+   */
+  private persistentMilitaryNeeds(polityId: string): MaterialNeeds | null {
+    // Rientranza: il seed lazy degli oggetti legge le scorte per le tecnologie.
+    // Durante quel giro la semina resta legacy; il chiamante esterno la
+    // riscrive appena i reparti esistono.
+    if (this.persistentNeedsInFlight > 0) {
+      this.warnLegacyNeedsFallback('rientranza', polityId);
+      return null;
+    }
+    this.persistentNeedsInFlight += 1;
+    try {
+      return this.ctx.persistentMilitaryNeedsForPolity?.(polityId)?.structural ?? null;
+    } catch (error) {
+      console.warn('[GameSession] Fabbisogno militare dei reparti non disponibile:', error);
+      return null;
+    } finally {
+      this.persistentNeedsInFlight -= 1;
+    }
+  }
+
+  /**
+   * Stessa grandezza, ma dai soli reparti **già persistiti**: lettura pura, senza
+   * materializzare lo stato militare. Una lettura (peek dei conti, rapporto
+   * debito/PIL) non deve creare righe operative.
+   */
+  private persistedMilitaryNeeds(polityId: string): MaterialNeeds | null {
+    // Rientranza dal seed lazy: la lettura interna resta grezza (il chiamante
+    // scrivente riallinea appena i reparti esistono).
+    if (this.persistentNeedsInFlight > 0) {
+      this.warnLegacyNeedsFallback('rientranza', polityId);
+      return null;
+    }
+    this.persistentNeedsInFlight += 1;
+    try {
+      const needs = this.ctx.persistedMilitaryNeedsForPolity?.(polityId) ?? null;
+      // Reparti non ancora persistiti (partita legacy): la lettura misura la
+      // capacità sul fabbisogno legacy, più basso di quello dei reparti. Il
+      // ripiego è dichiarato, non silenzioso.
+      if (needs === null) this.warnLegacyNeedsFallback('nessuna unità persistita', polityId);
+      return needs;
+    } catch (error) {
+      console.warn('[GameSession] Fabbisogno militare persistito non disponibile:', error);
+      return null;
+    } finally {
+      this.persistentNeedsInFlight -= 1;
+    }
+  }
+
+  /** R (review finale) — Il ripiego legacy del fabbisogno militare non è più
+   *  silenzioso: quando una lettura misura scorte e capacità senza i reparti
+   *  persistiti (rientranza dal seed degli oggetti, partita legacy) il tetto è
+   *  più basso di quello dei percorsi di scrittura. La consolidazione delle due
+   *  contabilità è rinviata (ruling): almeno il ripiego si vede nei log. Il
+   *  limite di frequenza evita una riga per ogni lettura di un tick. */
+  private warnLegacyNeedsFallback(reason: string, polityId: string): void {
+    const key = `${reason}:${polityId}`;
+    const now = Date.now();
+    const last = this.legacyNeedsWarnings.get(key);
+    if (last !== undefined && now - last < LEGACY_NEEDS_WARN_INTERVAL_MS) return;
+    this.legacyNeedsWarnings.set(key, now);
+    console.warn(`[GameSession] Fabbisogno militare legacy usato per ${polityId} (${reason}): scorte e capacità misurate senza i reparti persistiti.`);
+  }
+
+  /**
+   * Bisogni su cui si misura la **capacità** di stoccaggio della polity.
+   * `source` distingue le scritture (gancio canonico, può materializzare) dalle
+   * letture (soli reparti persistiti): la stessa cifra, mai uno stato nuovo.
+   */
+  private capacityNeeds(account: NationalAccount, polityId: string, source: 'write' | 'read' = 'write'): MaterialNeeds {
+    // Solo civile + militare strutturale: l'overlay degli oggetti fornirebbe la
+    // **stessa** base di pace (`materialFlow().structuralMilitaryNeeds`) e
+    // leggerebbe a sua volta le scorte, creando una rientranza inutile.
+    const military = source === 'read'
+      ? this.persistedMilitaryNeeds(polityId)
+      : this.persistentMilitaryNeeds(polityId);
+    return effectiveMaterialNeeds(account, undefined, military ?? undefined);
+  }
+
+  private seedNationalStock(account: NationalAccount, polityId: string, source: 'write' | 'read' = 'write'): ResourceStock {
     const profile = this.ctx.worldStateOptions().initialProfiles?.[polityId];
+    const military = source === 'read'
+      ? this.persistedMilitaryNeeds(polityId)
+      : this.persistentMilitaryNeeds(polityId);
     return seedStock(account, naturalResourcesFor(polityId), this.ctx.currentDate(),
-      profile?.economy.treasuryUsdBillions, profile?.resources);
+      profile?.economy.treasuryUsdBillions, profile?.resources, military ?? undefined);
+  }
+
+  /**
+   * Lettura grezza di una riga di magazzino (senza bonifiche né tetti): serve
+   * solo alla lettura **rientrante** dal seed lazy degli oggetti, che chiede le
+   * tecnologie e non deve riscrivere nulla con una capacità ancora incompleta.
+   */
+  private rawStoredStock(polityId: string): ResourceStock | null {
+    try {
+      const stored = resourceRepository.get(this.ctx.gameId, polityId);
+      return stored ? normalizeStock(stored.stock) : null;
+    } catch {
+      return null;
+    }
   }
 
   /**
    * Magazzino già noto (cache o DB), senza seminarne uno nuovo. Serve agli
    * overlay di sola lettura (rapporto debito/PIL) che non devono creare righe.
+   *
+   * `repair: false` è la variante **strettamente** non riparante: legge solo la
+   * riga già persistita (o la cache già nota) e non salva nulla, non semina e
+   * non mette in cache il risultato. Serve alle letture che devono garantire
+   * zero scritture anche quando il salvataggio è legacy o sporco; il
+   * comportamento storico degli altri client resta invariato (default `true`).
+   *
+   * L'epoca però non si ignora: la **classificazione** di `stockForEra` è pura e
+   * viene riusata qui. Una riga che i percorsi di scrittura riseminerebbero dai
+   * dati dell'epoca (residuo della semina moderna in un mondo storico) non è un
+   * fatto verificato — cassa e debito sono su scala 2024 — e diventa `null`
+   * invece di un numero inventato. Una riga valida che richiede solo la
+   * bonifica di date/tasso del debito ereditato si restituisce **proiettata**,
+   * senza upsert e senza cache: il salvataggio resta quello di prima.
    */
-  peekResourceStock(polityId: string): ResourceStock | null {
+  peekResourceStock(polityId: string, options: { repair?: boolean } = {}): ResourceStock | null {
     const cached = this.resourceStocks.get(polityId);
     if (cached) return cached;
+    if (options.repair === false) {
+      const stored = this.rawStoredStock(polityId);
+      if (!stored) return null;
+      // Classificazione d'epoca in sola lettura. Il conto iniziale serve solo
+      // al ramo moderno (tasso del debito ereditato) e si risolve dai soli
+      // profili iniziali: `sessionAccounts()` passerebbe dal percorso che
+      // ripara le scorte (bonifica e upsert), cioè da una scrittura.
+      const opts = this.ctx.worldStateOptions();
+      const modernEra = !!(opts.modernFacts || opts.initialProfiles?.[polityId]);
+      const account = modernEra ? this.ctx.initialAccounts()[polityId] ?? null : null;
+      const { stock: eraStock, legacyModernSeed } = this.stockForEra(polityId, stored, account);
+      // Residuo della semina moderna in un mondo storico: servirebbe una
+      // risemina dai dati dell'epoca, che una lettura non può fare. Cassa e
+      // scorte della riga sono su scala 2024: nessun fatto verificato.
+      if (legacyModernSeed) return null;
+      // Mondo moderno: la bonifica tocca anche il **tasso** del debito ereditato.
+      // Senza conto iniziale la proiezione userebbe il carry minimo, non quello
+      // vero: meglio nessun fatto che uno sbagliato.
+      if (modernEra && !account) return null;
+      // Una riga interamente a zero è una semina mancata, non una nazione
+      // senza risorse: come nella lettura storica equivale a nessun magazzino
+      // noto. Qui però non si ripara: la riga resta com'è.
+      const empty = !(eraStock.money > 0)
+        && eraStock.debts.length === 0
+        && !(eraStock.food > 0) && !(eraStock.clothing > 0)
+        && !(eraStock.weapons > 0) && !(eraStock.fuel > 0);
+      if (empty) return null;
+      // Bonifica d'epoca solo di **vista** (date/tasso del debito ereditato,
+      // debito 2024 fuori dai mondi storici): nessun upsert, nessuna cache.
+      return eraStock;
+    }
+    // Rientranza dal seed lazy degli oggetti: lettura pura, nessuna scrittura.
+    if (this.persistentNeedsInFlight > 0) return this.rawStoredStock(polityId);
     try {
       const stored = resourceRepository.get(this.ctx.gameId, polityId);
       if (!stored) return null;
@@ -616,7 +839,8 @@ export class NationStateService {
       // dell'epoca (cassa e scorte erano su scala 2024).
       const account = this.ctx.initialAccounts()[polityId];
       if (legacyModernSeed && account) {
-        const reseeded = this.seedNationalStock(account, polityId);
+        // Lettura: anche la risemina d'epoca non materializza stato militare.
+        const reseeded = this.seedNationalStock(account, polityId, 'read');
         this.saveResourceStock(polityId, reseeded);
         return reseeded;
       }
@@ -629,9 +853,17 @@ export class NationStateService {
         && !(eraStock.weapons > 0) && !(eraStock.fuel > 0);
       if (empty) return null;
       // Realismo anche in lettura: le scorte legacy oltre la capacità reale
-      // vengono riportate al tetto, non solo al tick successivo.
-      const { stock: trimmed, spoiled } = account ? capStock(eraStock, account) : { stock: eraStock, spoiled: {} };
-      if (Object.keys(spoiled).length > 0 || changed) this.saveResourceStock(polityId, trimmed);
+      // vengono riportate al tetto nella **vista**, mai nel salvataggio.
+      const { stock: trimmed, spoiled } = account
+        ? capStock(eraStock, account, this.capacityNeeds(account, polityId, 'read'))
+        : { stock: eraStock, spoiled: {} };
+      // Review finale — Un ritaglio deciso con la capacità di LETTURA non si
+      // persiste e non si mette in cache: se i reparti persistiti mancano
+      // (partita legacy o lettura rientrante) quel tetto è più basso di quello
+      // dei percorsi di scrittura, e salvarlo qui perderebbe scorte in modo
+      // irreversibile. Il taglio resta dove appartiene: tick e semina.
+      if (Object.keys(spoiled).length > 0) return trimmed;
+      if (changed) this.saveResourceStock(polityId, trimmed);
       this.resourceStocks.set(polityId, trimmed);
       return trimmed;
     } catch {
@@ -644,10 +876,54 @@ export class NationStateService {
     return this.resourceStocks.get(polityId) ?? null;
   }
 
+  /**
+   * Conto in **lettura** con il bilancio ordinario canonico: entrate primarie +
+   * ricavi naturali, spese primarie + interessi, con il prorata del mese.
+   *
+   * Le fonti sono le stesse del tick: `annualDebtServiceMld(stock)` per gli
+   * interessi e l'endowment **effettivo** (registro in cache/DB, altrimenti la
+   * dotazione naturale della semina) per i ricavi. Il registro si legge senza
+   * scrivere: una lettura del Consiglio non crea né ripara righe.
+   *
+   * `stock` esplicito evita una seconda lettura quando il chiamante lo ha già
+   * in mano (`sessionAccounts`/Dossier); `stock: null` significa «non noto»:
+   * senza interessi misurati un totale con interessi a zero sarebbe una cifra
+   * inventata, quindi il conto resta quello originale (voci primarie).
+   * In strict il conto resta invariato.
+   */
+  ordinaryBudgetAccount(
+    account: NationalAccount,
+    polityId: string,
+    options: { stock?: ResourceStock | null; repairStock?: boolean } = {},
+  ): NationalAccount {
+    if (this.ctx.isStrictGame()) return account;
+    const stock = options.stock !== undefined
+      ? options.stock
+      : this.peekResourceStock(polityId, { repair: options.repairStock !== false });
+    // Magazzino non noto: gli interessi sono ignoti. Sommare i soli ricavi
+    // naturali a un totale con «interessi 0» comporrebbe un saldo che il motore
+    // non ha misurato; il conto originale (primarie) è l'unica lettura vera.
+    if (!stock) return account;
+    const ledger = this.peekResourceLedger(polityId);
+    // Senza registro vale la dotazione naturale: la stessa da cui nasce la
+    // semina. Una lettura non materializza silo né estrazione.
+    const endowment = ledger
+      ? effectiveEndowment(ledger, naturalResourcesFor(polityId))
+      : naturalResourcesFor(polityId);
+    return withOrdinaryBudget(account, {
+      extraRevenue: naturalResourceRevenueMonthly(endowment),
+      annualDebtService: annualDebtServiceMld(stock),
+    });
+  }
+
   /** Magazzino materiale della polity: cache → DB → seed dai dati iniziali. */
   resourceStock(polityId: string): ResourceStock {
     const cached = this.resourceStocks.get(polityId);
     if (cached) return cached;
+    // Rientranza dal seed lazy degli oggetti (che legge le tecnologie): la
+    // lettura interna non deve riseminare né ritagliare le scorte con una
+    // capacità misurata su reparti non ancora materializzati.
+    if (this.persistentNeedsInFlight > 0) return this.rawStoredStock(polityId) ?? normalizeStock({});
     try {
       const stored = resourceRepository.get(this.ctx.gameId, polityId);
       if (stored) {
@@ -659,7 +935,7 @@ export class NationStateService {
         // dati dell'epoca (cassa e scorte erano su scala 2024).
         if (legacyModernSeed && account) {
           const reseeded = this.seedNationalStock(account, polityId);
-          this.saveResourceStock(polityId, reseeded);
+          this.saveSeededStock(polityId, reseeded);
           return reseeded;
         }
         // Riparazione mirata: un magazzino interamente a zero per una nazione
@@ -673,13 +949,15 @@ export class NationStateService {
           && !(eraStock.weapons > 0) && !(eraStock.fuel > 0);
         if (isEmpty && account) {
           const repaired = this.seedNationalStock(account, polityId);
-          this.saveResourceStock(polityId, repaired);
+          this.saveSeededStock(polityId, repaired);
           return repaired;
         }
         // Realismo del magazzino anche per i salvataggi vecchi: le scorte oltre
         // la capacità reale (multipli fissi del consumo) vengono riportate al
         // tetto, così una nazione fragile non mostra dispense piene.
-        const { stock: trimmed, spoiled } = account ? capStock(eraStock, account) : { stock: eraStock, spoiled: {} };
+        const { stock: trimmed, spoiled } = account
+          ? capStock(eraStock, account, this.capacityNeeds(account, polityId))
+          : { stock: eraStock, spoiled: {} };
         if (Object.keys(spoiled).length > 0 || changed) this.saveResourceStock(polityId, trimmed);
         this.resourceStocks.set(polityId, trimmed);
         return trimmed;
@@ -697,13 +975,27 @@ export class NationStateService {
       return normalizeStock({});
     }
     const seeded = this.seedNationalStock(account, polityId);
-    this.saveResourceStock(polityId, seeded);
+    this.saveSeededStock(polityId, seeded);
     return seeded;
   }
 
   /** Adotta in cache uno stock già persistito da una transazione cross-authority. */
   adoptResourceStock(polityId: string, stock: ResourceStock): void {
     this.resourceStocks.set(polityId, stock);
+  }
+
+  /**
+   * Salva una scorta **appena seminata** e riallinea l'ancora di prontezza
+   * iniziale degli oggetti: la firma canonica include lo stock e il bootstrap
+   * dei reparti precede la semina delle scorte (la capacità nasce dai reparti).
+   */
+  private saveSeededStock(polityId: string, stock: ResourceStock): void {
+    this.saveResourceStock(polityId, stock);
+    try {
+      this.ctx.operationalObjects?.()?.refreshInitialReadinessSignature?.();
+    } catch (error) {
+      console.warn('[GameSession] Ancora di prontezza iniziale non riallineata:', error);
+    }
   }
 
   /** Invalida una sola polity: la prossima lettura torna all'authority DB. */
@@ -734,8 +1026,17 @@ export class NationStateService {
    * USA) partivano in crisi di insolvenza critica prima che il giocatore
    * potesse agire. La bonifica è idempotente e non tocca il debito emesso dal
    * giocatore.
+   *
+   * È una funzione **pura**: classifica e proietta, non scrive e non mette in
+   * cache. `account` esplicito (anche `null`) serve alle letture a scritture
+   * zero, che non possono passare da `sessionAccounts()` — il cui percorso
+   * delle scorte ripara e salva.
    */
-  private stockForEra(polityId: string, stock: ResourceStock): { stock: ResourceStock; changed: boolean; legacyModernSeed: boolean } {
+  private stockForEra(
+    polityId: string,
+    stock: ResourceStock,
+    accountOverride?: NationalAccount | null,
+  ): { stock: ResourceStock; changed: boolean; legacyModernSeed: boolean } {
     if (!this.ctx.worldStateOptions().modernFacts && !this.ctx.worldStateOptions().initialProfiles?.[polityId]) {
       const debts = Array.isArray(stock.debts) ? stock.debts : [];
       const hadInherited = debts.some(debt => String(debt.id || '').startsWith('debt-inherited-'));
@@ -748,8 +1049,9 @@ export class NationStateService {
     // mondo, quindi un mondo del 2000 nasceva con titoli datati 1951 e **scaduti
     // da decenni** (scadenza media del dossier a zero). Vale anche per i
     // salvataggi scritti prima della correzione dell'ordine.
-    const account = this.ctx.initialAccounts()[polityId]
-      ?? this.ctx.sessionAccounts()[polityId];
+    const account = accountOverride !== undefined
+      ? accountOverride
+      : this.ctx.initialAccounts()[polityId] ?? this.ctx.sessionAccounts()[polityId];
     const debtRatioPct = Math.max(0, Number(account?.debtBurdenPct || 0));
     // La data di partenza del mondo: `startDate` del motore, con ripiego sulla
     // data corrente di gioco (che per una partita appena nata è quella).
@@ -782,27 +1084,36 @@ export class NationStateService {
     if (!account || account.provinces === 0) return;
     // Le scorte iniziali nascono dalle risorse naturali reali della nazione,
     // come nel percorso di riparazione: i due seed devono coincidere.
-    this.saveResourceStock(playerPolityId, this.seedNationalStock(account, playerPolityId));
+    this.saveSeededStock(playerPolityId, this.seedNationalStock(account, playerPolityId));
   }
 
   // ── Riserve naturali ────────────────────────────────────────────────────
 
   /** Riserva naturale: cache → DB → semina dal giacimento immutabile. */
   resourceLedger(polityId: string): ResourceLedger {
+    const known = this.peekResourceLedger(polityId);
+    if (known) return known;
+    const seeded = seedLedger(naturalResourcesFor(polityId));
+    this.saveResourceLedger(polityId, seeded);
+    return seeded;
+  }
+
+  /**
+   * Riserva naturale **già nota** (cache o DB), senza seminarne una nuova: è la
+   * lettura pura che serve ai segnali, che non devono materializzare stato.
+   */
+  private peekResourceLedger(polityId: string): ResourceLedger | null {
     const cached = this.resourceLedgers.get(polityId);
     if (cached) return cached;
     try {
       const stored = naturalResourceRepository.get(this.ctx.gameId, polityId);
-      if (stored) {
-        this.resourceLedgers.set(polityId, stored.ledger);
-        return stored.ledger;
-      }
+      if (!stored) return null;
+      this.resourceLedgers.set(polityId, stored.ledger);
+      return stored.ledger;
     } catch (error) {
       console.warn('[GameSession] Lettura risorse naturali non disponibile:', error);
+      return null;
     }
-    const seeded = seedLedger(naturalResourcesFor(polityId));
-    this.saveResourceLedger(polityId, seeded);
-    return seeded;
   }
 
   saveResourceLedger(polityId: string, ledger: ResourceLedger): void {
@@ -908,16 +1219,43 @@ export class NationStateService {
       }));
   }
 
+  /**
+   * Lettura alimentare del paese giocatore, in sola lettura: copertura dalle
+   * scorte e saldo mensile del motore (produzione − consumo). Una sola lettura
+   * di scorte, fabbisogno e giacimenti serve entrambe le grandezze: la
+   * copertura e il saldo non possono raccontare due paesi diversi.
+   *
+   * Il saldo resta `null` quando il fabbisogno non è misurabile o la partita è
+   * in modalità stretta (il magazzino non avanza): nessun pareggio inventato.
+   */
+  foodSituation(account?: NationalAccount): { coverageMonths: number | null; monthlyBalance: number | null; monthsToEmpty: number | null } {
+    try {
+      const polityId = this.ctx.playerPolityId();
+      const acc = account ?? this.ctx.sessionAccounts()[polityId];
+      const overlay = this.materialOverlay(polityId);
+      const needs = effectiveMaterialNeeds(acc, overlay);
+      const stock = this.resourceStock(polityId);
+      const stockFood = Math.max(0, Number(stock.food || 0));
+      const coverageMonths = needs.food > 0 ? stockFood / needs.food : null;
+      // Giacimenti residui: si legge il registro se esiste, senza seminarne uno
+      // nuovo (la lettura non materializza stato). Senza registro vale la
+      // dotazione nominale, la stessa da cui nascono le scorte iniziali.
+      const ledger = this.peekResourceLedger(polityId);
+      const endowment = ledger ? effectiveEndowment(ledger, naturalResourcesFor(polityId)) : naturalResourcesFor(polityId);
+      const monthlyBalance = this.ctx.isStrictGame() ? null : foodMonthlyBalance(acc, endowment, stock, overlay);
+      // C5 — La magnitudine dell'allarme: mesi di scorta al saldo attuale, dalla
+      // stessa lettura di cui sopra. Con produzione in pareggio (o in attivo)
+      // non c'è esaurimento: `null`, non un infinito travestito.
+      const monthsToEmpty = monthlyBalance !== null && monthlyBalance < 0 ? stockFood / -monthlyBalance : null;
+      return { coverageMonths, monthlyBalance, monthsToEmpty };
+    } catch {
+      return { coverageMonths: null, monthlyBalance: null, monthsToEmpty: null };
+    }
+  }
+
   /** Mesi di cibo in magazzino del giocatore, `null` se non calcolabile. */
   foodCoverageMonths(account?: NationalAccount): number | null {
-    try {
-      const needs = effectiveMaterialNeeds(account ?? this.ctx.sessionAccounts()[this.ctx.playerPolityId()], this.materialOverlay(this.ctx.playerPolityId()));
-      if (!needs.food || needs.food <= 0) return null;
-      const stock = this.resourceStock(this.ctx.playerPolityId());
-      return Math.max(0, Number(stock.food || 0)) / needs.food;
-    } catch {
-      return null;
-    }
+    return this.foodSituation(account).coverageMonths;
   }
 
   /** Fotografia degli indicatori per il detector dei segnali (read-only). */
@@ -928,6 +1266,9 @@ export class NationStateService {
     const annualDeficitPct = gdp > 0
       ? Math.max(0, -(Number(account?.monthlyBalance || 0) * 12) / gdp * 100)
       : 0;
+    // Una sola lettura alimentare serve copertura e saldo: la stessa regola di
+    // `foodSituation`, senza materializzare scorte o giacimenti.
+    const food = this.foodSituation(account);
     return {
       polityId: playerPolityId,
       name: this.ctx.publicPolityName(playerPolityId),
@@ -944,7 +1285,9 @@ export class NationStateService {
       militaryPower: this.ctx.nationalMilitaryPower(playerPolityId),
       provinces: Number(account?.provinces ?? 0),
       mobilized: Number(account?.mobilized ?? 0),
-      foodCoverageMonths: this.foodCoverageMonths(account),
+      foodCoverageMonths: food.coverageMonths,
+      foodMonthlyBalance: food.monthlyBalance,
+      foodMonthsToEmpty: food.monthsToEmpty,
       neighbours: this.pressureNeighbours(),
     };
   }
@@ -1128,6 +1471,8 @@ export class NationStateService {
       militaryPower: snapshot.militaryPower,
       mobilized: snapshot.mobilized,
       foodCoverageMonths: snapshot.foodCoverageMonths,
+      foodMonthlyBalance: snapshot.foodMonthlyBalance,
+      foodMonthsToEmpty: snapshot.foodMonthsToEmpty,
     };
     const history = all.map(record => ({ id: record.id, template: record.template, status: record.status, createdTurn: record.createdTurn }));
     // P1.8 — Il seguito di un atto chiuso: quando la data arriva, il ministro
@@ -1248,13 +1593,11 @@ export class NationStateService {
     const account = this.ctx.sessionAccounts()[playerPolityId];
     const gdp = Math.max(0, Number(account?.nominalGdpUsdBillions) || 0);
     let overdraftMld = 0;
-    let foodCoverageMonths: number | null = null;
     try {
-      const stock = this.resourceStock(playerPolityId);
-      overdraftMld = overdraftOf(stock);
-      const needs = effectiveMaterialNeeds(account, this.materialOverlay(playerPolityId));
-      if (needs.food > 0) foodCoverageMonths = Math.max(0, Number(stock.food || 0)) / needs.food;
+      overdraftMld = overdraftOf(this.resourceStock(playerPolityId));
     } catch { /* magazzino non disponibile: nessuna misura inventata */ }
+    // Copertura e saldo dalla stessa lettura (e dalla stessa regola del segnale).
+    const food = this.foodSituation(account);
     const hostileNeighbours = this.pressureNeighbours()
       .filter(neighbour => neighbour.stance === 'hostile')
       .map(neighbour => ({ polityId: neighbour.polityId, name: neighbour.name, militaryPower: neighbour.militaryPower }));
@@ -1270,7 +1613,9 @@ export class NationStateService {
       debtServicePct: Number(account?.debtServicePct ?? 0),
       baselineDebtRatioPct: Number(account?.debtBurdenPct ?? 0),
       overdraftMld,
-      foodCoverageMonths,
+      foodCoverageMonths: food.coverageMonths,
+      foodMonthlyBalance: food.monthlyBalance,
+      foodMonthsToEmpty: food.monthsToEmpty,
       taxRatePct: Number(account?.taxRatePct ?? 10),
       militaryPower: this.ctx.nationalEffectiveMilitaryPower(playerPolityId),
       hostileNeighbours,
@@ -1373,7 +1718,12 @@ export class NationStateService {
     const bulletins: string[] = [];
     for (const [polityId, list] of byPolity) {
       const account = this.ctx.sessionAccounts()[polityId];
-      const stockResult = applyStockEffects(this.resourceStock(polityId), list, account);
+      // C2 — Il tetto del tick nasce dalla stessa grandezza dell'allarme dei
+      // rifornimenti (civile + fabbisogno strutturale dei reparti), non dal
+      // fabbisogno legacy del conto: per l'India la capacità armi legacy (4)
+      // rendeva l'allarme irrisolvibile anche a magazzino pieno.
+      const capacityNeeds = account ? this.capacityNeeds(account, polityId) : undefined;
+      const stockResult = applyStockEffects(this.resourceStock(polityId), list, account, capacityNeeds);
       if (stockResult.applied.length > 0) this.saveResourceStock(polityId, stockResult.stock);
       const arsenalResult = applyArsenalEffects(this.ctx.arsenalUnits(polityId), list);
       if (arsenalResult.applied.length > 0) this.ctx.saveArsenal(polityId, arsenalResult.units);

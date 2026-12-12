@@ -43,6 +43,9 @@ export interface ChatRecord {
 /** Riga dell'elenco: con ultimo messaggio e contatore unread */
 export interface ChatSummary extends ChatRecord {
   lastMessage: string | null;
+  /** Ruolo dell'autore dell'ultimo messaggio: l'anteprima distingue una nota
+   * del giocatore (da mostrare alla lettera) da una replica della nazione. */
+  lastMessageRole: ChatRole | null;
   /** Data del mondo dell'ultimo messaggio — per ordinare e datare l'elenco. */
   lastMessageGameDate: string | null;
   unread: number;
@@ -258,6 +261,9 @@ export const chatRepository = {
         (SELECT m.content FROM chat_messages m
           WHERE m.chat_id = c.id
           ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) AS last_message,
+        (SELECT m.role FROM chat_messages m
+          WHERE m.chat_id = c.id
+          ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) AS last_message_role,
         (SELECT m.game_date FROM chat_messages m
           WHERE m.chat_id = c.id
           ORDER BY m.created_at DESC, m.rowid DESC LIMIT 1) AS last_message_game_date,
@@ -271,6 +277,7 @@ export const chatRepository = {
     return rows.map(row => ({
       ...rowToChat(row),
       lastMessage: row.last_message || null,
+      lastMessageRole: row.last_message_role || null,
       lastMessageGameDate: row.last_message_game_date || null,
       unread: Number(row.unread) || 0,
     }));

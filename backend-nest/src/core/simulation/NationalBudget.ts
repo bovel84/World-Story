@@ -35,7 +35,7 @@ export interface NationalBudgetDetail {
   revenueTotal: number;
   expenseTotal: number;
   balance: number;
-  /** Aliquota effettiva implicita (entrate annue / PIL), in percentuale. */
+  /** Aliquota effettiva implicita (entrate **primarie** annue / PIL), in percentuale. */
   effectiveTaxRatePct: number;
   /** Spesa militare in percentuale del PIL (quota dichiarata dal conto). */
   defenceBurdenPct: number;
@@ -108,6 +108,13 @@ const line = (id: string, label: string, amount: number, total: number): BudgetL
  */
 export function nationalBudgetDetail(account?: NationalAccount | null): NationalBudgetDetail {
   const revenueTotal = round(nonNegative(account?.monthlyRevenue), 3);
+  // Sul conto proiettato `monthlyRevenue` è il **totale** (primarie + ricavi
+  // naturali). L'aliquota effettiva misura il prelievo fiscale, non le
+  // royalties: quando le voci primarie sono pubblicate si usa quella base.
+  const primaryRevenue = account?.ordinaryBudget
+    && Number.isFinite(account.ordinaryBudget.primaryRevenue)
+    ? round(nonNegative(account.ordinaryBudget.primaryRevenue), 3)
+    : revenueTotal;
   const expenseTotal = round(nonNegative(account?.monthlyExpenses), 3);
   const gdp = nonNegative(account?.nominalGdpUsdBillions);
   const factories = nonNegative(account?.factories);
@@ -156,7 +163,7 @@ export function nationalBudgetDetail(account?: NationalAccount | null): National
     revenueTotal: round(revenue.reduce((sum, entry) => sum + entry.amount, 0), 2),
     expenseTotal: round(expense.reduce((sum, entry) => sum + entry.amount, 0), 2),
     balance: round(revenueTotal - expenseTotal, 3),
-    effectiveTaxRatePct: gdp > 0 ? round((revenueTotal * 12 / gdp) * 100, 1) : 0,
+    effectiveTaxRatePct: gdp > 0 ? round((primaryRevenue * 12 / gdp) * 100, 1) : 0,
     defenceBurdenPct: round(defenceBurdenPct, 1),
     socialBurdenPct: gdp > 0 ? round(((healthShare + socialShare) * 12 / gdp) * 100, 1) : 0,
     educationBurdenPct: burden('education'),

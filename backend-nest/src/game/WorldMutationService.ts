@@ -10,7 +10,7 @@
  */
 
 import { WorldStateEngine, type NationalAccount } from '../core/simulation/WorldStateEngine';
-import { arsenalCombatFactor, combatAttrition } from '../core/simulation/MilitaryIndustry';
+import { arsenalCombatFactor } from '../core/simulation/MilitaryIndustry';
 import { movementCost, payMovement, type ResourceStock } from '../core/simulation/MaterialEconomy';
 import { validateStrictMapChanges, validateStrictWorldChanges } from '../core/simulation/EffectValidator';
 import { exactMovementRegion, resolveMovementRegion, UNIT_TYPES, unitMatchesType, unitNameMatchesPrefix } from '../utils/movement-orders';
@@ -40,6 +40,10 @@ export interface WorldMutationContext {
   mentionedNpcPolityIds(texts: string[]): string[];
   eventDetail(event: SimulationEvent): string;
   arsenalUnits(polityId: string): Record<string, number>;
+  /** Arsenale **nazionale** (deposito + assegnato): è ciò che il paese ha. */
+  nationalArsenalUnits(polityId: string): Record<string, number>;
+  /** Attrito di conquista su deposito **e** reparti; restituisce i pezzi perduti. */
+  applyArsenalAttrition(polityId: string, intensity: number): number;
   saveArsenal(polityId: string, units: Record<string, number>): void;
   resourceStock(polityId: string): ResourceStock;
   saveResourceStock(polityId: string, stock: ResourceStock): void;
@@ -64,15 +68,16 @@ export class WorldMutationService {
     const defender = accounts[previousOwner];
     const winner = accounts[newOwner];
     const winnerBase = Math.max(0, Number(winner?.militaryPower || 0));
-    const winnerFactor = arsenalCombatFactor(this.ctx.arsenalUnits(newOwner),
+    const winnerFactor = arsenalCombatFactor(this.ctx.nationalArsenalUnits(newOwner),
       Number(winner?.forces || 0) + Number(winner?.mobilized || 0));
     const effective = Math.max(1, winnerBase * winnerFactor);
     const defence = Math.max(0, region.militaryPower) + Math.max(0, Number(defender?.militaryPower || 0)) * 0.15;
     const intensity = Math.min(0.3, (defence / effective) * 0.18);
     if (intensity <= 0.005) return;
-    const { units, lost } = combatAttrition(this.ctx.arsenalUnits(newOwner), intensity);
+    // L'attrito colpisce l'arsenale **nazionale**: dopo il bootstrap i mezzi del
+    // paese stanno nei reparti, non solo nel deposito.
+    const lost = this.ctx.applyArsenalAttrition(newOwner, intensity);
     if (lost > 0) {
-      this.ctx.saveArsenal(newOwner, units);
       console.log(`[GameSession] Attrito di conquista: ${newOwner} perde ${lost} equipaggiamenti a ${region.name}.`);
     }
     region.militaryPower = Math.max(1, Math.round(region.militaryPower * (1 - Math.min(0.5, intensity * 1.5))));
@@ -124,13 +129,16 @@ export class WorldMutationService {
       }
     }
 
-    if (changes.regionPopulation) {
-      for (const [regionKey, pop] of Object.entries(changes.regionPopulation)) {
-        const region = this.ctx.regions().get(regionKey) || resolvers.regions.resolve(regionKey);
-        const liveRegion = region && this.ctx.regions().get(region.id);
-        if (liveRegion && Number.isFinite(pop) && pop >= 0) liveRegion.population = pop;
-      }
-    }
+    // POPOLAZIONE — la prosa non è un'autorità demografica. `regionPopulation`
+    // resta nel contratto legacy (payload parsati e salvataggi restano
+    // leggibili), ma non viene applicato: nessun evento sposta gli abitanti,
+    // nemmeno con più voci nello stesso evento o con piccoli incrementi
+    // assoluti ripetuti che aggirerebbero un tetto per singola variazione.
+    // L'unica crescita è quella deterministica di `WorldStateEngine.advance`
+    // (~0,07%/mese); un trasferimento di sovranità sposta l'aggregato
+    // nazionale senza inventare abitanti. In strict la chiave resta comunque
+    // vietata da `validateStrictWorldChanges` (validazione invariata).
+    void changes.regionPopulation;
 
     if (changes.nationalEffects) {
       const { bulletins } = this.ctx.applyNationalEffects(changes.nationalEffects);

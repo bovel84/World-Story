@@ -21,13 +21,23 @@ import { shortId } from '../utils/short-id';
 import { semanticStateHash } from '../domain/semantic-hash';
 import { gameRepository, chatRepository, operationalObjectRepository, arsenalRepository } from '../repositories';
 import { invalidateStrictEffectStaging, restoreEconomicSnapshot, validateEconomicSnapshot } from '../repositories/economy-snapshot.repository';
+import {
+  abandonPendingTreasuryEffects,
+  filterRestorablePendingActions,
+  planLegacyTreasuryRestore,
+  readPersistedPlayerStock,
+  restoreLegacyTreasurySnapshot,
+  type LegacyTreasuryRestorePlan,
+} from '../repositories/legacy-treasury-snapshot.repository';
 import { normalizeDifficulty, type Difficulty } from '../prompts/difficulty';
+import type { ResourceStock } from '../core/simulation/MaterialEconomy';
 import type { StrictEffect } from '../core/simulation/EffectValidator';
 import type { RelationshipMap } from '../core/RelationshipMatrix';
 import type { PendingAction } from './OrderExecutionService';
 import type { TurnResultRecord } from './TimelineService';
 import type { SaveData, PausedRunState, PlayerInfo, RegionState, ActionRecord } from '../game-session';
 import { countryInitialProfiles } from '../repositories/country-initial-profile.repository';
+import { councilProposalRepository } from '../repositories/council-proposal.repository';
 import { validateCountryInitialProfile } from '../core/simulation/CountryInitialProfile';
 import { worldRepository } from '../repositories/world.repository';
 import type { CrisisSnapshot } from '../repositories';
@@ -60,6 +70,12 @@ export interface PersistenceContext {
   captureState(): SaveData;
   /** Turno corrente: fallback nel codec dei run in pausa. */
   currentTurn(): number;
+  /** Polity primaria del giocatore: unica scorta coperta da C2a. */
+  playerPolityId?(): string | null;
+  /** Scarta la cache della scorta dopo commit o rollback di un restore. */
+  invalidateStockCache?(): void;
+  /** Riallinea la cache alla riga autoritativa (lettura pura, nessun upsert). */
+  adoptStockCache?(polityId: string, stock: ResourceStock): void;
 
   // ── Restore (loadFromSave): lettura/scrittura dello stato in RAM ──
   isStrictGame(): boolean;
@@ -143,6 +159,22 @@ export class GamePersistenceService {
     db.prepare("DELETE FROM saves WHERE game_id = ? AND name = '__rewind__' AND id != ?").run(this.ctx.gameId, id);
   }
 
+  /**
+   * Riallinea la cache della scorta all'authority dopo commit/rollback.
+   *
+   * Invalidare **e basta** lascerebbe la prima lettura fredda: il seed lazy
+   * degli oggetti operativi legge le tecnologie dalla scorta e, con la cache
+   * vuota, rientrerebbe in `snapshot()` a metà semina (reparti duplicati).
+   * Perciò dopo l'invalidazione si adotta la riga **persistita** del repository:
+   * nessuna semina, nessun upsert, e da lì le letture sono in cache.
+   */
+  private refreshStockCacheAfterAuthority(gameId: string, polityId: string | null): void {
+    this.ctx.invalidateStockCache?.();
+    if (!polityId) return;
+    const stock = readPersistedPlayerStock(gameId, polityId);
+    if (stock) this.ctx.adoptStockCache?.(polityId, stock);
+  }
+
   /** C'è un rewind disponibile? (per la UI) */
   canRewind(): boolean {
     const row = db.prepare(
@@ -222,6 +254,23 @@ export class GamePersistenceService {
         })) throw new Error('country_initial_profile_snapshot_invalid');
     }
 
+    // P1 Task C2a — cassa e atti del Tesoro: preflight **prima** di ogni
+    // mutazione. `undefined` = salvataggio precedente al campo (nessuna fonte,
+    // nessuna scrittura). In strict il campo è ignorato per contratto.
+    const legacyTreasuryPlan: LegacyTreasuryRestorePlan | null = strict
+      ? null
+      : planLegacyTreasuryRestore(saveData.legacyTreasury, {
+        gameId,
+        polityId: saveData.players?.[0]?.polityId ?? this.ctx.playerPolityId?.() ?? null,
+        pendingActions: (saveData.pendingActions || [])
+          .filter(action => action.status === 'pending' || action.status === 'processing'),
+      });
+
+    // Task 2 — il registro delle proposte appartiene al ramo che si lascia. Il
+    // ramo sorgente va letto PRIMA della transazione (un restore con ramo nuovo
+    // cambia l'head): l'archivio partecipa alla stessa transazione del
+    // ripristino, così un errore non lascia proposte archiviate a metà.
+    const restoreSourceBranchId = gameRepository.getHeadBranch(gameId);
     // F04 passo 2: staging della RAM — il restore riuscito lo promuove, un
     // errore a metà lo scarta insieme al rollback DB.
     const staging = this.ctx.captureApplyState();
@@ -247,8 +296,13 @@ export class GamePersistenceService {
           // La coda appartiene al ramo salvato: ripristinala invece di perderla.
           // §9.3: gli ordini «processing» del playback sospeso tornano insieme
           // al loro run; il ramo che non li possiede più non li vede affatto.
-          pendingActions: (saveData.pendingActions || [])
-            .filter(action => action.status === 'pending' || action.status === 'processing'),
+          // C2a: un ordine tipizzato torna solo con la prova del suo atto
+          // pendente nello snapshot; senza, non viene rianimato dal testo.
+          pendingActions: filterRestorablePendingActions(
+            (saveData.pendingActions || [])
+              .filter(action => action.status === 'pending' || action.status === 'processing'),
+            legacyTreasuryPlan,
+          ),
           // §12/§9.3: il run in pausa del ramo ripristinato continua a esistere.
           pausedRun: this.revivePausedRun(saveData.pausedSimulationId),
         };
@@ -296,6 +350,20 @@ export class GamePersistenceService {
         // vengono archiviate (mai ripubblicate) nella stessa transazione.
         gameRepository.archivePendingOutbox(gameId);
 
+        // Task 2 — Il registro delle proposte è scope di ramo: dopo un
+        // ripristino nello stesso ramo l'ID vecchio non è più un bersaglio
+        // valido. Le righe restano nel database, archiviate; un nuovo ramo ha
+        // un altro `branchId` e nasce vuoto. Nessuna proposta può rivivere né
+        // essere firmata dal futuro abbandonato. Se questa scrittura fallisce,
+        // l'intera transazione (stato incluso) torna indietro.
+        councilProposalRepository.archiveScope(gameId, restoreSourceBranchId);
+
+        // P1 Task C2a — il futuro economico abbandonato non può più eseguire un
+        // pagamento: gli atti pendenti del ramo lasciato diventano terminali.
+        // Non tocca cassa o materiali, solo lo stato dell'effetto. In strict la
+        // fonte non esiste e non viene interrogata.
+        if (!strict) abandonPendingTreasuryEffects(gameId, restoreSourceBranchId);
+
         // F04 passo 2: il restore crea un ramo figlio con origin nel checkpoint
         // ripristinato (fencing token nuovo); il ramo abbandonato resta in
         // archivio (game_branches) e non entra mai nei prompt del ramo nuovo.
@@ -308,21 +376,51 @@ export class GamePersistenceService {
             originCheckpointId: options.newBranch.originCheckpointId ?? null,
           });
         }
+        const restoredBranchId = gameRepository.getHeadBranch(gameId) || gameRepository.ensureMainBranch(gameId);
         const economicsRestored = restoreEconomicSnapshot(
           gameId,
-          gameRepository.getHeadBranch(gameId) || gameRepository.ensureMainBranch(gameId),
+          restoredBranchId,
           saveData.economicState,
         );
         if (strict && !economicsRestored) throw new Error('strict_economic_snapshot_missing: restore strict richiede stato economico verificabile');
+
+        // P1 Task C2a — cassa e atti del checkpoint, nello stesso commit del
+        // resto del ripristino e **dopo** aver scelto il ramo di destinazione
+        // (anche quello appena creato). Un rifiuto qui annulla cassa, ricevute
+        // e stato insieme.
+        if (legacyTreasuryPlan) {
+          restoreLegacyTreasurySnapshot({
+            gameId,
+            targetBranchId: restoredBranchId,
+            sourceBranchId: restoreSourceBranchId,
+            snapshot: legacyTreasuryPlan.snapshot,
+            turn: next.currentTurn,
+            date: next.currentDate,
+          });
+        }
       });
     } catch (e) {
       this.ctx.applyState(staging);
+      // Il rollback ha già riportato indietro DB e RAM: la cache della scorta
+      // non può continuare a servire il futuro, ma viene riallineata subito
+      // alla riga autoritativa (lettura pura) per non lasciare la prima
+      // lettura fredda dentro il seed degli oggetti operativi.
+      this.refreshStockCacheAfterAuthority(gameId, this.ctx.playerPolityId?.() ?? null);
       if (this.ctx.isStrictGame()) {
         const branchId = gameRepository.getHeadBranch(gameId);
         if (branchId) invalidateStrictEffectStaging(branchId);
       }
       throw e;
     }
+    // Dopo il commit la cache della scorta è del futuro abbandonato: si scarta
+    // e si riallinea alla riga ripristinata prima di `afterRestore`.
+    this.refreshStockCacheAfterAuthority(
+      gameId,
+      legacyTreasuryPlan?.snapshot.polityId
+        ?? saveData.players?.[0]?.polityId
+        ?? this.ctx.playerPolityId?.()
+        ?? null,
+    );
     // Dopo il commit (e dopo l'eventuale apertura del nuovo ramo) la crisi torna
     // esattamente al punto del checkpoint salvato. Un salvataggio precedente a
     // questa versione non contiene lo stato di crisi: per lui non si scrive nulla.

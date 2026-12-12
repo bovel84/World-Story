@@ -148,6 +148,15 @@ router.post('/:id/simulation-jobs', (req, res) => {
 
   try {
     const session = getSessionRegistry().getSessionOrThrow(gameId);
+    // Task C — replay esatto prima di «run attivo». Se questa chiave è già
+    // legata a un job, quel job È la risposta: il client che ha perso la
+    // risposta della POST non deve ricevere un 409 generico (né creare un
+    // secondo run). Una chiave nuova con un run attivo resta 409.
+    const replay = simulationJobService.peek(gameId, idempotencyKey, { mode, jump_days });
+    if (replay) {
+      res.json({ type: 'job_replayed', jobId: replay.id, status: replay.status, runId: replay.runId ?? null, replayed: true });
+      return;
+    }
     if (session.hasActiveRun()) {
       res.status(409).json({ error: 'Simulazione già attiva per questa partita', code: 'simulation_in_progress' });
       return;

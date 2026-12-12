@@ -56,6 +56,39 @@ const hasKind = (region: DerivedInfrastructureRegion, kind: 'port' | 'factory'):
   (region.objects ?? []).some(object => canonicalAssetKind(typeOf(object)) === kind);
 
 /**
+ * Applica gli oggetti derivati **per id**: se l'oggetto con lo stesso id esiste
+ * già viene **sostituito** (porta il livello totale), non affiancato da un
+ * duplicato. Gli altri oggetti della regione restano dove sono.
+ */
+export function mergeDerivedObjects(existing: readonly unknown[] | undefined, additions: readonly unknown[]): unknown[] {
+  const merged = [...(existing ?? [])];
+  for (const object of additions) {
+    const id = (object as { id?: unknown })?.id;
+    const index = typeof id === 'string' ? merged.findIndex(item => (item as { id?: unknown })?.id === id) : -1;
+    if (index >= 0) merged[index] = object;
+    else merged.push(object);
+  }
+  return merged;
+}
+
+/**
+ * Livello già rappresentato dall'oggetto **derivato** della regione (0 se non
+ * c'è). Serve a upsertare un solo oggetto per regione/tipo quando la capacità
+ * del conto cresce: l'id `derived-<type>-<region>` non cambia, quindi il livello
+ * pubblicato è il **totale**, non un secondo oggetto con lo stesso id.
+ */
+function derivedLevel(region: DerivedInfrastructureRegion, type: 'port' | 'factory'): number {
+  const id = `derived-${type}-${region.id}`;
+  for (const object of region.objects ?? []) {
+    if (!object || typeof object !== 'object') continue;
+    if (String((object as { id?: unknown }).id) !== id) continue;
+    const level = Number((object as { level?: unknown }).level);
+    return Number.isFinite(level) && level > 0 ? Math.floor(level) : 1;
+  }
+  return 0;
+}
+
+/**
  * Regioni candidate per un tipo: prima quelle che NON hanno già un asset di
  * quel tipo (una strada authored non blocca i porti, un porto authored non
  * blocca le fabbriche), poi — se la capacità è maggiore — anche le altre.
@@ -99,7 +132,7 @@ export function derivedInfrastructureObjects(
   };
   const derived = (type: 'port' | 'factory', region: DerivedInfrastructureRegion, level: number): void => push(region, {
     id: `derived-${type}-${region.id}`, type, name: type === 'port' ? `Porto di ${region.name}` : `Stabilimento di ${region.name}`,
-    owner: polityId, level, metadata: { status: 'operational', source: 'bootstrap', derivedFrom: 'national_capacity' },
+    owner: polityId, level: derivedLevel(region, type) + level, metadata: { status: 'operational', source: 'bootstrap', derivedFrom: 'national_capacity' },
   });
 
   // §1 — Porti: SOLO la parte mancante, solo su coste reali.

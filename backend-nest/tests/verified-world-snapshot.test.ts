@@ -26,17 +26,23 @@ function uganda(): VerifiedWorldGameData {
 const build = (gameData = uganda()) => buildVerifiedWorldSnapshot({ gameData, operationalRows: [] });
 
 describe('VerifiedWorldSnapshot — canonical reality, not capacity or historical geography', () => {
-  it('Uganda has no ports, railways, factories or navy even when national capacity is positive', () => {
+  it('Uganda has no ports, railways, factories or navy: capacity is not inventory, and an unregistered registry is not «none»', () => {
     const snapshot = build();
     expect(snapshot.polityId).toBe('UGA');
     expect(snapshot.geography).toMatchObject({ coastal: false, landlocked: true,
       borderingPolities: [{ polityId: 'KEN', polityName: 'Kenya' }] });
+    // L'inventario di mappa resta vuoto: la capacità dei conti non diventa un bene localizzato.
     expect(snapshot.infrastructure.ports).toEqual([]);
     expect(snapshot.infrastructure.railways).toEqual([]);
     expect(snapshot.infrastructure.factories).toEqual([]);
     expect(snapshot.military.formations).toEqual([]);
     expect(snapshot.military.navalUnits).toEqual([]);
-    expect(snapshot.facts.ports.value).toBe('Porti posseduti: nessuno');
+    // Ma il fatto non dichiara assente ciò che i conti nazionali contano (9 porti, 12 fabbriche).
+    expect(snapshot.facts.ports.value).toContain('nessun porto registrato sulla mappa');
+    expect(snapshot.facts.ports.value).toContain('i conti nazionali ne contano 9');
+    expect(snapshot.facts.factories.value).toContain('nessun impianto registrato sulla mappa');
+    expect(snapshot.facts.factories.value).toContain('i conti nazionali ne contano 12');
+    // Nessun conto nazionale per ferrovie e marina: il registro vuoto resta un'assenza.
     expect(snapshot.facts.railways.value).toBe('Ferrovie possedute: nessuna');
     expect(snapshot.facts.navalUnits.value).toBe('Unità navali registrate: nessuna');
     expect(JSON.stringify(snapshot)).not.toContain('Kampala Port');
@@ -86,7 +92,7 @@ describe('VerifiedWorldSnapshot — canonical reality, not capacity or historica
     const snapshot = buildVerifiedWorldSnapshot({ gameData: uganda(), foodCoverageMonths: 0.7123456789 });
     expect(snapshot.economy.foodCoverageMonths).toBe(0.7123456789);
     expect(snapshot.facts.foodCoverageMonths.rawValue).toBe(0.7123456789);
-    expect(snapshot.facts.foodCoverageMonths.value).toBe('0,7 mesi');
+    expect(snapshot.facts.foodCoverageMonths.value).toBe('21,4 giorni');
     expect(buildVerifiedWorldSnapshot({ gameData: uganda(), foodCoverageMonths: null }).economy.foodCoverageMonths).toBeNull();
   });
 
@@ -175,7 +181,7 @@ describe('VerifiedWorldSnapshot — canonical reality, not capacity or historica
     expect(snapshot.economy.foodCoverageMonths).toBe(0.8);
     expect(snapshot.facts.treasury).toMatchObject({ key: 'treasury', rawValue: 7.60987654321,
       value: '7,61 mld USD', source: 'national_economy', sourceRef: 'worldState.resources.stock.money' });
-    expect(snapshot.facts.foodCoverageMonths.value).toBe('0,8 mesi');
+    expect(snapshot.facts.foodCoverageMonths.value).toBe('24 giorni');
     expect(snapshot.facts.socialTension.value).toBe('41,2 / 100');
     expect(game).toEqual(before);
     game.worldState!.resources!.stock!.money = 99;

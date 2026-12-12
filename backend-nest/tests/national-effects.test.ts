@@ -47,6 +47,17 @@ describe('parseNationalEffects', () => {
     expect(parseNationalEffects('x')).toEqual([]);
     expect(parseNationalEffects([1, 'a', null])).toEqual([]);
   });
+
+  it('non lascia passare denaro narrato, nemmeno con sourceActionId', () => {
+    const effects = parseNationalEffects([
+      { kind: 'stock', resource: 'money', delta: 40, reason: 'credito facile', sourceActionId: 'ordine-fittizio' },
+      { kind: 'stock', resource: 'money', delta: -40, reason: 'spesa straordinaria', sourceActionId: 'ordine-fittizio' },
+      { kind: 'stock', resource: 'food', delta: 10, reason: 'raccolto' },
+      { kind: 'modifier', field: 'stability', delta: 5, reason: 'riforma' },
+    ]);
+    expect(effects.map(effect => (effect.kind === 'stock' ? `${effect.kind}:${effect.resource}` : effect.kind)))
+      .toEqual(['stock:food', 'modifier']);
+  });
 });
 
 describe('applyStockEffects', () => {
@@ -54,10 +65,10 @@ describe('applyStockEffects', () => {
     const base = stock({ food: 2, money: 50, research: 100 });
     const { stock: next, applied, rejected } = applyStockEffects(base, [
       { kind: 'stock', resource: 'food', delta: 1, reason: 'raccolto' },
-      { kind: 'stock', resource: 'money', delta: -20, reason: 'spesa' },
+      { kind: 'stock', resource: 'research', delta: -20, reason: 'laboratori chiusi' },
       { kind: 'stock', resource: 'food', delta: -999, reason: 'carestia' },
     ], account());
-    expect(next.money).toBe(30);
+    expect(next.money).toBe(50);
     expect(applied.length).toBe(3);
     expect(rejected).toEqual([]);
     // Il delta negativo enorme è limitato dal tetto di turno.
@@ -66,18 +77,27 @@ describe('applyStockEffects', () => {
     expect(next.food).toBeLessThanOrEqual(storageCapacity(account()).food + 1e-9);
   });
 
-  it('non tocca i materiali sotto zero ma consente il debito in denaro', () => {
+  it('ignora il denaro forgiato con il tipo stock, senza inventare un limite', () => {
     const base = stock({ money: 2, weapons: 5 });
-    const { stock: next } = applyStockEffects(base, [
+    const { stock: next, applied, rejected } = applyStockEffects(base, [
       { kind: 'stock', resource: 'weapons', delta: -100, reason: 'perdite' },
-      { kind: 'stock', resource: 'money', delta: -5, reason: 'spesa enorme' },
+      { kind: 'stock', resource: 'money', delta: -5, reason: 'spesa enorme', sourceActionId: 'a1' },
+      { kind: 'stock', resource: 'money', delta: 5, reason: 'credito facile', sourceActionId: 'a1' },
     ], account({ nominalGdpUsdBillions: 0 }));
     expect(next.weapons).toBeGreaterThanOrEqual(0);
     expect(next.weapons).toBeLessThan(5);
-    expect(next.money).toBeLessThan(0);
+    // Il denaro narrato non è autorizzato: cassa invariata in entrambi i segni.
+    expect(next.money).toBe(2);
+    expect(applied.map(entry => entry.effect)).toEqual([
+      expect.objectContaining({ kind: 'stock', resource: 'weapons' }),
+    ]);
+    // La lista `rejected` genera l'avviso «limite di turno»: qui il motivo è
+    // diverso, quindi il denaro scartato non deve finirci.
+    expect(rejected).not.toContain('spesa enorme');
+    expect(rejected).not.toContain('credito facile');
   });
 
-  it('il tetto del denaro dipende dal PIL', () => {
+  it('il tetto delle risorse dipende dallo stato e dal PIL', () => {
     const rich = stockCap('money', stock(), account({ nominalGdpUsdBillions: 1000 }));
     const poor = stockCap('money', stock(), account({ nominalGdpUsdBillions: 10 }));
     expect(rich).toBeGreaterThan(poor);

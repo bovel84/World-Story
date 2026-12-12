@@ -272,6 +272,26 @@ describe('Chat diplomatiche', () => {
     expect(session.getChatMessages(group.id)).toHaveLength(2);
   });
 
+  it('la ripresa risponde alla delegazione interpellata con il testo esatto della nota, senza duplicarla', async () => {
+    const { session } = createGame();
+    const group = session.ensureChat(['Polonia', 'Cecoslovacchia'], { subject: 'Vertice di frontiera' });
+    const note = 'Polonia, confermate gli osservatori congiunti al valico?';
+    chatShouldFail = true;
+    await expect(session.sendChatMessage(group.id, note)).rejects.toThrow();
+    chatShouldFail = false;
+    chatReply = 'La Polonia conferma gli osservatori congiunti al valico.';
+
+    const { replies } = await session.continueChat(group.id, 1, { replyToLastPlayer: true });
+
+    expect(replies.map((r: any) => r.senderName)).toEqual(['Polonia']);
+    expect(capturedChatPrompt).toContain(note);
+    expect(capturedChatPrompt).toContain('Rispondi direttamente all’ultimo messaggio');
+    const messages = session.getChatMessages(group.id);
+    expect(messages.filter((m: any) => m.role === 'player')).toHaveLength(1);
+    expect(messages.map((m: any) => m.content))
+      .toEqual([note, 'La Polonia conferma gli osservatori congiunti al valico.']);
+  });
+
   it('rifiuta una politia inesistente e la nazione del giocatore', () => {
     const { session } = createGame();
     expect(() => session.ensureChat(['Atlantide'])).toThrow(/not found/);

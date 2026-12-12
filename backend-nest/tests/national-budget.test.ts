@@ -51,6 +51,30 @@ describe('NationalBudget — dettaglio delle entrate e delle uscite', () => {
     expect(budget.educationBurdenPct).toBeGreaterThan(0);
   });
 
+  it('l’aliquota effettiva usa le entrate primarie, non i ricavi da royalties', () => {
+    // Review 3b: sul conto proiettato `monthlyRevenue` è il totale (primarie +
+    // extra). Il «prelievo effettivo» è un’imposta: le royalties non lo gonfiano.
+    const base = accountFor();
+    const extra = 5;
+    const projected = {
+      ...base,
+      monthlyRevenue: base.monthlyRevenue + extra,
+      monthlyBalance: base.monthlyBalance + extra,
+      ordinaryBudget: {
+        primaryRevenue: base.monthlyRevenue, extraRevenue: extra, totalRevenue: base.monthlyRevenue + extra,
+        primaryExpenses: base.monthlyExpenses, interest: 0, totalExpenses: base.monthlyExpenses,
+        monthlyBalance: base.monthlyBalance + extra,
+        days: 30, monthFraction: 1,
+        periodRevenue: base.monthlyRevenue + extra, periodExpenses: base.monthlyExpenses,
+        periodBalance: base.monthlyBalance + extra,
+      },
+    } as typeof base;
+    const detail = nationalBudgetDetail(projected);
+    expect(detail.effectiveTaxRatePct).toBe(nationalBudgetDetail(base).effectiveTaxRatePct);
+    // I totali pubblicati restano i totali: solo l’aliquota usa la base primaria.
+    expect(detail.revenueTotal).toBeCloseTo(base.monthlyRevenue + extra, 2);
+  });
+
   it('allocateBudget conserva il totale anche con pesi tutti nulli', () => {
     const lines = allocateBudget(10, [
       { id: 'a', label: 'A', weight: 0 },

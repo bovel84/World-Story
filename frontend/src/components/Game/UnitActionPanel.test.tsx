@@ -58,5 +58,9 @@ describe('MAP P4 — shared UnitActionPanel command authority', () => {
     expect(html).toContain('Attacca');
     expect(html).toContain('Nessuna armata disponibile.');
     expect(html).not.toContain('Crea reparto qui');
+    // P1 Forze: i comandi non pubblicati dal motore sono spiegati, non finti.
+    expect(html).toContain('obj-unit-unsupported');
+    expect(html).toContain('Addestra');
+    expect(html).toContain('non sono comandi del motore');
   });
 });

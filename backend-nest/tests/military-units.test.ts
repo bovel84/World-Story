@@ -184,8 +184,13 @@ describe('MILITARY-UNITS — materializzazione lazy e idempotente (P2)', () => {
     expect(army.formations).toBe(4);
     expect(list).toHaveLength(4);
     expect(list.map(unit => unit.id)).toEqual(['a1-unit-001', 'a1-unit-002', 'a1-unit-003', 'a1-unit-004']);
-    expect(list[0].name).toBe('1ª Brigata');
-    expect(list[3].name).toBe('4ª Brigata');
+    // Il bootstrap dal profilo tipizza la **manovra** di ogni formazione (nessuna
+    // brigata «nuda» quando il tipo è determinabile). Il tipo si legge da ciò
+    // che la formazione porta: questo profilo non imbarca abbastanza fanteria
+    // sugli APC (APC × 10 ≥ metà degli uomini) né ha 45 carri, quindi è
+    // fanteria — non una «meccanizzata» dedotta da una media nazionale.
+    expect(list[0].name).toBe('1ª Brigata di fanteria');
+    expect(list[3].name).toBe('4ª Brigata di fanteria');
     // La somma: l'aggregato dell'armata **è** quella dei reparti.
     expect(sumOf(list, unit => unit.personnel)).toBe(army.personnel);
     expect(sumOf(list, unit => equipmentSum(unit.equipment, 'fucili'))).toBe(equipmentSum(army.equipment, 'fucili'));

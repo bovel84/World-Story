@@ -67,6 +67,7 @@ describe('la chat diplomatica parla come una nazione, non come un elencatore di 
     expect(prompt).toContain('NON citare cifre');
     expect(prompt).toContain('non firma nuovi atti per Regno di Cambogia');
     expect(prompt).toContain('prima persona plurale');
+    expect(prompt).toContain('Ogni frase termina con la sua punteggiatura finale');
     expect(prompt).toContain('Rispondi SOLO con un oggetto JSON valido');
     expect(prompt).toContain('{"message":"<replica diplomatica di Vietnam>"}');
   });

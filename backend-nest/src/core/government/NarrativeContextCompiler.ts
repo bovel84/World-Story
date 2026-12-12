@@ -15,7 +15,7 @@
  */
 import type { AdvisorMessage } from '../../prompts/types';
 import { buildRealitySignals, type RealitySignal } from './RealitySignals';
-import type { VerifiedRecentEvent, VerifiedWorldSnapshot } from './VerifiedWorldSnapshot';
+import type { VerifiedRecentEvent, VerifiedWorldDelta, VerifiedWorldSnapshot } from './VerifiedWorldSnapshot';
 
 export type NarrativeRole =
   | 'consulente' | 'tesoro' | 'lavori' | 'istruzione' | 'sanita' | 'esteri' | 'interno' | 'guerra';
@@ -294,11 +294,18 @@ function relationshipContextFor(snapshot: VerifiedWorldSnapshot, query: string):
 function changesFor(snapshot: VerifiedWorldSnapshot, role: NarrativeRole): { changed: string[]; unchanged: string[] } {
   if (!snapshot.changes.available) return { changed: [], unchanged: [] };
   const pattern = ROLE_KEYS[role];
-  const changedKeys = new Set(snapshot.changes.deltas.map(delta => delta.key));
-  const changed = snapshot.changes.deltas
+  // Il layer narrativo dice ciò che il giocatore può vedere: una differenza che
+  // non cambia la forma mostrata dal fatto («0» → «0,000007» arrotondato a
+  // «0 mld USD/mese») non è un cambiamento da riferire, e non deve comparire
+  // ogni turno nel contesto del Consigliere.
+  const display = (delta: VerifiedWorldDelta, side: 'before' | 'after'): string =>
+    side === 'before' ? delta.beforeValue ?? String(delta.before) : delta.afterValue ?? String(delta.after);
+  const visible = snapshot.changes.deltas.filter(delta => display(delta, 'before') !== display(delta, 'after'));
+  const changedKeys = new Set(visible.map(delta => delta.key));
+  const changed = visible
     .filter(delta => pattern.test(delta.key))
     .slice(0, 3)
-    .map(delta => `${snapshot.facts[delta.key]?.label ?? delta.key} è passato da ${delta.before} a ${delta.after} (${snapshot.changes.previousDate} → ${snapshot.date}).`);
+    .map(delta => `${snapshot.facts[delta.key]?.label ?? delta.key} è passato da ${display(delta, 'before')} a ${display(delta, 'after')} (${snapshot.changes.previousDate} → ${snapshot.date}).`);
   const unchanged = snapshot.changes.comparedKeys
     .filter(key => pattern.test(key) && !changedKeys.has(key))
     .slice(0, 2)

@@ -14,7 +14,7 @@ import { getFactionMemory } from '../core/government/jev/jev-memory.service';
 import { projectProgress } from '../core/simulation/MilitaryProduction';
 import { arsenalCombatFactor, arsenalQualityIndex, arsenalStrength, naturalResourcesFor } from '../core/simulation/MilitaryIndustry';
 import { effectiveEndowment, summarizeLedger } from '../core/simulation/ResourceMarket';
-import { annualDebtServiceMld, creditHeadroom, creditLimit, debtOf, materialNeeds, storageCapacity, type ResourceStock } from '../core/simulation/MaterialEconomy';
+import { annualDebtServiceMld, creditHeadroom, creditLimit, debtOf, effectiveMaterialNeeds, netDebtOf, storageCapacity, type MaterialNeeds, type ResourceStock } from '../core/simulation/MaterialEconomy';
 import { averageMaturityYears } from '../core/simulation/SovereignDebt';
 import { buildReactionContext, renderReactionContext, type CurrentReactionAction, type ReactionContext } from '../core/simulation/ReactionContext';
 import { polityNameAliases } from '../utils/country-facts';
@@ -48,6 +48,20 @@ export interface GameDataContext {
   peekArsenal(polityId: string): Record<string, number> | undefined;
   resourceStock(polityId: string): ResourceStock;
   resourceLedger(polityId: string): ResourceLedger;
+  /**
+   * Fabbisogno militare **strutturale** dei reparti già persistiti, in sola
+   * lettura. Stessa grandezza del tick e dei segnali (C6): il prompt del
+   * Consigliere non può dimensionare le scorte su un conto legacy. `null`
+   * quando la polity non ha reparti persistiti: resta il percorso di sempre.
+   */
+  persistedMilitaryNeedsForPolity?(polityId: string): MaterialNeeds | null;
+  /**
+   * Fabbisogno militare **del periodo** (con il coefficiente d'ordine) dei
+   * reparti già persistiti, in sola lettura. Misura la copertura reale delle
+   * scorte: è la stessa cifra che il tick sottrae e che i segnali confrontano
+   * con lo stock. `null` senza reparti persistiti: resta il percorso legacy.
+   */
+  persistedPeriodMilitaryNeedsForPolity?(polityId: string): MaterialNeeds | null;
   modifiersFor(polityId: string): any;
   productionOrders(): any[];
   governmentVoices(): { key: string; data: any } | null;
@@ -233,17 +247,33 @@ export class GameDataService {
         resources: (() => {
           const stock = this.ctx.resourceStock(this.ctx.playerPolityId());
           const account = accounts[this.ctx.playerPolityId()];
+          // C6 — Una sola contabilità: il fabbisogno (e con esso il tetto del
+          // magazzino) è quello dei reparti persistiti, la stessa grandezza che
+          // il tick consuma e che i segnali confrontano con le scorte. Il conto
+          // legacy (`forces`) resta solo per le polity senza reparti.
+          // Round 2 — La **copertura** usa il fabbisogno del periodo (ordine
+          // incluso), quello che il tick sottrae davvero; il **tetto** resta
+          // sulla base strutturale di pace: la guerra consuma di più, non
+          // costruisce depositi nuovi.
+          const structural = this.ctx.persistedMilitaryNeedsForPolity?.(this.ctx.playerPolityId()) ?? undefined;
+          const period = this.ctx.persistedPeriodMilitaryNeedsForPolity?.(this.ctx.playerPolityId()) ?? structural;
+          const needs = effectiveMaterialNeeds(account, null, period);
           return {
             stock,
             account,
             natural: summarizeLedger(this.ctx.resourceLedger(this.ctx.playerPolityId()), account),
             debt: Math.round(debtOf(stock) * 100) / 100,
+            /** Lordo = titoli + scoperto; netto = lordo − cassa positiva. */
+            debtGross: Math.round(debtOf(stock) * 100) / 100,
+            debtNet: Math.round(netDebtOf(stock) * 100) / 100,
+            /** Bilancio ordinario canonico del conto in lettura. */
+            budget: account?.ordinaryBudget ?? null,
             annualInterest: Math.round(annualDebtServiceMld(stock) * 100) / 100,
             averageMaturityYears: averageMaturityYears(stock.debts, this.ctx.currentDate()),
             creditLimit: creditLimit(account),
             creditHeadroom: Math.round(creditHeadroom(stock, account) * 100) / 100,
-            capacity: storageCapacity(account),
-            needs: materialNeeds(account),
+            capacity: storageCapacity(account, effectiveMaterialNeeds(account, null, structural)),
+            needs,
           };
         })(),
         // Ordini di produzione in corso con percentuale di completamento.

@@ -14,6 +14,7 @@
  *    la coda persistita è riletta e il gioco è rifetchato dal server;
  *  - il 409 non è un errore generico: si riconcilia e si riapre il checkpoint.
  */
+import { useEffect, useRef } from 'react';
 import { gameApi } from '../services/api';
 import type { RunCompletionOutcome } from './useSimulationPlayback';
 import type { GameEnding } from '../services/api';
@@ -21,7 +22,19 @@ import { useActionsStore, useChatStore, useGameStore, useUIStore } from '../stor
 import { shouldResetSuggestions } from '../components/Game/suggestionsLifecycle';
 import { useSimulationStore } from '../stores/simulationRuntime';
 import { useToast } from '../components/ui/ToastProvider';
-import { simulationErrorMessage } from '../utils/errors';
+import { turnJobPhase } from '../components/Game/waitFeedback';
+import { useAdvanceLatchStore } from './advanceLatch';
+import {
+  advanceAnchorFor,
+  advanceLifecycleFor,
+  describeAdvanceFailure,
+  isAdvanceResultAlreadyApplied,
+  markAdvanceFailure,
+  resolveAdvanceAttempt,
+  type AdvanceFailure,
+  type AdvanceFailureKind,
+  type PendingAdvance,
+} from './advanceAttempt';
 
 export interface UseWorldAdvanceOptions {
   publishEventDetails: (details: any[]) => void;
@@ -37,6 +50,10 @@ export interface UseWorldAdvanceOptions {
   activeSimulationIdRef: React.MutableRefObject<string | undefined>;
   setIsProcessingTurn: React.Dispatch<React.SetStateAction<boolean>>;
   setTurnProgress: React.Dispatch<React.SetStateAction<string>>;
+  /** Fase esplicita del job, separata da SSE e dagli ack locali. */
+  setTurnJobPhase: React.Dispatch<React.SetStateAction<string | null>>;
+  /** Task C: avvertenza persistente, italiana e riprovabile. */
+  setAdvanceFailure: React.Dispatch<React.SetStateAction<AdvanceFailure | null>>;
 }
 
 export interface WorldAdvance {
@@ -45,6 +62,8 @@ export interface WorldAdvance {
   handleRestoreCheckpoint: (simulationId: string) => Promise<void>;
   handleContinueFrom: (simulationId: string) => Promise<void>;
   handleIntervene: () => Promise<void>;
+  /** Riprova il salto con la stessa identità, oppure riallinea dopo un HTTP riuscito. */
+  handleAdvanceRetry: () => Promise<void>;
 }
 
 export function useWorldAdvance({
@@ -61,9 +80,54 @@ export function useWorldAdvance({
   activeSimulationIdRef,
   setIsProcessingTurn,
   setTurnProgress,
+  setTurnJobPhase,
+  setAdvanceFailure,
 }: UseWorldAdvanceOptions): WorldAdvance {
   const { loading, setLoading } = useUIStore();
   const { notify } = useToast();
+  // Task C: il tentativo in corso sopravvive ai render. Finché l'esito è
+  // ignoto la chiave e i giorni non cambiano; solo un `failed` del server li
+  // libera. Vive in memoria: un reload non riusa una chiave di un'altra vita.
+  const pendingAdvanceRef = useRef<PendingAdvance | null>(null);
+  const lastFailureKindRef = useRef<AdvanceFailureKind | null>(null);
+  // Task C round 1 — la vita della partita è la generazione dello snapshot:
+  // cambia solo quando la partita viene sostituita esplicitamente. Un
+  // avanzamento normale (o la sua SSE) non la tocca, quindi il tentativo
+  // ignoto resta valido anche se data/turno/revisione si muovono.
+  const snapshotGeneration = useSimulationStore((state) => state.snapshotGeneration);
+  /**
+   * Spegne i flag di lavoro **solo** se li possiede questa operazione. Lo
+   * stato di proprietà vive nel modulo (`advanceLatch`) perché la schermata
+   * può essere smontata e rimontata mentre una risposta è ancora in volo.
+   */
+  const releaseAdvanceLatch = (id: number) => {
+    if (!useAdvanceLatchStore.getState().release(id)) return;
+    setTurnJobPhase(null);
+    setLoading(false);
+    setIsProcessingTurn(false);
+  };
+  useEffect(() => {
+    // Load, restore, rewind o cambio partita: il tentativo della vita
+    // precedente non appartiene più a questa e non deve auto-ripartire. Un
+    // tentativo già ricreato con la generazione nuova (es. «Continua» che
+    // ripristina e salta subito) va invece conservato.
+    const generation = useSimulationStore.getState().snapshotGeneration;
+    const lifecycle = advanceLifecycleFor(useGameStore.getState().currentGame, generation);
+    const current = pendingAdvanceRef.current;
+    if (!current || current.lifecycle !== lifecycle) {
+      pendingAdvanceRef.current = null;
+      lastFailureKindRef.current = null;
+      setAdvanceFailure(null);
+    }
+    // La nuova fotografia non eredita lo spinner della partita abbandonata:
+    // i flag accesi da un'operazione della vita precedente si spengono qui,
+    // senza aspettare che la sua richiesta appesa risponda.
+    if (useAdvanceLatchStore.getState().releaseForForeignLifecycle(lifecycle)) {
+      setTurnJobPhase(null);
+      setLoading(false);
+      setIsProcessingTurn(false);
+    }
+  }, [snapshotGeneration, setAdvanceFailure]);
   // ARMY-MOVE P3: le proposte elaborate sono una fotografia del turno; le
   // azzera qui, nello stesso punto in cui si rilegge la coda autorevole.
   const clearSuggestions = useActionsStore((state) => state.clearSuggestions);
@@ -85,24 +149,72 @@ export function useWorldAdvance({
       return;
     }
 
+    // Task C: identità esatta del tentativo. Un esito ignoto conserva chiave,
+    // giorni e job accettato finché la partita non viene sostituita
+    // esplicitamente: data/turno/revisione possono avanzare (SSE) senza
+    // creare una seconda chiave o un secondo salto.
+    const anchor = advanceAnchorFor(currentGame);
+    const lifecycle = advanceLifecycleFor(currentGame, useSimulationStore.getState().snapshotGeneration);
+    const freshKey = typeof crypto?.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `jump-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const { attempt } = resolveAdvanceAttempt({
+      pending: pendingAdvanceRef.current,
+      lifecycle,
+      anchor,
+      requestedDays: days,
+      freshKey,
+    });
+    pendingAdvanceRef.current = attempt;
+    lastFailureKindRef.current = null;
+    setAdvanceFailure(null);
+
+    // Task C round 2: questa operazione possiede i flag che sta accendendo.
+    const latch = useAdvanceLatchStore.getState().claim(lifecycle);
     setLoading(true);
     setIsProcessingTurn(true);
     setTurnProgress('Avvio della simulazione…');
+    // P1A: nuova operazione → nessuna fase del job precedente resta a schermo.
+    setTurnJobPhase(null);
     // F06 µ2: token di generazione — game switch e restore invalidano questa risposta.
     const commandToken = useSimulationStore.getState().beginCommand();
+    // Distingue «il server ha accettato e risposto» da «esito ignoto»: dopo un
+    // successo HTTP non si rigenera mai un salto, nemmeno se il refresh fallisce.
+    let acceptedOnServer = false;
 
     try {
-      const idempotencyKey = typeof crypto?.randomUUID === 'function'
-        ? crypto.randomUUID()
-        : `jump-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-      const result = await gameApi.timeSkip(currentGame.id, days, idempotencyKey);
+      const result = await gameApi.timeSkip(currentGame.id, attempt.days, attempt.key, ({ status }) => {
+        // F06 µ2: una risposta vecchia (o di un'altra partita) non aggiorna la
+        // vista nuova. Lo stato del job vive in uno stato separato: non
+        // sostituisce la narrazione SSE né l'ack locale di Intervieni.
+        if (useSimulationStore.getState().isStale(commandToken)) return;
+        if (useGameStore.getState().currentGame?.id !== currentGame.id) return;
+        setTurnJobPhase(turnJobPhase(status));
+      }, {
+        // Tentativo già accettato: si interroga quel job, senza una nuova POST.
+        knownJobId: attempt.jobId,
+        onJobAccepted: (jobId) => {
+          if (useSimulationStore.getState().isStale(commandToken)) return;
+          const pending = pendingAdvanceRef.current;
+          // Il job accettato appartiene all'identità del tentativo corrente.
+          if (pending && pending.key === attempt.key) pendingAdvanceRef.current = { ...pending, jobId };
+        },
+      });
       // F06 passo 3: guardia all’applicazione per risposte vecchie — un game
       // switch o un restore avvenuti durante l’attesa scartano la risposta.
       if (useSimulationStore.getState().isStale(commandToken)) return;
+      // Da qui il server ha accettato: un errore successivo non è un nuovo salto.
+      acceptedOnServer = true;
+
+      // Task C round 1 — se la SSE (o un completamento tardivo) ha già portato
+      // la partita a questo turno, il risultato non va riapplicato: si rilegge
+      // la partita canonica senza duplicare cronaca né regredire data/turno.
+      const liveGame = useGameStore.getState().currentGame;
+      const alreadyApplied = isAdvanceResultAlreadyApplied(result, liveGame || currentGame);
 
       // F06 µ2: l’esito va allo stesso reducer di SSE e polling.
       const sim = useSimulationStore.getState();
-      if (result.type === 'world_advanced' && result.revision) {
+      if (!alreadyApplied && result.type === 'world_advanced' && result.revision) {
         const details = result.result?.eventDetails || [];
         for (const detail of details) {
           sim.dispatch({ scope: 'timeline', worldRevision: result.revision, sequence: result.revision, eventId: detail.id, payload: { event: { id: detail.id, date: detail.date, headline: detail.headline, detail: detail.detail, source: detail.source }, changedRegions: [] } });
@@ -112,18 +224,22 @@ export function useWorldAdvance({
           sim.dispatch({ scope: 'timeline', worldRevision: result.revision, sequence: result.revision, eventId: result.simulationId, payload: { event: { id: result.simulationId, date: result.result?.periodEnd || '', headline: result.result?.narration || 'Periodo', source: 'world' }, changedRegions: [] } });
         }
       }
-      if (result.type === 'actions_processed' && result.revision) {
+      if (!alreadyApplied && result.type === 'actions_processed' && result.revision) {
         const details = (result.actions || []).flatMap(a => a.result?.eventDetails || []);
         for (const detail of details) {
           sim.dispatch({ scope: 'timeline', worldRevision: result.revision, sequence: result.revision, eventId: detail.id, payload: { event: { id: detail.id, date: detail.date, headline: detail.headline, detail: detail.detail, source: detail.source }, changedRegions: [] } });
         }
         publishEventDetails(details);
       }
-      if (result.type === 'awaiting_next' && result.event) {
+      if (!alreadyApplied && result.type === 'awaiting_next' && result.event) {
         sim.dispatch({ scope: 'timeline', worldRevision: result.revision, sequence: result.revision, eventId: result.event.id, payload: { event: { id: result.event.id, date: result.event.date, headline: result.event.headline, detail: result.event.detail, source: result.event.source }, awaitingNext: { remaining: result.remaining ?? 0, destination: result.destination }, checkpointId: result.checkpointId, changedRegions: result.changedRegions } });
       }
 
-      if (result.type === 'actions_processed') {
+      if (alreadyApplied) {
+        // Nessuna mutazione locale: il refetch autorevole sotto è l'unica
+        // verità. Un checkpoint già applicato viene riaperto dalla sua pausa.
+        setTurnProgress('Salto già applicato: sincronizzazione in corso…');
+      } else if (result.type === 'actions_processed') {
         for (const action of result.actions || []) {
           if (action.result) {
             addHistory({
@@ -152,7 +268,7 @@ export function useWorldAdvance({
       } else if (result.type === 'world_advanced' && result.result) {
         addHistory({
           turn: result.result.turn,
-          action: days <= 0 ? 'Fino al prossimo evento importante' : 'Salto temporale',
+          action: attempt.days <= 0 ? 'Fino al prossimo evento importante' : 'Salto temporale',
           result: result.result.narration,
           events: result.result.events,
           eventDetails: result.result.eventDetails,
@@ -170,6 +286,7 @@ export function useWorldAdvance({
         await applyRunCompletion({
           type: result.type,
           simulationId: result.simulationId || '',
+          gameId: currentGame.id,
           actions: result.actions,
           result: result.result,
           newDate: result.newDate ?? result.result?.periodEnd ?? currentGame.currentDate ?? '',
@@ -210,7 +327,7 @@ export function useWorldAdvance({
         addHistory({
           turn: currentGame.currentTurn,
           action: `⏭️ Salto temporale`,
-          result: `Avanzato di ${days} giorni`,
+          result: `Avanzato di ${attempt.days} giorni`,
           periodStart: startDate,
           periodEnd: result.newDate,
         });
@@ -224,52 +341,148 @@ export function useWorldAdvance({
 
       // HTTP, SSE e polling possono arrivare in ordine diverso: la coda
       // persistita è l'unica sorgente di verità dopo un salto.
-      const authoritativeQueue = await gameApi.getPendingActions(currentGame.id);
-      setPendingActions(authoritativeQueue.pendingActions || []);
-      // ARMY-MOVE P3: chiuso il turno, le proposte elaborate valgono zero —
-      // erano costruite sulla fotografia precedente e si rigenerano soltanto
-      // su richiesta («Elabora proposte»). `no_event_found` non ha committato
-      // nulla e le conserva.
-      if (shouldResetSuggestions(result.type)) clearSuggestions();
+      try {
+        const authoritativeQueue = await gameApi.getPendingActions(currentGame.id);
+        setPendingActions(authoritativeQueue.pendingActions || []);
+        // ARMY-MOVE P3: chiuso il turno, le proposte elaborate valgono zero —
+        // erano costruite sulla fotografia precedente e si rigenerano soltanto
+        // su richiesta («Elabora proposte»). `no_event_found` non ha committato
+        // nulla e le conserva.
+        if (shouldResetSuggestions(result.type)) clearSuggestions();
 
-      // Il checkpoint server è autorevole anche per la mappa: HTTP e SSE
-      // possono arrivare in ordini diversi o lo stream può essere perso.
-      const authoritativeGame = await gameApi.get(currentGame.id);
-      setCurrentGame(authoritativeGame);
-      // The complete snapshot includes names, geometry and newly added regions;
-      // a whitelist merge against the pre-turn world silently discarded them.
-      if (authoritativeGame.world) setCurrentWorld(authoritativeGame.world);
-      // Anche senza SSE, il polling finale deve rendere subito visibili nuove
-      // riunioni e badge diplomatici nati dagli eventi appena committati.
-      await Promise.all([
-        handleTimelineOpen(),
-        useChatStore.getState().refreshChats(),
-      ]);
+        // Il checkpoint server è autorevole anche per la mappa: HTTP e SSE
+        // possono arrivare in ordini diversi o lo stream può essere perso.
+        const authoritativeGame = await gameApi.get(currentGame.id);
+        setCurrentGame(authoritativeGame);
+        // The complete snapshot includes names, geometry and newly added regions;
+        // a whitelist merge against the pre-turn world silently discarded them.
+        if (authoritativeGame.world) setCurrentWorld(authoritativeGame.world);
+        // Un checkpoint già applicato dalla SSE non ha bisogno di una seconda
+        // narrazione, ma la sua pausa canonica va comunque riaperta.
+        if (alreadyApplied && result.type === 'awaiting_next') await restorePausedReader(authoritativeGame);
+        // Anche senza SSE, il polling finale deve rendere subito visibili nuove
+        // riunioni e badge diplomatici nati dagli eventi appena committati.
+        await Promise.all([
+          handleTimelineOpen(),
+          useChatStore.getState().refreshChats(),
+        ]);
+      } catch (refreshError) {
+        // Il salto è già registrato sul server: nessuna nuova chiave, nessuna
+        // ripetizione del comando. Solo una rilettura della partita.
+        console.error('Time-skip refresh failed:', refreshError);
+        pendingAdvanceRef.current = { ...(pendingAdvanceRef.current || attempt), status: 'released' };
+        lastFailureKindRef.current = 'sync';
+        setAdvanceFailure(describeAdvanceFailure(refreshError, { sync: true }));
+        return;
+      }
+
+      // Esito noto e partita riallineata: il tentativo è chiuso.
+      pendingAdvanceRef.current = null;
+      lastFailureKindRef.current = null;
+      setAdvanceFailure(null);
     } catch (e: any) {
       console.error('Time-skip failed:', e);
+      if (acceptedOnServer) {
+        // HTTP riuscito, applicazione/refresh falliti: non è un nuovo salto.
+        pendingAdvanceRef.current = { ...(pendingAdvanceRef.current || attempt), status: 'released' };
+        lastFailureKindRef.current = 'sync';
+        setAdvanceFailure(describeAdvanceFailure(e, { sync: true }));
+        return;
+      }
+      // Solo un job dichiarato `failed` libera la chiave; 5xx, timeout e 409 la
+      // conservano (il tentativo può essere già stato accettato dal server).
+      pendingAdvanceRef.current = markAdvanceFailure(pendingAdvanceRef.current, e);
+      const failure = describeAdvanceFailure(e);
+      lastFailureKindRef.current = failure.kind;
+      setAdvanceFailure(failure);
       // Se il client è rimasto indietro (tab in background, refresh o SSE
       // perso), il 409 non è un errore da mostrare come fallimento generico:
-      // riconciliamo e riapriamo il checkpoint decisionale.
+      // riconciliamo e riapriamo il checkpoint decisionale, senza aggirarlo.
       if (e?.status === 409) {
         try {
           const refreshed = await gameApi.get(currentGame.id);
+          // Task C round 1 — una risposta di ripristino arrivata dopo un game
+          // switch/restore non appartiene più alla vista corrente.
+          if (useSimulationStore.getState().isStale(commandToken)) return;
+          if (useGameStore.getState().currentGame?.id !== currentGame.id) return;
           setCurrentGame(refreshed);
           await restorePausedReader(refreshed);
           // Il client era indietro: il turno è già committato lato server, la
           // fotografia delle proposte è superata come in un avanzamento normale.
           clearSuggestions();
-          setTurnProgress('⏸ Playback ripristinato al checkpoint attivo.');
+          if (refreshed.pausedSimulation?.simulationId) {
+            // Pausa canonica riconciliata: nessuna chiave nuova, nessun bypass.
+            pendingAdvanceRef.current = null;
+            lastFailureKindRef.current = null;
+            setAdvanceFailure(null);
+          }
         } catch (reconcileError) {
           console.error('Unable to reconcile paused simulation:', reconcileError);
         }
-      } else {
-        setTurnProgress(simulationErrorMessage(e));
-        setTimeout(() => setTurnProgress(''), 8000);
       }
     } finally {
-      setLoading(false);
-      setIsProcessingTurn(false);
+      // Task C round 2: la fase e i flag si spengono perché sono **di questa**
+      // operazione, non perché il comando è ancora corrente. Con la guardia
+      // secca sul token, una sostituzione della partita (load/restore/rewind/
+      // uscita al menu) lasciava spinner e busy accesi per sempre; ed è
+      // comunque il proprietario a decidere: un'avanzata più nuova non viene
+      // spenta da questa risposta vecchia.
+      releaseAdvanceLatch(latch);
     }
+  };
+
+  /**
+   * Task C — «Riprova» dalla HUD.
+   *  - esito ignoto/fallimento confermato → stesso salto (la chiave dipende
+   *    dallo stato del tentativo: `pending` la conserva, `released` la rinnova);
+   *  - HTTP riuscito ma partita non riallineata → sola rilettura, mai un POST.
+   */
+  const handleAdvanceRetry = async () => {
+    if (!currentGame || loading) return;
+    if (lastFailureKindRef.current === 'sync') {
+      // Stessa proprietà dei flag anche per la sola rilettura: se un game
+      // switch invalida il token, il `finally` deve comunque spegnere il
+      // proprio busy.
+      const syncLatch = useAdvanceLatchStore.getState().claim(
+        advanceLifecycleFor(currentGame, useSimulationStore.getState().snapshotGeneration),
+      );
+      setLoading(true);
+      // Epoch del tentativo di sincronizzazione: un game switch/restore
+      // sopraggiunto non applica più questa risposta alla vista nuova.
+      const token = useSimulationStore.getState().beginCommand();
+      try {
+        const authoritativeGame = await gameApi.get(currentGame.id);
+        if (useSimulationStore.getState().isStale(token)) return;
+        if (useGameStore.getState().currentGame?.id !== currentGame.id) return;
+        setCurrentGame(authoritativeGame);
+        if (authoritativeGame.world) setCurrentWorld(authoritativeGame.world);
+        await restorePausedReader(authoritativeGame);
+        await handleTimelineOpen();
+        await useChatStore.getState().refreshChats();
+        pendingAdvanceRef.current = null;
+        lastFailureKindRef.current = null;
+        setAdvanceFailure(null);
+      } catch (retryError) {
+        console.error('Advance resync failed:', retryError);
+        if (useSimulationStore.getState().isStale(token)) return;
+        setAdvanceFailure(describeAdvanceFailure(retryError, { sync: true }));
+      } finally {
+        releaseAdvanceLatch(syncLatch);
+      }
+      return;
+    }
+    // Task C round 1 — niente auto-avvio da un'avvertenza obsoleta: se il
+    // tentativo non appartiene più a questa vita della partita (restore,
+    // rewind, load, switch), si dimentica e si ferma qui.
+    const lifecycle = advanceLifecycleFor(currentGame, useSimulationStore.getState().snapshotGeneration);
+    const pending = pendingAdvanceRef.current;
+    if (!pending || pending.lifecycle !== lifecycle) {
+      pendingAdvanceRef.current = null;
+      lastFailureKindRef.current = null;
+      setAdvanceFailure(null);
+      return;
+    }
+    await handleTimeSkip(pending.days);
   };
 
   const handleRewindConfirmed = async () => {
@@ -278,6 +491,9 @@ export function useWorldAdvance({
     try {
       await gameApi.rewind(currentGame.id);
       const updatedGame = await gameApi.get(currentGame.id);
+      // Task C round 1 — un rewind esplicito è un fence: il tentativo ignoto
+      // della fotografia precedente non vale più in questa.
+      useSimulationStore.getState().fenceSnapshot();
       setCurrentGame(updatedGame);
       // La mossa annullata riporta il mondo indietro: la fotografia su cui
       // erano costruite le proposte non è più quella.
@@ -419,5 +635,6 @@ export function useWorldAdvance({
     handleRestoreCheckpoint,
     handleContinueFrom,
     handleIntervene,
+    handleAdvanceRetry,
   };
 }

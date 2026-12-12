@@ -84,6 +84,12 @@ export interface HudBarProps {
   /** G22: il checkpoint in lettura è gestito solo dal lettore di sessione. */
   activePlayback?: { simulationId: string; eventId: string; revision?: number } | null;
   onFocusPlaybackReader?: () => void;
+  /**
+   * Task B — il lettore è stato chiuso come sola presentazione. Il checkpoint
+   * e la pausa del server restano: questo banner li rende di nuovo accessibili
+   * senza aggirarli.
+   */
+  playbackReaderCollapsed?: boolean;
   playerPolityName?: string;
   /** Azioni globali di partita (Salva/Carica/Mondo/Modello) mostrate nella barra. */
   menu?: React.ReactNode;
@@ -416,6 +422,7 @@ export const HudBar: React.FC<HudBarProps> = ({
   onContinueFrom,
   activePlayback,
   onFocusPlaybackReader,
+  playbackReaderCollapsed = false,
   playerPolityName,
   menu,
 }) => {
@@ -574,6 +581,22 @@ export const HudBar: React.FC<HudBarProps> = ({
             onClose={() => setTimeDeskOpen(false)}
           />
         </AccessibleDialog>
+      )}
+
+      {/* Task B — il lettore chiuso resta un checkpoint del server: lo si
+          riapre con la stessa richiesta di focus, senza chiamare continue o
+          intervene. Il banner riusa la geometria dell'attesa e non copre la HUD.
+          La live region è solo la copia: `role=status` non avvolge mai un
+          pulsante, che resta annunciato come tale. */}
+      {activePlayback && playbackReaderCollapsed && (
+        <div className="turn-progress-banner hud-reader-resume">
+          <span className="turn-progress-text" role="status" aria-live="polite">
+            Un checkpoint attende la tua decisione.
+          </span>
+          <button type="button" className="hud-reader-resume-btn" onClick={onFocusPlaybackReader}>
+            Riprendi lettura
+          </button>
+        </div>
       )}
     </div>
   );

@@ -80,6 +80,62 @@ describe('format (U03 µ1)', () => {
    * assoluti, 1 per le percentuali, virgola italiana, punto per le migliaia.
    * Una cifra ignota non diventa mai 0.
    */
+  /**
+   * P0 economia Italia 2000 — il segno fa parte della cifra.
+   *
+   * Il corpo di `groupThousands` è assoluto: se il chiamante non riceve il
+   * segno, un saldo di −0,61 mld si legge «0,61 mld» e diventa indistinguibile
+   * da un avanzo. Il meno è quindi **sempre** conservato; il `+` resta
+   * opzionale (`sign: true`) e non si somma mai al meno già presente.
+   */
+  describe('P0 economia — il segno negativo non si perde', () => {
+    it('formatMoney conserva il meno anche senza sign', () => {
+      expect(formatMoney(-0.61, { decimals: 2, currency: 'mld' })).toBe('−0,61 mld');
+      expect(formatMoney(-64.68, { decimals: 2, currency: 'mld' })).toBe('−64,68 mld');
+      expect(formatMoney(-1234.5, { decimals: 2 })).toBe('−1.234,50');
+    });
+
+    it('formatPercent e formatNumber conservano il meno', () => {
+      expect(formatPercent(-1, 1)).toBe('−1,0%');
+      expect(formatNumber(-2)).toBe('−2');
+      expect(formatNumber(-1234)).toBe('−1.234');
+    });
+
+    it('sign:true non duplica il meno; il + resta opzionale', () => {
+      expect(formatMoney(-0.61, { decimals: 2, currency: 'mld', sign: true })).toBe('−0,61 mld');
+      expect(formatMoney(0.61, { decimals: 2, currency: 'mld', sign: true })).toBe('+0,61 mld');
+      expect(formatMoney(0.61, { decimals: 2, currency: 'mld' })).toBe('0,61 mld');
+      expect(formatMoney(0, { decimals: 2, sign: true })).toBe('0,00');
+      expect(formatPercent(-1, 1)).not.toContain('+');
+    });
+
+    it('zero e dato ignoto restano distinti', () => {
+      expect(formatNumber(0)).toBe('0');
+      expect(formatNumber(null)).toBe('—');
+      expect(formatMoney(-0, { decimals: 2 })).toBe('0,00');
+    });
+
+    it('un negativo che arrotonda a zero NON mostra il meno (niente «−0,00»)', () => {
+      // Il segno si decide DOPO l'arrotondamento: il corpo è già «0,00».
+      expect(formatMoney(-0.001, { decimals: 2, currency: 'mld' })).toBe('0,00 mld');
+      expect(formatPercent(-0.001, 1)).toBe('0,0%');
+      expect(formatNumber(-0.4)).toBe('0');
+      expect(formatDecimal(-0.001)).toBe('0,00');
+      expect(formatMoney(-0.001, { decimals: 2, sign: true })).toBe('0,00');
+    });
+
+    it('un positivo che arrotonda a zero NON mostra il + decorativo', () => {
+      expect(formatMoney(0.001, { decimals: 2, sign: true })).toBe('0,00');
+      expect(formatMoney(0.001, { decimals: 2, currency: 'mld', sign: true })).toBe('0,00 mld');
+    });
+
+    it('un negativo che arrotonda a una cifra diversa da zero conserva il meno', () => {
+      expect(formatMoney(-0.005, { decimals: 2 })).toBe('−0,01');
+      expect(formatMoney(-1.234, { decimals: 2 })).toBe('−1,23');
+      expect(formatPercent(-0.06, 1)).toBe('−0,1%');
+    });
+  });
+
   describe('WS-GOVOFFICE-05B — le cifre del ministro', () => {
     it('decimalsForUnit: 1 decimale per le percentuali, 2 per il resto', () => {
       expect(decimalsForUnit('%')).toBe(1);
@@ -90,7 +146,8 @@ describe('format (U03 µ1)', () => {
 
     it('formatDecimal: virgola it-IT, migliaia col punto, segno conservato', () => {
       expect(formatDecimal(1234.5)).toBe('1.234,50');
-      expect(formatDecimal(-12.345)).toBe('-12,35');
+      // Un solo segno negativo nel formattatore condiviso: meno tipografico (U+2212).
+      expect(formatDecimal(-12.345)).toBe('−12,35');
       expect(formatDecimal(0)).toBe('0,00');
       expect(formatDecimal(NaN)).toBe('—');
     });
@@ -108,8 +165,8 @@ describe('format (U03 µ1)', () => {
       expect(formatFigureValue('9.1', '%')).toBe('9,1 %');
       // Una percentuale composta (% del PIL) resta a 1 decimale.
       expect(formatFigureValue('1.7', '% del PIL')).toBe('1,7 % del PIL');
-      // Negativi (un deficit) col segno.
-      expect(formatFigureValue('-5.5', 'mld')).toBe('-5,50 mld');
+      // Negativi (un deficit) col segno tipografico unico del formattatore.
+      expect(formatFigureValue('-5.5', 'mld')).toBe('−5,50 mld');
       // Non numerico: torna com'era, non diventa 0.
       expect(formatFigureValue('', '')).toBe('');
       expect(formatFigureValue('n/d', 'unità')).toBe('n/d unità');

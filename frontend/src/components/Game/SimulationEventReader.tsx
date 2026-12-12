@@ -4,6 +4,7 @@ import { publicNarrativeText } from '../../services/publicNarrative';
 import type { CheckpointImpact } from './checkpointImpact';
 import { DecisionImpactBlock } from './DecisionImpactBlock';
 import { compactEventText } from './compactEventText';
+import { formatCalendarOrText, formatItalianDate } from './simulationCalendar';
 import type { DecisionRecord } from './decisionImpact';
 import './simulationEventReader.css';
 
@@ -26,6 +27,12 @@ interface SimulationEventReaderProps {
   loading: boolean;
   onContinue: () => void;
   onIntervene: () => void;
+  /**
+   * Task B — chiudere il lettore è **solo presentazione**: il checkpoint
+   * persistito e la pausa del server restano finché «Continua» o «Intervieni»
+   * non raggiungono il terminale canonico. Nessuna POST parte da qui.
+   */
+  onDismiss: () => void;
   playerPolityName?: string;
   locationLabel?: string;
   /**
@@ -56,6 +63,7 @@ export function SimulationEventReader({
   loading,
   onContinue,
   onIntervene,
+  onDismiss,
   playerPolityName,
   locationLabel,
   impact = null,
@@ -82,7 +90,7 @@ export function SimulationEventReader({
   return (
     <AccessibleDialog
       open={true}
-      onClose={() => undefined}
+      onClose={onDismiss}
       overlayClassName="simulation-reader-scrim"
       className="simulation-event-reader"
       id="simulation-event-reader"
@@ -90,20 +98,27 @@ export function SimulationEventReader({
       ariaLive="polite"
       initialFocusRef={continueButtonRef}
       closeOnBackdrop={false}
-      closeOnEscape={false}
     >
         <header className="simulation-reader-header">
           <div className="simulation-reader-heading">
             <span className="simulation-reader-kicker">Timeline del salto</span>
-            <strong>dal {firstEventDate}</strong>
+            <strong>dal {formatItalianDate(firstEventDate) || firstEventDate}</strong>
           </div>
           {locationLabel && <span className="simulation-reader-location">{locationLabel}</span>}
+          <button
+            type="button"
+            className="simulation-reader-close"
+            onClick={onDismiss}
+            title="Chiude la lettura: il checkpoint resta da decidere"
+          >
+            Chiudi lettore
+          </button>
         </header>
 
         <ol className="simulation-reader-events" data-checkpoint-id={playback.checkpointId}>
           <li key={event.id} className="simulation-reader-event is-current">
             <article>
-              <time>{event.date}</time>
+              <time dateTime={event.date}>{formatItalianDate(event.date) || event.date}</time>
               <h3>{expanded ? publicNarrativeText(event.headline, playerPolityName) : headline.text}</h3>
               {event.detail && <p>{expanded ? publicNarrativeText(event.detail, playerPolityName) : detail.text}</p>}
               {canExpand && <button type="button" className="simulation-reader-more" aria-expanded={expanded}
@@ -143,7 +158,7 @@ export function SimulationEventReader({
           <button ref={continueButtonRef} type="button" className="btn-continue-next" onClick={onContinue} disabled={loading}>
             {playback.remaining > 0
               ? 'Evento successivo'
-              : `Procedi fino al ${playback.destination}`}
+              : `Procedi fino al ${formatCalendarOrText(playback.destination)}`}
           </button>
           <button
             type="button"

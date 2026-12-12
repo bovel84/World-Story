@@ -115,10 +115,12 @@ describe('MaterialEconomy', () => {
     expect(drained.flow.shortages.join(' ')).toMatch(/Cibo|Armamenti|Carburante/);
   });
 
-  it('il denaro segue il saldo mensile (revenue − spese) del periodo', () => {
-    const tick = advanceStock(stock({ money: 10 }), account({ monthlyBalance: 1.2 }), 30);
+  it('il denaro segue entrate − spese del periodo, con la stessa espressione del bilancio', () => {
+    // Il saldo non è un input indipendente: il bilancio si compone da entrate e
+    // spese (e dagli interessi), così tick e letture non possono divergere.
+    const tick = advanceStock(stock({ money: 10 }), account({ monthlyRevenue: 2, monthlyExpenses: 0.8, monthlyBalance: 1.2 }), 30);
     expect(tick.stock.money).toBeCloseTo(11.2, 5);
-    const deficit = advanceStock(stock({ money: 10 }), account({ monthlyBalance: -2 }), 30);
+    const deficit = advanceStock(stock({ money: 10 }), account({ monthlyRevenue: 1, monthlyExpenses: 3 }), 30);
     expect(deficit.stock.money).toBeCloseTo(8, 5);
   });
 

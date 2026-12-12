@@ -17,6 +17,7 @@ import type {
   UnitActionImpactPayload, UnitOrderImpactPayload,
 } from '../../services/api';
 import { formatDate, formatMoney, formatNumber } from '../../utils/format';
+import type { AirArmView } from './airArm';
 
 export type ObjectTone = 'positive' | 'warning' | 'critical' | 'neutral';
 
@@ -175,7 +176,7 @@ export function countTroubledUnits(picture: OperatingPicturePayload | null | und
 // ── Livello A: le schede di settore (aggregato) ─────────────────────────────
 
 export interface SectorCard {
-  id: 'forze' | 'industria' | 'marina' | 'risorse';
+  id: 'forze' | 'industria' | 'marina' | 'risorse' | 'aeronautica';
   label: string;
   headline: string;
   status: ObjectStatus | 'absent';
@@ -183,6 +184,22 @@ export interface SectorCard {
   problems: Array<{ severity: 'critical' | 'warning'; label: string }>;
   /** Oggetti concreti dietro questa scheda (il clic porta al livello B). */
   objectIds: string[];
+}
+
+/**
+ * Gruppo di lettura di un impianto: la stessa tassonomia del motore.
+ * `steel_mill`, `arms_factory`, `vehicle_factory` e `aircraft_factory` sono
+ * fabbriche; la categoria vuota dei payload storici ricade su ID/sottotitolo
+ * dichiarati, mai su un'inferenza dal nome.
+ */
+function facilityGroupOfPayload(object: OperatingObjectPayload): 'factory' | 'shipyard' | 'research' {
+  const category = String(object.category ?? '').trim().toLowerCase();
+  if (category === 'shipyard') return 'shipyard';
+  if (category === 'research_center' || category === 'research' || category === 'university') return 'research';
+  if (category !== '') return 'factory';
+  if (/^(shipyard)[-_]/i.test(object.id) || /cantiere navale/i.test(object.subtitle ?? '')) return 'shipyard';
+  if (/^(university|research_center|research)[-_]/i.test(object.id) || /ricerca|ateneo/i.test(object.subtitle ?? '')) return 'research';
+  return 'factory';
 }
 
 /** Plurale italiano minimo: «1 impianto», «2 impianti». */
@@ -201,7 +218,12 @@ const numberFact = (object: OperatingObjectPayload | undefined, label: string): 
  */
 export function sectorCards(
   picture: OperatingPicturePayload | null | undefined,
-  extra: { capacityTotal?: number; capacityUsed?: number; capacityFree?: number; blocked?: boolean; saturated?: boolean; factories?: number; ports?: number; universities?: number } = {},
+  extra: {
+    capacityTotal?: number; capacityUsed?: number; capacityFree?: number; blocked?: boolean; saturated?: boolean;
+    factories?: number; ports?: number; universities?: number;
+    /** Aeronautica (Task F2): sola lettura dal deposito/assegnato dell'arsenale. */
+    air?: AirArmView | null;
+  } = {},
 ): SectorCard[] {
   if (!picture) return [];
   const force = objectsOfKind(picture, 'force')[0];
@@ -236,13 +258,27 @@ export function sectorCards(
     .slice(0, 2)
     .map(problem => ({ severity: problem.severity, label: problem.label }));
   if (facilities.length > 0 || constructions.length > 0) {
+    // P1 Forze: il riepilogo deve dire **75 impianti**, non i 44 che sono solo
+    // le fabbriche. Il conteggio canonico è quello della riconciliazione del
+    // motore (che conosce tutta la tassonomia: steel_mill, arms_factory, …).
+    // Senza riconciliazione (payload vecchio) si raggruppa con la stessa
+    // tassonomia, mai con un confronto `category === 'factory'`.
+    const canonical = picture.reconciliation?.counts ?? null;
+    const facilitiesCount = canonical?.facilities ?? facilities.length;
+    const factoriesCount = canonical?.factories ?? facilities.filter(item => facilityGroupOfPayload(item) === 'factory').length;
+    const shipyardsCount = canonical?.shipyards ?? facilities.filter(item => facilityGroupOfPayload(item) === 'shipyard').length;
+    const researchCount = canonical?.researchCenters ?? facilities.filter(item => facilityGroupOfPayload(item) === 'research').length;
+    const hasSplit = canonical !== null || facilities.some(facility => Boolean(facility.category));
     cards.push({
       id: 'industria',
       label: 'Industria',
-      headline: `${plural(facilities.length, 'impianto', 'impianti')}${constructions.length > 0 ? ` · ${plural(constructions.length, 'cantiere', 'cantieri')}` : ''}`,
+      headline: `${plural(facilitiesCount, 'impianto', 'impianti')}${constructions.length > 0 ? ` · ${plural(constructions.length, 'cantiere', 'cantieri')}` : ''}`,
       status: extra.blocked ? 'critical' : extra.saturated ? 'degraded' : 'operational',
       facts: [
-        { label: 'Impianti', value: formatNumber(extra.factories ?? facilities.length) },
+        { label: 'Impianti', value: formatNumber(facilitiesCount) },
+        ...(hasSplit ? [{ label: 'Fabbriche', value: formatNumber(factoriesCount) }] : []),
+        ...(hasSplit ? [{ label: 'Cantieri navali', value: formatNumber(shipyardsCount) }] : []),
+        ...(hasSplit ? [{ label: 'Centri di ricerca', value: formatNumber(researchCount) }] : []),
         { label: 'Linee totali', value: formatNumber(extra.capacityTotal ?? 0) },
         { label: 'Occupate', value: formatNumber(extra.capacityUsed ?? 0) },
         { label: 'Libere', value: formatNumber(extra.capacityFree ?? 0) },
@@ -272,6 +308,28 @@ export function sectorCards(
       ],
       problems: navy.problems.map(problem => ({ severity: problem.severity, label: problem.label })),
       objectIds: picture.objects.filter(object => object.kind === 'fleet' || object.kind === 'ship').map(object => object.id),
+    });
+  }
+
+  const air = extra.air ?? null;
+  if (air && air.items.length > 0) {
+    const airTotal = air.total === null ? 'totale non pubblicato' : `${formatNumber(air.total)} aeromobili`;
+    cards.push({
+      id: 'aeronautica',
+      label: 'Aeronautica',
+      headline: `${plural(air.items.length, 'tipo di aeromobile', 'tipi di aeromobile')} · ${airTotal}`,
+      status: air.legacyAssigned ? 'degraded' : 'operational',
+      facts: [
+        { label: 'Totale aeromobili', value: formatNumber(air.total) },
+        { label: 'In deposito', value: air.hasSplit ? formatNumber(air.inDepot) : '—' },
+        { label: 'Assegnati a terra', value: air.hasSplit ? formatNumber(air.assigned) : '—' },
+      ],
+      problems: air.legacyAssigned
+        ? [{ severity: 'warning' as const, label: 'Aeromobili assegnati a reparti di terra' }]
+        : [],
+      // Gli ID di catalogo non sono oggetti di gioco: la scheda non finge che
+      // `caccia_3` sia un oggetto della mappa. Si apre il dettaglio, non un id.
+      objectIds: [],
     });
   }
 

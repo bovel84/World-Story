@@ -45,9 +45,44 @@ export interface CouncilIssue {
   origin: CouncilIssueOrigin;
   sourceRefs: string[];
   createdDate: string;
+  /**
+   * WS-CONSULENTE-PAX — proposta NARRATIVA: titolo, domanda e mosse bastano.
+   * Niente fatti né `sourceRefs`; il `basis` assente resta la proposta con fonti
+   * canoniche (retrocompatibile).
+   */
+  basis?: 'story';
 }
 
 const key = z.string().trim().min(1).max(240);
+/** Mosse della proposta: prosa pura (titolo + contenuto), nessuna chiave. */
+function councilOptions(raw: readonly CouncilOption[] | undefined): CouncilOption[] {
+  return (raw ?? []).map(option => ({ title: option.title, content: option.content }));
+}
+/**
+ * WS-CONSULENTE-PAX — i limiti delle LISTE DI CHIAVI valgono solo per le schede
+ * con fonti. Una proposta `story` ignora le chiavi: se lo schema ne validasse la
+ * forma, una lista vuota (o troppo lunga) la ucciderebbe PRIMA del ramo che le
+ * scarta. I numeri sono quelli di sempre, applicati solo a `basis !== 'story'`.
+ */
+const KEY_LIST_BOUNDS = {
+  factKeys: { min: 0, max: 24 },
+  verifiedFacts: { min: 0, max: 24 },
+  signalKeys: { min: 1, max: 24 },
+  anchorKeys: { min: 1, max: 24 },
+  evidenceKeys: { min: 1, max: 8 },
+} as const satisfies Record<string, { min: number; max: number }>;
+type KeyListField = keyof typeof KEY_LIST_BOUNDS;
+
+function checkKeyListBounds(value: Record<string, unknown>, ctx: z.RefinementCtx): void {
+  for (const field of Object.keys(KEY_LIST_BOUNDS) as KeyListField[]) {
+    const list = value[field];
+    if (!Array.isArray(list)) continue;
+    const { min, max } = KEY_LIST_BOUNDS[field];
+    if (list.length < min) ctx.addIssue({ code: 'too_small', origin: 'array', minimum: min, inclusive: true, message: `Array must contain at least ${min} element(s)` });
+    if (list.length > max) ctx.addIssue({ code: 'too_big', origin: 'array', maximum: max, inclusive: true, message: `Array must contain at most ${max} element(s)` });
+  }
+}
+
 /** `factKeys` (legacy) o `signalKeys` (collegamento canonico a una RealitySignal).
  *  Labels, valori e sourceRefs del modello sono sempre scartati. */
 export const councilIssueInputSchema = z.object({
@@ -63,17 +98,27 @@ export const councilIssueInputSchema = z.object({
   situationId: z.string().trim().min(1).max(160).optional(),
   // Liste vuote ammesse: una issue con soli signalKeys torna dal client con
   // `verifiedFacts: []`. La presence di almeno una fonte è richiesta dal refine.
-  factKeys: z.array(key).max(24).optional(),
-  verifiedFacts: z.array(z.object({ key })).max(24).optional(),
-  signalKeys: z.array(key).min(1).max(24).optional(),
+  // I limiti di lunghezza NON stanno qui: li applica `checkKeyListBounds` solo
+  // alle schede con fonti (vedi KEY_LIST_BOUNDS).
+  factKeys: z.array(key).optional(),
+  verifiedFacts: z.array(z.object({ key })).optional(),
+  signalKeys: z.array(key).optional(),
   // `anchorKeys` (opportunità): stessa disciplina delle signalKeys, namespace
   // distinto per non confondere «ciò che merita attenzione» con «ciò che può
   // sostenere una proposta». Il server risolve sempre factKeys/sourceRefs.
-  anchorKeys: z.array(key).min(1).max(24).optional(),
-  evidenceKeys: z.array(key).min(1).max(8).optional(),
+  anchorKeys: z.array(key).optional(),
+  evidenceKeys: z.array(key).optional(),
   suggestedMinisters: z.array(z.enum(CABINET_SEATS)).min(1).max(7),
   origin: z.enum(['advisor', 'president', 'minister', 'event', 'follow-up']).optional(),
-}).refine(value => Boolean(value.factKeys?.length || value.verifiedFacts?.length || value.signalKeys?.length || value.anchorKeys?.length || value.evidenceKeys?.length), { message: 'Verified source keys required' });
+  // WS-CONSULENTE-PAX — una proposta `story` non richiede fonti canoniche.
+  basis: z.literal('story').optional(),
+}).superRefine((value, ctx) => {
+  // Chiavi ignorate: nessun limite, nessuna presenza richiesta.
+  if (value.basis === 'story') return;
+  checkKeyListBounds(value, ctx);
+}).refine(value => value.basis === 'story'
+  || Boolean(value.factKeys?.length || value.verifiedFacts?.length || value.signalKeys?.length || value.anchorKeys?.length || value.evidenceKeys?.length),
+{ message: 'Verified source keys required' });
 
 export class InvalidCouncilIssueError extends Error {
   constructor(message = 'Council issue non valida: chiavi di fatto o di segnale richieste') {
@@ -142,6 +187,19 @@ export function resolveCouncilIssue(snapshot: VerifiedWorldSnapshot, raw: unknow
   const parsed = councilIssueInputSchema.safeParse(raw);
   if (!parsed.success) throw new InvalidCouncilIssueError();
   const input = parsed.data;
+  // WS-CONSULENTE-PAX — una proposta `story` ignora tutte le chiavi: niente
+  // fatti, niente riferimenti. Restano titolo, domanda, mosse e ministri.
+  if (input.basis === 'story') {
+    const options = councilOptions(input.options);
+    return {
+      id: input.id ?? `issue-${shortId()}`, title: input.title, question: input.question,
+      ...(options.length ? { options } : {}),
+      ...(input.situationId ? { situationId: input.situationId } : {}),
+      verifiedFacts: [], suggestedMinisters: [...new Set(input.suggestedMinisters)],
+      origin: origin ?? input.origin ?? 'advisor', sourceRefs: [],
+      createdDate: snapshot.date ?? 'unknown', basis: 'story',
+    };
+  }
   const linked = resolveSignalLinks(snapshot, input.signalKeys ?? []);
   const linkedAnchors = resolveAnchorLinks(snapshot, input.anchorKeys ?? []);
   let evidence: StrategicThreadEvidence[];
@@ -175,11 +233,12 @@ export function resolveCouncilIssue(snapshot: VerifiedWorldSnapshot, raw: unknow
     throw new InvalidCouncilIssueError(
       unknown.length ? unknown.join('; ') : 'Council issue senza fatto né riferimento canonico');
   }
+  const options = councilOptions(input.options);
   return {
     id: input.id ?? `issue-${shortId()}`, title: input.title, question: input.question,
     // P01 — le opzioni sono PROSA: niente chiavi, niente cifre. Si conservano
     // solo se presenti e già validate dallo schema (2-5, lunghezze).
-    ...(input.options?.length ? { options: input.options.map(option => ({ title: option.title, content: option.content })) } : {}),
+    ...(options.length ? { options } : {}),
     // Si conservano SOLO le chiavi realmente risolte (deduplicate): il round-trip
     // del client non può aggiungere chiavi inventate.
     ...(linked.signalKeys.length ? { signalKeys: linked.signalKeys } : {}),

@@ -30,6 +30,11 @@ interface DeskContentProps {
   nationalResources?: NationResources | null;
   /** Dossier Nazionale — baseline canonica del Turno 0 (sola lettura). */
   nationalInitialProfile?: CountryInitialProfilePayload | null;
+  /**
+   * Dossier Nazionale — la baseline verificata del giorno di partenza (riga del
+   * bootstrap, turno 1). `null` = salvataggio legacy: resta il profilo stimato.
+   */
+  nationalOpeningSnapshot?: { date: string; turn?: number; account: Record<string, any> } | null;
   nationalArms?: ArsenalResponse | null;
   procureEquipment?: (mode: 'build' | 'buy', equipmentId: string, quantity?: number) => Promise<void>;
   /** OP-OBJECTS — anteprima della creazione di reparti (sola lettura). */
@@ -106,6 +111,7 @@ export function DeskContent({
   nationalAccount,
   nationalResources,
   nationalInitialProfile,
+  nationalOpeningSnapshot = null,
   nationalArms,
   procureEquipment,
   onPreviewFormation,
@@ -232,6 +238,7 @@ export function DeskContent({
             account={nationalAccount}
             resources={nationalResources}
             initialProfile={nationalInitialProfile}
+            openingSnapshot={nationalOpeningSnapshot}
             arms={nationalArms}
             procure={procureEquipment}
             // D-1 — le props operative (creazione reparti, azioni di reparto,

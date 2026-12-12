@@ -36,6 +36,16 @@ describe('WorldStateEngine', () => {
     expect(WorldStateEngine.playerBulletin(tick.accounts.AAA)).toContain('Bilancio mensile');
   });
 
+  it('la crescita demografica deterministica resta ~0,07% al mese', () => {
+    const regions = [{ id: 'p', owner: 'AAA', population: 1_000_000, gdp: 100, militaryPower: 10 }];
+    const tick = WorldStateEngine.advance(regions, 30);
+    const monthlyGrowth = regions[0].population / 1_000_000 - 1;
+    expect(monthlyGrowth).toBeGreaterThan(0.0006);
+    expect(monthlyGrowth).toBeLessThan(0.0007);
+    // L'aggregato segue la provincia: nessuna seconda fonte demografica.
+    expect(tick.accounts.AAA.population).toBe(regions[0].population);
+  });
+
   it('la mobilitazione delle riserve pesa su bilancio, stabilità e crescita', () => {
     const peaceful = WorldStateEngine.accounts([
       { id: 'p', owner: 'AAA', population: 1_000_000, gdp: 200, militaryPower: 30,
@@ -68,6 +78,31 @@ describe('WorldStateEngine', () => {
     expect(bulletin).toContain('Riserve mobilitate');
     expect(bulletin).toContain('sforzo bellico');
     expect(bulletin).toContain('tensione sociale');
+  });
+
+  it('R5 — la forma di governo del preset vince sul registro statico incompleto', () => {
+    const regions = [{ id: 'lagos', owner: 'NGA', population: 1_000_000, gdp: 10, militaryPower: 1 }];
+    // Rimisura 2026-12-08 (NGA): la forma di governo esiste nel catalogo del
+    // preset, ma il registro statico non la conosce e il bollettino diceva
+    // «Forma di governo non registrata».
+    const fromPreset = WorldStateEngine.accounts(regions, {
+      governmentsByPolity: { NGA: 'repubblica presidenziale federale' },
+    }).NGA;
+    expect(fromPreset.government).toBe('repubblica presidenziale federale');
+    expect(WorldStateEngine.playerBulletin(fromPreset)).toContain('repubblica presidenziale federale');
+    // Senza il dato del preset resta il registro statico (che per NGA tace).
+    expect(WorldStateEngine.accounts(regions).NGA.government).toBe('Forma di governo non registrata');
+  });
+
+  it('R5 — un disavanzo di quattro milioni non è «0 miliardi»', () => {
+    const base = WorldStateEngine.accounts([
+      { id: 'p', owner: 'AAA', population: 500_000, gdp: 100, militaryPower: 10 },
+    ]).AAA;
+    const bulletin = WorldStateEngine.playerBulletin({ ...base, monthlyBalance: -0.004 }) || '';
+    expect(bulletin).toContain('saldo −4 mln');
+    // La cifra non sparisce nell’arrotondamento del miliardo.
+    expect(bulletin).not.toMatch(/saldo [−-]0[ ,]/);
+    expect(WorldStateEngine.playerBulletin({ ...base, monthlyBalance: 0 }) || '').toContain('saldo +0 mld');
   });
 
   it('esclude i fatti 2024 dai mondi storici e usa la tabella di conversione', () => {

@@ -50,6 +50,7 @@ import { MarkerMotion } from './MarkerMotion';
 import { createMilitarySymbol } from './militarySymbol';
 import { MILITARY_TYPES } from './tacticalModel';
 import { buildThematicAssetMarkers, markerAriaLabel, markerSlotOffset } from './thematicAssetMarkers';
+import { markerObjectGlyphScale, markerZoomProfile } from './markerPresentation';
 
 const EMPTY_EVENTS: FeedItem[] = [];
 
@@ -1112,7 +1113,13 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
       if (asset.kind === 'resource') button.dataset.mapResourceMarker = asset.id;
       else button.dataset.mapFacilityMarker = asset.id;
       button.setAttribute('aria-label', markerAriaLabel(asset, region?.name || asset.regionId));
-      button.textContent = asset.kind === 'resource' ? '◆' : '▣';
+      // Il glifo dipinto vive in uno <span>: a vista mondo si riduce, mentre il
+      // <button> conserva l'area di tocco e l'ancora esistenti.
+      const glyph = document.createElement('span');
+      glyph.className = 'openpax-map-asset-glyph';
+      glyph.setAttribute('aria-hidden', 'true');
+      glyph.textContent = asset.kind === 'resource' ? '◆' : '▣';
+      button.appendChild(glyph);
       button.addEventListener('click', event => {
         event.stopPropagation();
         onRegionClickRef.current?.(asset.regionId);
@@ -1121,6 +1128,13 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
       assetMarkers.current.push(new maplibregl.Marker({ element: button, anchor: 'center', offset: [dx, dy] })
         .setLngLat(clampLngLat(anchorPoint)).addTo(m));
     }
+
+    // Il refresh tematico ricrea i marker con la fotografia nuova mentre camera
+    // e layer restano fermi: applichiamo subito il profilo corrente con lo
+    // stesso ciclo di `updateVisibility` (nessun osservatore aggiuntivo,
+    // nessuna mossa di camera). Al primo mount il ref è ancora il noop e ci
+    // pensa lo `schedule()` dell'effetto di visibilità, eseguito subito dopo.
+    updateVisibilityRef.current();
 
     return () => {
       assetMarkers.current.forEach(marker => marker.remove());
@@ -1152,15 +1166,23 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
           && projected.y >= -40 && projected.y <= canvas.clientHeight + 40;
       };
       // Scaling dei marker oggetti con lo zoom: a vista mondo (zoom basso) i
-      // marker restano minuscoli (0.72×) e crescono piano avvicinandosi, con un
-      // tetto basso (1.4×) per non coprire il territorio.
-      const scale = Math.min(1.4, 0.72 + zoom * 0.11);
+      // marker restano minuscoli e crescono piano avvicinandosi, con un tetto
+      // basso (1.4×) per non coprire il territorio. A vista panoramica la
+      // policy compatta riduce ancora il glifo; da zoom 5 torna l'impronta
+      // storica, mai superata.
+      const profile = markerZoomProfile(zoom);
+      const scale = markerObjectGlyphScale(zoom);
+      const assetScale = profile.assetGlyphScale;
       objectBaseSizes.current.forEach(({ el, baseWidth, baseHeight, label, marker }) => {
         const width = Math.max(5, Math.round(baseWidth * scale));
         const height = Math.max(5, Math.round(baseHeight * scale));
         el.style.width = `${width}px`;
         el.style.height = `${height}px`;
         el.style.fontSize = `${Math.max(7, Math.round(8 * scale))}px`;
+        el.dataset.markerProfile = profile.id;
+        el.style.setProperty('--object-ornament-scale', String(profile.objectScaleFactor));
+        // La bandierina dell'unità è un ornamento: si riduce col glifo, senza
+        // aggiungere un secondo passaggio sul DOM.
         const type = el.dataset.objectType;
         const pop = Number(el.dataset.population || 0);
         // A vista mondo non mostriamo nemmeno i puntini: centinaia di città
@@ -1280,6 +1302,13 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
           if (!hit) accepted.push(box);
           return accepted;
         }, []);
+      // Asset tematici: il <button> resta il bersaglio di tocco esistente
+      // (18×18, 24×24 su puntatore coarse); solo il glifo dipinto si riduce.
+      assetMarkers.current.forEach(marker => {
+        const el = marker.getElement();
+        el.dataset.markerProfile = profile.id;
+        el.style.setProperty('--asset-glyph-scale', String(assetScale));
+      });
     };
 
     let frame = 0;
@@ -1466,6 +1495,11 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
       const borderColor = isMilitary
         ? (isMine ? '#ffffff' : obj.objectOwnerColor)
         : 'rgba(12, 15, 20, 0.9)';
+      // Le ombre decorano il contorno: seguono `--object-ornament-scale` così a
+      // vista mondo non pesano come il glifo ridotto. A zoom 5 la variabile
+      // vale 1 e i valori tornano identici a prima. Bordo e anello restano
+      // dichiarati qui; l'anello si toglie solo in `compact` via CSS, perché
+      // Chromium arrotonda comunque border/outline a pixel interi.
       el.style.cssText = `
         width: ${baseWidth}px;
         height: ${baseHeight}px;
@@ -1482,7 +1516,9 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
         line-height: 1;
         color: ${isMilitary ? '#fff0d8' : '#11151b'};
         cursor: pointer;
-        box-shadow: ${isMilitary ? `inset 0 -2px 0 ${obj.objectOwnerColor}${isMine ? ', 0 0 0 2px rgba(255,255,255,0.85)' : ''}, 0 1px 4px rgba(0,0,0,0.55)` : '0 1px 4px rgba(0,0,0,0.5)'};
+        box-shadow: ${isMilitary
+          ? `inset 0 calc(-2px * var(--object-ornament-scale, 1)) 0 ${obj.objectOwnerColor}${isMine ? ', 0 0 0 calc(2px * var(--object-ornament-scale, 1)) rgba(255,255,255,0.85)' : ''}, 0 calc(1px * var(--object-ornament-scale, 1)) calc(4px * var(--object-ornament-scale, 1)) rgba(0,0,0,0.55)`
+          : '0 calc(1px * var(--object-ornament-scale, 1)) calc(4px * var(--object-ornament-scale, 1)) rgba(0,0,0,0.5)'};
         opacity: ${isInProgress ? '0.75' : '1'};
         position: absolute;
       `;
@@ -1500,7 +1536,6 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
         const badge = document.createElement('span');
         badge.className = 'openpax-object-flag';
         badge.textContent = codeToEmoji(obj.objectOwnerCode);
-        badge.style.cssText = 'position:absolute;top:-9px;right:-9px;font-size:11px;line-height:1;pointer-events:none;filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000);';
         el.appendChild(badge);
       }
 

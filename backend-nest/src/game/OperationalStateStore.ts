@@ -16,8 +16,10 @@
 import { createHash } from 'node:crypto';
 import { operationalObjectRepository, type OperationalObjectKind } from '../repositories';
 import { countryInitialProfiles } from '../repositories/country-initial-profile.repository';
+import { countryMilitaryReadinessIsEstimate, type CountryInitialProfile } from '../core/simulation/CountryInitialProfile';
 import type { MilitaryEpoch, MilitaryManpower } from '../core/simulation/MilitaryDoctrine';
 import { militaryManpower } from '../core/simulation/MilitaryDoctrine';
+import { combatAttrition } from '../core/simulation/MilitaryIndustry';
 import type { IndustrialProjectInput } from '../core/simulation/IndustrialCapacity';
 import {
   allocateFacilityProduction,
@@ -40,6 +42,7 @@ import {
   aggregateObjects,
   assignBootstrapIndividualWeapons,
   emptyOperationalState,
+  equipBootstrapForces,
   materializeUnitsForArmy,
   normalizeUnitState,
   repairLegacyBootstrapReadinessIfSafe,
@@ -48,6 +51,8 @@ import {
   seedFacilities,
   seedPersonnel,
   seedShips,
+  settleReadinessAnchor,
+  unitReadiness,
   UNIT_ORDER_DEFAULT,
   UNIT_ORDER_INFO,
   type ArmyOperationalState,
@@ -63,6 +68,7 @@ import {
   type ShipState,
   type WarFrontState,
 } from '../core/simulation/OperationalState';
+import { bootstrapPlayerForces } from '../core/simulation/PlayerForcesBootstrap';
 
 export interface OperationalStoreInputs {
   gameId: string;
@@ -78,6 +84,12 @@ export interface OperationalStoreInputs {
   universities(): number;
   /** Regioni della polity giocante (province, oggetti, costa). */
   regions(): SeedRegion[];
+  /**
+   * Regioni con i **fatti di seed** (paese/ISO, capitale) per il solo
+   * bootstrap del player. Assente ⇒ `regions()`: le partite legacy, NPC e
+   * strict non pagano una lettura della mappa che non usano.
+   */
+  bootstrapRegions?(): SeedRegion[];
   /** Oggetti `army` reali della mappa. */
   armyObjects(): SeedArmyInput[];
   /** Reparti totali dichiarati dal motore (`account.forces`). */
@@ -101,6 +113,18 @@ export interface OperationalStoreInputs {
   activity?(): number;
   /** Persiste i campi operativi delle armate sugli oggetti della mappa. */
   saveArmies(armies: ArmyOperationalState[]): void;
+  /**
+   * Mondo strict: gli inventari authored possiedono già l'inizializzazione,
+   * quindi il bootstrap dal profilo (mezzi, collocazione, prontezza) non si
+   * applica — resta il percorso legacy.
+   */
+  isStrictGame?(): boolean;
+  /**
+   * Scope **esplicito** del bootstrap del giocatore. `player` = nuovo profilo
+   * di terra (solo mondi non-strict e non già materializzati); assente o
+   * `legacy` = regole di sempre, compresi test, NPC e salvataggi esistenti.
+   */
+  playerBootstrapScope?(): 'player' | 'legacy' | undefined;
   onWarn?(label: string, error: unknown): void;
 }
 
@@ -115,6 +139,24 @@ const nonNegative = (value: unknown): number => {
   const number = Number(value);
   return Number.isFinite(number) && number > 0 ? number : 0;
 };
+
+/**
+ * Ancora di prontezza iniziale dai dati del profilo, in scala 0…1.
+ *
+ * Solo una sezione militare **stimata** porta una misura del paese. Il fallback
+ * deterministico ripete gli stessi valori per ogni paese: ancorarvi i reparti
+ * fabbricherebbe una carenza di prontezza al primo turno per chi non ne ha una,
+ * quindi lì l'ancora resta assente (comportamento identico a prima del ramo).
+ */
+function bootstrapReadinessAnchor(
+  profile: CountryInitialProfile | null | undefined,
+  military: { readinessPct?: number } | undefined,
+): number | undefined {
+  if (!countryMilitaryReadinessIsEstimate(profile)) return undefined;
+  const declared = Number(military?.readinessPct);
+  if (!Number.isFinite(declared)) return undefined;
+  return Math.max(0, Math.min(100, declared)) / 100;
+}
 
 /**
  * MILITARY/WARFRONT INTEGRITY P0-2 — fattore di consumo dell'ordine in corso.
@@ -139,6 +181,12 @@ function orderConsumptionFactor(unit: MilitaryUnitState, front: WarFrontState | 
 export class OperationalStateStore {
   private state: OperationalStateSnapshot | null = null;
   private seeding = false;
+  /**
+   * La lettura dal repository è fallita? `read()` resta resiliente (snapshot
+   * vuoto, come prima), ma chi deve **decidere** — il marcatore del bootstrap —
+   * non può leggere un guasto come «partita legacy»: lo chiede a questo flag.
+   */
+  private readFailed = false;
   /** Esito della verifica del seed, memorizzato: una query sola per sessione. */
   private seedChecked = false;
   private seedDone = false;
@@ -177,6 +225,7 @@ export class OperationalStateStore {
         }
       }
     } catch (error) {
+      this.readFailed = true;
       this.warn('lettura stato oggetti non disponibile', error);
     }
     snapshot.facilities.sort((a, b) => String(a.id).localeCompare(String(b.id)));
@@ -198,6 +247,7 @@ export class OperationalStateStore {
    */
   invalidate(): void {
     this.state = null;
+    this.readFailed = false;
     this.seedChecked = false;
     this.seedDone = false;
   }
@@ -232,7 +282,8 @@ export class OperationalStateStore {
       const polityId = this.inputs.playerPolityId();
       const epoch = this.inputs.epoch();
       const doctrine = this.inputs.manpower();
-      const initialMilitary = countryInitialProfiles.get(this.inputs.gameId, polityId)?.military;
+      const initialProfile = countryInitialProfiles.get(this.inputs.gameId, polityId);
+      const initialMilitary = initialProfile?.military;
       const liveUnits = snapshot.units.filter(unit => String(unit.polityId) === String(polityId));
       const hasLiveMilitary = liveUnits.length > 0 || snapshot.ships.length > 0;
       const regions = this.inputs.regions();
@@ -298,24 +349,95 @@ export class OperationalStateStore {
       // missing sentinel without rematerializing soldiers from the profile.
       const units = [...snapshot.units];
       let bootstrapDepot = depot;
-      const seededArmies = armies.map(army => {
+      // Nuovo bootstrap dal profilo: nessuno stato militare vivo. Solo qui i
+      // mezzi del profilo raggiungono i reparti, che stanno in province vere.
+      // I mondi **strict** hanno inventari authored che possiedono già
+      // l'inizializzazione: lì il bootstrap dal profilo non si applica.
+      const strict = Boolean(this.inputs.isStrictGame?.());
+      const bootstrapFromProfile = !hasLiveMilitary && Boolean(initialMilitary) && !strict;
+      // Il nuovo profilo del giocatore è opt-in **esplicito**: solo la sessione
+      // non-strict lo dichiara. Strict, NPC e test che costruiscono lo store
+      // direttamente restano sul vecchio percorso.
+      const playerBootstrap = bootstrapFromProfile && this.inputs.playerBootstrapScope?.() === 'player';
+      // I fatti di seed (paese/ISO, capitale) servono **solo** a questo ramo:
+      // le letture normali non rileggono tutta la mappa.
+      const seedRegions = playerBootstrap
+        ? (this.inputs.bootstrapRegions?.() ?? regions)
+        : regions;
+      // Marcatore durevole: solo la partita nata col nuovo bootstrap tiene
+      // fuori aerei, missili strategici, droni e naviglio di supporto dalla
+      // creazione di reparti di terra. I salvataggi vecchi non ce l'hanno e
+      // non cambiano comportamento. `authored` in economia legacy non ha un
+      // inventario militare separato: la protezione reale è `strict` sopra,
+      // più lo stato già materializzato (`hasLiveMilitary`).
+      if (playerBootstrap) personnel.playerForcesBootstrap = 'land';
+      const materialized = armies.map(army => {
         const existing = liveUnits.filter(unit => String(unit.armyId) === String(army.id));
-        if (hasLiveMilitary) return aggregateArmyFromUnits({ ...army, legacyDerived: false }, existing);
-        const materialized = materializeUnitsForArmy({
+        if (hasLiveMilitary) {
+          // L'aggregato dell'armata è già la somma dei reparti vivi: non si
+          // ri-aggregà da `units: []` (azzererebbe uomini e formazioni legacy).
+          return {
+            army: aggregateArmyFromUnits({ ...army, legacyDerived: false }, existing),
+            units: [] as MilitaryUnitState[],
+            aggregated: true,
+          };
+        }
+        const created = materializeUnitsForArmy({
           army, epoch, date, polityId, existing: [],
           ...(initialMilitary && army.formations > 0 ? { establishmentPersonnel: army.personnel / army.formations } : {}),
         });
+        if (playerBootstrap) {
+          // Il profilo nuovo distribuisce uomini, armi e mezzi in un solo
+          // passaggio sul paese: qui i reparti nascono ancora vuoti.
+          return { army, units: created, aggregated: false };
+        }
         // Bootstrap del paese: la dotazione del profilo raggiunge i reparti
         // iniziali invece di restare in deposito. Uomini e armi nascono
         // insieme; l'invariante deposito + assegnato resta intatta. I reparti
         // creati durante la partita restano `forming` finché non equipaggiati.
         const seeded = assignBootstrapIndividualWeapons({
-          units: materialized, declaredStatus: army.status, depot: bootstrapDepot, epoch,
+          units: created, declaredStatus: army.status, depot: bootstrapDepot, epoch, date,
         });
         bootstrapDepot = seeded.depot;
-        units.push(...seeded.units);
-        return aggregateArmyFromUnits(army, seeded.units);
+        return { army, units: seeded.units, aggregated: false };
       });
+      if (bootstrapFromProfile) {
+        const readinessAnchor = bootstrapReadinessAnchor(initialProfile, initialMilitary);
+        const equipped = playerBootstrap
+          ? bootstrapPlayerForces({
+            units: materialized.flatMap(item => item.units),
+            epoch,
+            depot: bootstrapDepot,
+            regions: seedRegions,
+            countryId: polityId,
+            date,
+            scope: 'player',
+            // Lo stato `forming` dei reparti appena materializzati è solo
+            // l'assenza di fucili: la dichiarazione vera è quella dell'armata.
+            declaredStatusById: Object.fromEntries(materialized.flatMap(item => (
+              item.units.map(unit => [String(unit.id), item.army.status] as const)
+            ))),
+            ...(readinessAnchor === undefined ? {} : { readinessTarget: readinessAnchor }),
+          })
+          // Mezzi pesanti per categoria d'organico, collocazione in province reali
+          // e prontezza dichiarata dal paese: un solo passaggio sull'intero paese,
+          // così la distribuzione non dipende dall'ordine delle armate.
+          : equipBootstrapForces({
+            units: materialized.flatMap(item => item.units),
+            epoch,
+            depot: bootstrapDepot,
+            regions: this.inputs.regions(),
+            date,
+            ...(readinessAnchor === undefined ? {} : { readinessAnchor }),
+          });
+        bootstrapDepot = equipped.depot;
+        const byId = new Map(equipped.units.map(unit => [String(unit.id), unit]));
+        for (const item of materialized) item.units = item.units.map(unit => byId.get(String(unit.id)) || unit);
+      }
+      const seededArmies = materialized.map(item => item.aggregated
+        ? item.army
+        : aggregateArmyFromUnits(item.army, item.units));
+      for (const item of materialized) units.push(...item.units);
       personnel.unitRegistryPolities = [...new Set([String(polityId), ...units.map(unit => String(unit.polityId || polityId))])].sort();
       const rows: Array<{ kind: OperationalObjectKind; id: string; data: Record<string, unknown> }> = [
         { kind: 'personnel', id: polityId, data: personnel as unknown as Record<string, unknown> },
@@ -477,6 +599,33 @@ export class OperationalStateStore {
   }
 
   /**
+   * Base **strutturale** (pace) dei soli reparti **già persistiti**, senza
+   * materializzare nulla. Stessa aritmetica di `baseMilitaryNeedsForPolity`, ma
+   * sulla fotografia letta dal DB: `null` quando la polity non ha reparti
+   * persistiti (il chiamante ricade sul percorso legacy).
+   */
+  persistedStructuralMilitaryNeeds(polityId: string): MaterialNeeds | null {
+    const snapshot = this.read();
+    const hasUnits = snapshot.units.some(unit => String(unit.polityId) === String(polityId));
+    if (!hasUnits) return null;
+    return this.militaryNeedsOf(false, polityId, snapshot);
+  }
+
+  /**
+   * Fabbisogno **del periodo** (`Σ monthlyNeeds × orderFactor`) dei soli
+   * reparti **già persistiti**, senza materializzare nulla: la stessa cifra che
+   * il tick sottrae e che l'allarme dei rifornimenti confronta con le scorte.
+   * `null` quando la polity non ha reparti persistiti (il chiamante ricade sul
+   * percorso legacy o sulla base strutturale).
+   */
+  persistedPeriodMilitaryNeeds(polityId: string): MaterialNeeds | null {
+    const snapshot = this.read();
+    const hasUnits = snapshot.units.some(unit => String(unit.polityId) === String(polityId));
+    if (!hasUnits) return null;
+    return this.militaryNeedsOf(true, polityId, snapshot);
+  }
+
+  /**
    * Base **strutturale** del fabbisogno militare: gli stessi reparti e le stesse
    * armate, ma **senza** il coefficiente d'ordine (`UNIT_ORDER_INFO`). È il
    * fabbisogno di pace che dimensiona i magazzini: la guerra consuma di più, non
@@ -486,8 +635,10 @@ export class OperationalStateStore {
     return this.militaryNeedsOf(false);
   }
 
-  private militaryNeedsOf(applyOrderFactor: boolean, polityId?: string): MaterialNeeds {
-    const snapshot = this.snapshot();
+  private militaryNeedsOf(applyOrderFactor: boolean, polityId?: string, from?: OperationalStateSnapshot): MaterialNeeds {
+    // `from` è la fotografia **già letta** (letture pure): chi non deve
+    // materializzare passa il risultato di `read()`, gli altri lo snapshot.
+    const snapshot = from ?? this.snapshot();
     // P4 — il fabbisogno è **per polity**: senza filtro resterebbe player-only
     // (le unità NPC non devono entrare nel conto del giocatore e viceversa).
     const forPolity = String(polityId ?? this.inputs.playerPolityId());
@@ -811,6 +962,28 @@ export class OperationalStateStore {
     operationalObjectRepository.upsert(this.inputs.gameId, 'personnel', this.inputs.playerPolityId(), personnel as unknown as Record<string, unknown>);
   }
 
+  /**
+   * Riallinea l'ancora di prontezza iniziale alla scorta **definitiva**.
+   *
+   * La firma canonica include lo stock materiale. Il bootstrap materializza i
+   * reparti **prima** di seminare le scorte (la capacità di stoccaggio nasce dai
+   * reparti reali), quindi la firma catturata in quel momento vede ancora una
+   * scorta non seminata: senza questo riallineamento la stima di prontezza del
+   * Dossier verrebbe invalidata al primo turno. Tocca solo un'ancora già
+   * catturata (partita alla data di inizio): nessun salvataggio in corso cambia.
+   */
+  refreshInitialReadinessSignature(): void {
+    if (!this.state) return;
+    const personnel = this.state.personnel as InitialReadinessPersonnel;
+    if (!personnel.initialReadinessSignature) return;
+    personnel.initialReadinessSignature = this.readinessSignature(this.state);
+    try {
+      operationalObjectRepository.upsert(this.inputs.gameId, 'personnel', this.inputs.playerPolityId(), personnel as unknown as Record<string, unknown>);
+    } catch (error) {
+      this.warn('ancora di prontezza iniziale non aggiornata', error);
+    }
+  }
+
   initialReadinessUnchanged(): boolean {
     const snapshot = this.snapshot();
     const signature = (snapshot.personnel as InitialReadinessPersonnel).initialReadinessSignature;
@@ -905,6 +1078,22 @@ export class OperationalStateStore {
   }
 
   /**
+   * La partita ha davvero usato il nuovo bootstrap del player (marcatore
+   * persistito)? Strict, NPC e salvataggi precedenti rispondono `false`.
+   *
+   * **Senza ripiego**: se lo stato o il marcatore non sono leggibili l'errore
+   * risale. Una lettura fallita non è un salvataggio vecchio, e non deve far
+   * armare la terra con l'aviazione per errore.
+   */
+  usesPlayerForcesBootstrap(): boolean {
+    const snapshot = this.read();
+    if (this.readFailed) {
+      throw new Error('marcatore del bootstrap non leggibile: stato degli oggetti non disponibile');
+    }
+    return snapshot.personnel?.playerForcesBootstrap === 'land';
+  }
+
+  /**
    * P5 — personale persistente per polity senza trasformare lo snapshot in una
    * mappa. Il player usa la cache canonica; una polity foreign viene letta per
    * id dal DB e, se assente, resta `null` (il seed lazy appartiene al chiamante).
@@ -947,6 +1136,37 @@ export class OperationalStateStore {
    */
   persistedUnits(): MilitaryUnitState[] {
     return this.read().units.map(unit => ({ ...unit }));
+  }
+
+  /**
+   * Attrito sull'equipaggiamento dei **reparti** di una polity. Una sola
+   * authority: l'insieme globale su cui si scrive è quello dello store
+   * (`snapshot()`, che semina il paese al primo accesso), non una lettura
+   * grezza di `persistedUnits()` fatta **prima** del seed. Così `saveUnits`
+   * riscrive esattamente le stesse righe che ha appena letto: nessun reparto
+   * seminato sparisce e l'aggregato delle armate resta la somma dei reparti.
+   *
+   * Restituisce i pezzi perduti (`combatAttrition` di catalogo, ordine stabile
+   * per id) e ricalcola la prontezza dei reparti toccati. Non inventa pezzi e
+   * non tocca le altre polity.
+   */
+  attritUnits(input: { polityId: string; intensity: number; date?: string }): { lost: number } {
+    const snapshot = this.snapshot();
+    const epoch = this.inputs.epoch();
+    const date = input.date ?? this.inputs.currentDate();
+    const polityId = String(input.polityId);
+    let lost = 0;
+    const next = snapshot.units.map(unit => {
+      if (String(unit.polityId) !== polityId) return unit;
+      const attrition = combatAttrition(unit.equipment || {}, input.intensity);
+      if (attrition.lost <= 0) return unit;
+      lost += attrition.lost;
+      const updated = { ...unit, equipment: attrition.units };
+      return { ...updated, readiness: unitReadiness({ unit: updated, epoch, date }) };
+    });
+    if (lost <= 0) return { lost: 0 };
+    this.saveUnits(next);
+    return { lost };
   }
 
   /** Reparti di una armata: la somma dell'aggregato dell'armata. */
@@ -992,7 +1212,11 @@ export class OperationalStateStore {
   saveUnits(items: readonly MilitaryUnitState[]): void {
     const snapshot = this.snapshot();
     const previous = snapshot.units;
-    snapshot.units = [...items].sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    // Nessuna ancora morta sulle righe: un'ancora già converguta (≥ 24 mesi dal
+    // bootstrap) si stacca nella stessa scrittura che ricalcola la prontezza.
+    const date = this.inputs.currentDate();
+    snapshot.units = items.map(unit => settleReadinessAnchor(unit, date))
+      .sort((a, b) => String(a.id).localeCompare(String(b.id)));
     this.persist('unit', snapshot.units);
     this.markUnitRegistries(snapshot, previous);
     const playerPolityId = String(this.inputs.playerPolityId());
@@ -1027,7 +1251,9 @@ export class OperationalStateStore {
   }): void {
     const snapshot = this.snapshot();
     if (input.personnel) snapshot.personnel = input.personnel;
-    snapshot.units = [...input.units].sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    const date = this.inputs.currentDate();
+    snapshot.units = input.units.map(unit => settleReadinessAnchor(unit, date))
+      .sort((a, b) => String(a.id).localeCompare(String(b.id)));
     if (input.fronts) snapshot.fronts = [...input.fronts].sort((a, b) => String(a.id).localeCompare(String(b.id)));
     const playerPolityId = String(this.inputs.playerPolityId());
     const byArmy = new Map<string, MilitaryUnitState[]>();

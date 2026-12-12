@@ -98,6 +98,16 @@ export function governmentSalienceContext(snapshot: VerifiedWorldSnapshot): Gove
   const coverage: number[] = [];
   for (const resource of ['fuel', 'weapons'] as const) {
     const stock = finite(snapshot.military.supply.stock?.[resource]);
+    if (stock === undefined || stock < 0) continue;
+    // Round 2 — Quando il motore fornisce il fabbisogno **del periodo** (la
+    // cifra che il tick sottrae davvero), la copertura si misura su quello:
+    // prompt e segnali leggono la stessa grandezza anche in guerra. Senza il
+    // dato si resta sui `monthlyNeeds` registrati (base strutturale, come prima).
+    const periodTotal = finite(snapshot.military.supply.periodNeeds?.[resource]);
+    if (periodTotal !== undefined && periodTotal > 0) {
+      coverage.push(stock / periodTotal);
+      continue;
+    }
     const needs = consumers.map(consumer => {
       const demand = consumer.monthlyNeeds;
       return demand && typeof demand === 'object' ? finite((demand as Record<string, unknown>)[resource]) : undefined;
@@ -105,7 +115,7 @@ export function governmentSalienceContext(snapshot: VerifiedWorldSnapshot): Gove
     // Canonical ships consume monthlyFuel, not land monthlyNeeds or weapons.
     // Missing ship fuel cannot invalidate an independently known weapons bill.
     if (resource === 'fuel') needs.push(...snapshot.military.ships.map(ship => finite(ship.raw.monthlyFuel)));
-    if (stock === undefined || stock < 0 || !needs.length || needs.some(need => need === undefined || need < 0)) continue;
+    if (!needs.length || needs.some(need => need === undefined || need < 0)) continue;
     const total = (needs as number[]).reduce((sum, need) => sum + need, 0);
     if (total > 0) coverage.push(stock / total);
   }

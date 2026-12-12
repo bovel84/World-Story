@@ -10,6 +10,7 @@ import type { ChartDataInput } from './advisorCharts';
 import type { GovernmentVisualSnapshot, MapFocusVisual } from './governmentVisual';
 import { CouncilRoomBoard } from './CouncilRoomBoard';
 import { ActDraftPanel } from './ActDraftPanel';
+import { CouncilProposalCard, councilRosterStanceLabel, councilRosterStateLabel, type CouncilProposalCardMemory } from './CouncilProposalCard';
 import { SeatCanvas } from './SeatCanvas';
 import { ProposalComparison } from './ProposalComparison';
 import { seatRoads } from './seatProposals';
@@ -36,7 +37,7 @@ import { CABINET_SEATS, type CabinetSeat } from './seatDecisionBoards';
 import { useGameStore } from '../../stores';
 import { useSimulationStore } from '../../stores/simulationRuntime';
 import { useGovernmentCompactLayout } from '../../hooks/useIsMobile';
-import { gameApi, ministerApi, type CabinetSessionView, type CouncilIssue, type GovernmentFollowUpView, type GovernmentSituationView } from '../../services/api';
+import { gameApi, ministerApi, type CabinetSessionView, type CouncilIssue, type CouncilProposalContextView, type CouncilProposalView, type GovernmentFollowUpView, type GovernmentSituationView } from '../../services/api';
 import type { WorkDeclarationInput } from './cabinetOrder';
 import './councilRoom.css';
 
@@ -48,11 +49,16 @@ export interface GovernmentOfficeProps {
   sessionLoading?: boolean;
   sessionError?: string | null;
   onQueueOrder?: (text: string, work?: WorkDeclarationInput, signatureKey?: string) => Promise<boolean>;
+  /**
+   * WS-CONSIGLIO-INTERFACCIA — rilettura canonica della coda dopo la firma
+   * della proposta. Non accoda: la scheda non usa `onQueueOrder`.
+   */
+  onRefreshPendingActions?: () => Promise<void>;
   pendingActions: Array<{ id: string; text: string }>;
   nationalName: string;
   currentDate?: string | null;
   currentTurn?: number | null;
-  onWithdrawOrder: (id: string) => void;
+  onWithdrawOrder: (id: string) => void | Promise<void>;
   pictureSources: NationOperatingPictureSources;
   worldMapAssets?: import('../../services/api').WorldMapAssetsPayload | null;
   visualSnapshot?: GovernmentVisualSnapshot;
@@ -66,7 +72,7 @@ interface RoomDraft extends ProposalActDraft {
 }
 
 export function GovernmentOffice({ open, onClose, gameId, session,
-  onQueueOrder, pendingActions, nationalName, currentDate = null, currentTurn = null, onWithdrawOrder, pictureSources, worldMapAssets, visualSnapshot, onFocusMap }: GovernmentOfficeProps) {
+  onQueueOrder, onRefreshPendingActions, pendingActions, nationalName, currentDate = null, currentTurn = null, onWithdrawOrder, pictureSources, worldMapAssets, visualSnapshot, onFocusMap }: GovernmentOfficeProps) {
   const branchId = useSimulationStore(state => state.state?.branchId ?? null);
   const history = useGameStore(state => state.history);
   const isMobile = useGovernmentCompactLayout();
@@ -87,6 +93,15 @@ export function GovernmentOffice({ open, onClose, gameId, session,
   draftsRef.current = drafts;
   const [inputs, setInputs] = useState<Record<string, string>>({});
   const [target, setTarget] = useState<CabinetSeat | 'council'>('council');
+  // La proposta del Tesoro vive nel server: qui se ne conserva solo la vista
+  // restituita dalla scheda, così il roster legge lo STESSO stato (niente
+  // memoria locale parallela della proposta).
+  const [tesoroProposal, setTesoroProposal] = useState<CouncilProposalView | null>(null);
+  const [tesoroContext, setTesoroContext] = useState<CouncilProposalContextView | null>(null);
+  const [tesoroRefresh, setTesoroRefresh] = useState(0);
+  // La scheda del Tesoro cambia posto (home ↔ seduta) senza perdere la firma
+  // esatta; la memoria è per scope e il padre la pota al cambio di scope.
+  const tesoroMemoryRef = useRef<CouncilProposalCardMemory>({ records: new Map() });
   const [busy, setBusy] = useState(false);
   const [speaking, setSpeaking] = useState<CabinetSeat | null>(null);
   const [streamText, setStreamText] = useState('');
@@ -141,6 +156,17 @@ export function GovernmentOffice({ open, onClose, gameId, session,
     setRooms({}); setDrafts({}); setInputs({}); setActiveId(null);
   }, [scopeKey, memoryKey]);
   useEffect(() => { originRef.current = { scopeKey, memoryScope, memoryKey, date: currentDate, turn: currentTurn }; }, [scopeKey, memoryScope, memoryKey, currentDate, currentTurn]);
+  // Un cambio di partita/ramo/turno/mandato non conserva né posizione né
+  // ricevuta di un altro scope: il Registro riparte dalla lettura nuova.
+  useEffect(() => {
+    setTesoroProposal(null);
+    setTesoroContext(null);
+    setTesoroRefresh(0);
+    const keep = `${gameId}|tesoro|${scopeKey}`;
+    for (const key of tesoroMemoryRef.current.records.keys()) {
+      if (key !== keep) tesoroMemoryRef.current.records.delete(key);
+    }
+  }, [gameId, scopeKey]);
 
   const picture = useMemo(() => nationalOperatingPicture(nationOperatingPictureInput(pictureSources)), [pictureSources]);
   // WS-GOV-ADVISOR-HUB P11 — Le stesse fonti del dossier per le figure del Consulente:
@@ -431,6 +457,20 @@ export function GovernmentOffice({ open, onClose, gameId, session,
   }, [activeRoom, failedTurn, busy, runRound]);
 
   const locked = busy || Boolean(signatureRef.current);
+  /** Il ritiro passa dal motore e poi rilegge lo stesso scope (coda + prove). */
+  const withdrawOrder = async (id: string): Promise<void> => {
+    await Promise.resolve(onWithdrawOrder(id));
+    await onRefreshPendingActions?.();
+    setTesoroRefresh(token => token + 1);
+  };
+  const tesoroOpening = activeRoom?.initiatorMinister === 'tesoro' ? (
+    <div className="council-room-opening" data-opening="tesoro-measure">
+      <CouncilProposalCard open={open} gameId={gameId} seat="tesoro" scopeKey={scopeKey}
+        refreshToken={tesoroRefresh} memory={tesoroMemoryRef.current}
+        onRefreshPendingActions={onRefreshPendingActions}
+        onProposalChange={setTesoroProposal} onContextChange={setTesoroContext} />
+    </div>
+  ) : null;
   const board = activeRoom && <CouncilRoomBoard room={activeRoom} busy={locked} canPrepare={!draft?.signatureAttempted && councilCanPrepare(activeRoom)}
     onConfirm={confirm} onExclude={label => {
       if (locked || operationRef.current) return;
@@ -464,7 +504,7 @@ export function GovernmentOffice({ open, onClose, gameId, session,
 
   return <AccessibleDialog open={open} onClose={onClose} closeOnEscape={!sheetOpen} closeOnBackdrop={!sheetOpen}
     className={`suggestions-content government-office council-office ${activeRoom ? 'government-room-active' : 'government-home'}`} overlayClassName="government-office-overlay" ariaLabelledBy="government-office-title">
-    {activeRoom ? <CouncilRoomView key={activeRoom.id} room={activeRoom} evidenceIndex={evidenceIndex} onFocusEvidence={(seat, card) => setFocusedEvidence({ seat, card })} nationalName={nationalName}
+    {activeRoom ? <CouncilRoomView key={activeRoom.id} room={activeRoom} evidenceIndex={evidenceIndex} opening={tesoroOpening} onFocusEvidence={(seat, card) => setFocusedEvidence({ seat, card })} nationalName={nationalName}
       currentDate={currentDate} visualSnapshot={visualSnapshot} onFocusMap={onFocusMap} isMobile={isMobile} busy={locked} speaking={speaking} streamText={streamText} input={inputs[activeRoom.id] ?? ''}
       target={target} onInput={text => setInputs(previous => ({ ...previous, [activeRoom.id]: text }))} onTarget={setTarget} onSend={send}
       onInterrupt={() => { interrupt(); setNotice('Intervento interrotto. La Tavola conserva solo le risposte concluse.'); }} onConvene={convene}
@@ -485,11 +525,16 @@ export function GovernmentOffice({ open, onClose, gameId, session,
         <div className="council-head"><h2 className="council-title" id="government-office-title">Governo</h2>
           <p className="council-sub">Il Consulente propone le prossime mosse. Scegli cosa discutere al Consiglio.</p></div>
       </div>
+      <CouncilProposalCard open={open} gameId={gameId} seat="tesoro" scopeKey={scopeKey}
+        refreshToken={tesoroRefresh} memory={tesoroMemoryRef.current}
+        onRefreshPendingActions={onRefreshPendingActions}
+        onProposalChange={setTesoroProposal} onContextChange={setTesoroContext} />
       <section className="government-advisor" aria-label="Il Primo Consulente">
         <h3 className="government-advisor-heading">IL PRIMO CONSULENTE</h3>
         <AdvisorChat gameId={gameId} chartData={advisorChartData} scopeKey={scopeKey} onOpenIssue={openIssue} currentTurn={currentTurn ?? 0} visualSnapshot={visualSnapshot} onFocusMap={onFocusMap} />
       </section>
-      <OrderRegister orders={pendingActions} nationalName={nationalName} date={currentDate} onWithdraw={onWithdrawOrder} />
+      <OrderRegister orders={pendingActions} treasuryActs={tesoroContext?.treasuryActs} proposals={tesoroContext?.proposals}
+        nationalName={nationalName} date={currentDate} scopeKey={scopeKey} onWithdraw={withdrawOrder} />
       {Object.values(rooms).filter(candidate => candidate.scopeKey === scopeKey).map(candidate => <button type="button" key={candidate.id} className="council-room-resume" onClick={() => { setTarget('council'); setActiveId(candidate.id); }}>
         Riprendi seduta · {candidate.topic || seatSpeaker(candidate.initiatorMinister)} · {candidate.participants.length} ministri
       </button>)}
@@ -499,10 +544,17 @@ export function GovernmentOffice({ open, onClose, gameId, session,
           {CABINET_SEATS.map(seat => {
             const state = pictureSources.brief?.cabinet.find(entry => entry.seat === seat)?.state ?? 'available';
             const label = seatSpeaker(seat);
+            // Il Tesoro mostra lo stato della proposta CORRENTE letto dal
+            // server, non un'etichetta locale indipendente.
+            const proposalState = seat === 'tesoro' ? councilRosterStateLabel(tesoroProposal) : null;
+            // P1 — la posizione del ministro viene dallo STESSO journal della
+            // proposta: accanto allo stato, senza sostituirlo.
+            const proposalStance = seat === 'tesoro' ? councilRosterStanceLabel(tesoroProposal) : null;
             return <li key={seat}>
-              <button type="button" className="cabinet-pick government-roster-seat" data-seat={seat} data-state={state} title={`Apri la seduta con il ${label}`} onClick={() => startRoom(seat)}>
+              <button type="button" className="cabinet-pick government-roster-seat" data-seat={seat} data-state={state} data-proposal-status={seat === 'tesoro' ? tesoroProposal?.status ?? undefined : undefined} title={`Apri la seduta con il ${label}`} onClick={() => startRoom(seat)}>
                 <span className="government-roster-name">{label}</span>
-                <span className={`government-roster-state council-state-${state}`}>{state === 'engaged' ? 'sul tavolo' : 'disponibile'}</span>
+                <span className={`government-roster-state council-state-${state}`}>{proposalState ?? (state === 'engaged' ? 'sul tavolo' : 'disponibile')}</span>
+                {proposalStance && <span className="government-roster-stance">{proposalStance}</span>}
               </button>
             </li>;
           })}

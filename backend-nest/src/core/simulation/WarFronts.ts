@@ -557,6 +557,7 @@ export function resolveFront(input: {
       const readinessAfter = personnelAfter <= 0 ? 0 : unitReadiness({
         unit: { ...unit, personnel: personnelAfter, equipment: attrition.units, status },
         epoch: input.epoch,
+        date: input.date,
       });
       return {
         unitId: String(unit.id),

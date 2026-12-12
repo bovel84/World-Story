@@ -88,4 +88,63 @@ describe('nationDossier (G5-A)', () => {
     expect(normalizeResources(null)).toBeNull();
     expect(normalizeResources('x')).toBeNull();
   });
+
+  it('conserva il debito netto/lordo e le voci del bilancio ordinario', () => {
+    // Review 3b: il Dossier legge il netto e le voci del bilancio da
+    // `resources`, non dal conto: se la normalizzazione li scarta, il Dossier
+    // non può mostrare né il netto né gli extra/interessi.
+    const flat = normalizeResources({
+      stock: { money: 22.31 },
+      debt: 1249.14, debtGross: 1249.14, debtNet: 1226.83,
+      budget: {
+        primaryRevenue: 40, extraRevenue: 0.59, totalRevenue: 40.59,
+        primaryExpenses: 41, interest: 0.2, totalExpenses: 41.2, monthlyBalance: -0.61,
+      },
+    });
+    expect(flat?.debt).toBe(1249.14);
+    expect(flat?.debtGross).toBe(1249.14);
+    expect(flat?.debtNet).toBe(1226.83);
+    expect(flat?.budget).toEqual({
+      primaryRevenue: 40, extraRevenue: 0.59, totalRevenue: 40.59,
+      primaryExpenses: 41, interest: 0.2, totalExpenses: 41.2, monthlyBalance: -0.61,
+    });
+  });
+
+  it('non trasforma booleani, liste o stringhe vuote in zero', () => {
+    // `Number(false)`, `Number([])` e `Number('   ')` valgono 0: coercizione
+    // che inventerebbe una tesoreria azzerata, un debito estinto o un bilancio
+    // a zero. Sono accettati solo numeri finiti e stringhe numeriche non vuote;
+    // le stringhe numeriche con spazi attorno restano leggibili.
+    const flat = normalizeResources({
+      stock: { money: false, food: [], clothing: '   ', weapons: true, fuel: '', research: ' 150 ' },
+      debt: false, debtGross: [], debtNet: ' 1226.83 ',
+      debts: [{ id: 'debt-1', label: 'Titolo', principal: 4.2 }],
+      budget: {
+        primaryRevenue: false, extraRevenue: '0.59', totalRevenue: ' ',
+        primaryExpenses: [], interest: null, totalExpenses: '41.2', monthlyBalance: '',
+      },
+    });
+    expect(flat?.money).toBeUndefined();
+    expect(flat?.food).toBeUndefined();
+    expect(flat?.clothing).toBeUndefined();
+    expect(flat?.weapons).toBeUndefined();
+    expect(flat?.fuel).toBeUndefined();
+    expect(flat?.research).toBe(150);
+    expect(flat?.debt).toBeUndefined();
+    expect(flat?.debtGross).toBeUndefined();
+    expect(flat?.debtNet).toBe(1_226.83);
+    expect(flat?.debts).toHaveLength(1);
+    // Nessuno zero riempito: restano solo le due voci davvero numeriche.
+    expect(flat?.budget).toEqual({ extraRevenue: 0.59, totalExpenses: 41.2 });
+  });
+
+  it('non inventa zeri per netto o voci di bilancio mancanti o non finite', () => {
+    const missing = normalizeResources({ stock: { money: 1 }, debt: 5, debtNet: 'x' });
+    expect(missing?.debtNet).toBeUndefined();
+    expect(missing?.debtGross).toBeUndefined();
+    expect(missing?.budget).toBeUndefined();
+    // Una sola voce valida: si conserva quella, senza completare l’altra a 0.
+    const partial = normalizeResources({ budget: { extraRevenue: 0.59, interest: 'n/a' } });
+    expect(partial?.budget).toEqual({ extraRevenue: 0.59 });
+  });
 });

@@ -33,6 +33,13 @@ import type { NationSituationRecord } from '../core/government/NationSituation';
 import type { SimulationCatalog } from '../scenario/types';
 import type { PendingAction, OrderSettlementEntry } from './OrderExecutionService';
 import type { OrderExecutionService } from './OrderExecutionService';
+import {
+  canonicalTreasuryActOutcomes,
+  describeExecutedTreasuryAct,
+  describeRejectedTreasuryAct,
+  describeRetainedTreasuryAct,
+  type TreasuryActCloseOutcome,
+} from '../repositories/council-treasury-act.repository';
 import type { SimulationCoordinator } from './SimulationCoordinator';
 import type { DiplomacyService } from './DiplomacyService';
 import type { PlaybackService } from './PlaybackService';
@@ -93,6 +100,26 @@ export interface TurnPipelineContext {
   evaluateCrisis(advance?: boolean, periodDays?: number): any;
   settleOrderCosts(...args: any[]): any;
   orderFundingNotes(actions: PendingAction[]): string | null;
+  /**
+   * P1 Task C2b — atti tipizzati del Tesoro del lotto di chiusura, in sola
+   * lettura: `closableActionIds` hanno una firma già trascorsa,
+   * `retainedActionIds` sono da rimandare (zero giorni).
+   */
+  treasuryActBatch(
+    actionIds: readonly string[],
+    endDate: string,
+  ): { closableActionIds: string[]; retainedActionIds: string[] };
+  /**
+   * P1 Task C2b — esegue gli atti tipizzati dentro la transazione del turno.
+   * Ricevuta e stock sono scritti insieme; la cache RAM adotta la scorta.
+   */
+  closeTreasuryActs(
+    actionIds: readonly string[],
+    endDate: string,
+    turn: number,
+  ): TreasuryActCloseOutcome;
+  /** P1 C2b — la cache RAM della scorta torna all'authority DB (rollback). */
+  invalidatePlayerStockCache(): void;
   reconcileAcceptedMoves(...args: any[]): any;
   /** ARMY-MOVE: motivazioni esplicite per i movimenti accettati non eseguiti. */
   movementNotices(...args: any[]): string[];
@@ -564,9 +591,23 @@ export class TurnPipelineService {
       // Only *accepted player orders* can establish player involvement when the
       // event omits their country's name; unrelated world events stay excluded.
       const knownActionIds = new Set(actions.map(action => action.id));
+      // P1 Task C2b — un atto tipizzato del Tesoro non è una decisione che il
+      // modello può «accettare»: il suo esito è solo quello della chiusura
+      // canonica. Gli esiti del provider per questi ID non collegano eventi né
+      // chat, come non entrano nella stima generica.
+      const typedTreasuryActionIds = new Set(
+        actions.filter(action => this.ctx.orders.isTreasuryActAction(action.id)).map(action => action.id),
+      );
+      const isTypedTreasuryOutcome = (outcome: ActionOutcome): boolean => {
+        if (outcome.actionId && typedTreasuryActionIds.has(outcome.actionId)) return true;
+        if (outcome.actionId || !outcome.action) return false;
+        return actions.some(action =>
+          typedTreasuryActionIds.has(action.id) && action.text === outcome.action);
+      };
       const linkedPlayerEvents = new Set<string>(
         ((promptResult.actionOutcomes || []) as ActionOutcome[])
           .filter((outcome: ActionOutcome) => (outcome.status === 'accepted' || outcome.status === 'partial')
+            && !isTypedTreasuryOutcome(outcome)
             && ((!!outcome.actionId && knownActionIds.has(outcome.actionId))
               || actions.some(action => action.text === outcome.action)))
           .flatMap((outcome: ActionOutcome) => outcome.eventHeadlines || [])
@@ -617,6 +658,34 @@ export class TurnPipelineService {
       const economyBulletins = this.ctx.isStrictGame() || period.elapsedDays > 0 ? this.ctx.advanceWorldState(period.elapsedDays, period.end) : [];
       // Avanzamento dei progetti sempre rinfrescato, anche a tempo invariato.
       economyBulletins.push(...this.ctx.refreshProjectProgress(period.end));
+      // P1 Task C2b — l'atto **tipizzato** del Tesoro si esegue qui, nella
+      // stessa transazione dell'esito e PRIMA della cassa ordinaria: il lotto è
+      // quello reale della chiusura, l'ordine è ancora `processing` (la pulizia
+      // della coda arriva dopo) e l'importo è quello firmato. Un atto firmato
+      // oggi non si liquida a zero giorni: resta pendente e il suo ordine resta
+      // in coda per la prima chiusura che abbia davvero trascorso tempo.
+      const treasuryClose: TreasuryActCloseOutcome = this.ctx.isStrictGame() || actions.length === 0
+        ? { closed: [], retained: [], rejected: [] }
+        : this.ctx.closeTreasuryActs(actions.map(action => action.id), period.end, this.state.currentTurn);
+      const retainedTreasuryActionIds = new Set(treasuryClose.retained.map(act => act.actionId));
+      if (retainedTreasuryActionIds.size > 0) {
+        for (const item of actions) {
+          if (!retainedTreasuryActionIds.has(item.id)) continue;
+          item.status = 'pending';
+          item.deliveryStatus = 'queued';
+          item.executionStatus = 'not_started';
+        }
+        gameRepository.updatePendingActionStatus(
+          this.ctx.gameId, [...retainedTreasuryActionIds], 'pending',
+        );
+      }
+      // Cronaca dell'atto: solo i fatti della ricevuta, del rifiuto o del
+      // rinvio. Nessuna prosa del modello può descrivere questo pagamento.
+      const treasuryCloseNotes: string[] = [
+        ...treasuryClose.closed.filter(act => !act.replayed).map(act => describeExecutedTreasuryAct(act.receipt)),
+        ...treasuryClose.rejected.map(act => describeRejectedTreasuryAct(act)),
+        ...treasuryClose.retained.map(act => describeRetainedTreasuryAct(act)),
+      ];
       // La cassa segue le scelte del giocatore: gli ordini eseguiti in questo
       // periodo vengono regolati nella stessa transazione dell'esito.
       const orderCostSettlement = this.ctx.settleOrderCosts(
@@ -637,9 +706,13 @@ export class TurnPipelineService {
           polityName: this.ctx.publicPolityName(this.state.playerPolityId),
         });
       }
-      // Il punto storico della tesoreria va riscritto dopo la spesa ordinata.
-      if (orderCostSettlement.lines.length > 0) this.ctx.recordAccountSnapshot(period.end);
-      const economyEvents = autoJump ? [] : economyBulletins;
+      // Il punto storico della tesoreria va riscritto dopo la spesa ordinata e
+      // dopo l'atto tipizzato: senza, la serie del Dossier ignora la cassa che
+      // l'atto ha davvero prelevato.
+      if (orderCostSettlement.lines.length > 0 || treasuryClose.closed.length > 0) {
+        this.ctx.recordAccountSnapshot(period.end);
+      }
+      const economyEvents = autoJump ? [] : [...economyBulletins, ...treasuryCloseNotes];
 
       // Il salto viene deciso da UN'unica sequenza causale (la simulazione
       // datata sopra). Non aggiungere dopo la narrazione un secondo generatore
@@ -651,7 +724,9 @@ export class TurnPipelineService {
       // Every order is recorded against the same simulation turn. Their
       // individual result points at the shared outcome below instead of
       // triggering independent calendar jumps.
-      const actionRecords: ActionRecord[] = actions.map(item => ({
+      const committedActions = actions.filter(action =>
+        !retainedTreasuryActionIds.has(action.id));
+      const actionRecords: ActionRecord[] = committedActions.map(item => ({
         id: item.id,
         playerId: player.id,
         turn: this.state.currentTurn,
@@ -697,6 +772,18 @@ export class TurnPipelineService {
       const outcomes = this.ctx.outcomesByActionId(
         actions, promptResult.actionOutcomes, promptResult.convertedActions,
       );
+      // P1 Task C2b — l'esito di un atto tipizzato è solo quello della chiusura
+      // reale: `accepted` con i numeri della ricevuta, `rejected` con il codice
+      // stabile del rifiuto. Nessuna prosa del modello può fabbricarlo.
+      const actionTextById = new Map(actions.map(action => [action.id, action.text] as const));
+      for (const [actionId, fact] of canonicalTreasuryActOutcomes(treasuryClose)) {
+        outcomes.set(actionId, {
+          actionId,
+          action: actionTextById.get(actionId) || '',
+          status: fact.status,
+          summary: fact.summary,
+        });
+      }
       // DECISION-IMPACT: la contabilità già fatta dal motore (addebito per
       // ordine) viaggia con l'esito strutturato dell'ordine, così il client può
       // attribuire alla singola decisione un effetto misurabile senza dedurlo.
@@ -704,6 +791,15 @@ export class TurnPipelineService {
         (orderCostSettlement.entries || []).map((entry: OrderSettlementEntry) => [String(entry.actionId), entry]),
       );
       actions.forEach(item => {
+        // P1 Task C2b — un atto del Tesoro rimandato (firma senza giorno) non
+        // è concluso: resta in coda `pending` e nessun esito viene registrato.
+        if (retainedTreasuryActionIds.has(item.id)) {
+          item.status = 'pending';
+          item.deliveryStatus = 'queued';
+          item.executionStatus = 'not_started';
+          delete item.result;
+          return;
+        }
         const outcome = outcomes.get(item.id);
         const rejected = voided.find((result: any) => result.action === item.text);
         const outcomeStatus = outcome?.status || (rejected ? 'rejected' : undefined);
@@ -879,7 +975,7 @@ export class TurnPipelineService {
 
       // Esiti individuali durevoli: anche i preset legacy ricevono un record
       // esplicito (accepted + cronaca comune) invece di sparire con la coda.
-      gameRepository.addSimulationActionOutcomes(actions.map(action => ({
+      gameRepository.addSimulationActionOutcomes(committedActions.map(action => ({
         id: shortId(),
         runId: simulationRunId!,
         gameId: this.ctx.gameId,
@@ -894,15 +990,16 @@ export class TurnPipelineService {
       })));
 
       // Completed orders no longer belong to the future queue. Persist the
-      // removal only after their common result has been constructed.
-      gameRepository.removePendingActions(this.ctx.gameId, actions.map(item => item.id));
+      // removal only after their common result has been constructed. Un atto
+      // del Tesoro rimandato non viene consumato: la sua riga resta.
+      gameRepository.removePendingActions(this.ctx.gameId, committedActions.map(item => item.id));
       // Anche la coda viva perde gli ordini conclusi (MAP-COMPLETE-ACTIONS
       // P2/P3): la UI rilegge la coda autorevole dopo il salto, quindi se la
       // RAM conservasse gli ordini completati la lista si accumulerebbe turno
       // dopo turno. Stessa pulizia già fatta dal percorso in pausa
       // (`PlaybackService`), con lo stesso `replaceQueue`.
       this.ctx.orders.replaceQueue(this.ctx.orders.queue()
-        .filter(action => !actions.some(item => item.id === action.id)));
+        .filter(action => !committedActions.some(item => item.id === action.id)));
 
       // Advance turn and date
       this.state.currentTurn++;
@@ -1118,6 +1215,10 @@ export class TurnPipelineService {
       this.ctx.diplomacy.replaceFromJSON(relationshipsBeforeRun);
       this.state.actions = actionsBeforeRun;
       this.state.results = resultsBeforeRun;
+      // P1 Task C2b — la transazione ha annullato anche la chiusura dell'atto
+      // del Tesoro: la cache della scorta non può conservare una cassa che il
+      // DB non ha. Si scarta e la lettura successiva torna all'authority DB.
+      this.ctx.invalidatePlayerStockCache();
       if (simulationRunId) {
         gameRepository.finishSimulationRun(simulationRunId, 'failed', { error: e instanceof Error ? e.message : String(e) });
       }

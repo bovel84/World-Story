@@ -36,7 +36,8 @@ import type { NationSituationRecord } from './core/government/NationSituation';
 import { buildRealityAdvisorContext, buildRealityAdvisorPrompt, guardRealityAdvisorOutput, renderSignedActs, verifiedRequestCorrection, withAdvisorStrategicContext, withAdvisorRequestMode, isAdvisorAdditionalProposalsRequest, ADVISOR_FACT_POLICY, VERIFIED_FACT_POLICY, type RealityAdvisorContext } from './core/government/RealityAdvisor';
 import { compileNarrativeSituation, renderNarrativeContext, narrativeRoleForSeat } from './core/government/NarrativeContextCompiler';
 import { COUNCIL_ISSUE_PROTOCOL, MAX_BRIEFING_COUNCIL_ISSUES, parseCouncilIssues, serializeCouncilIssues } from './core/government/CouncilIssue';
-import { parseAdvisorResponse, serializeAdvisorResponse } from './core/government/AdvisorSituations';
+import { parseAdvisorResponse, serializeAdvisorResponse, type AdvisorResponse } from './core/government/AdvisorSituations';
+import { advisorBriefingEngine, buildPaxBriefingPrompt, parsePaxBriefing, PaxBriefingParseError, PAX_BRIEFING_SYSTEM, type PaxBriefingMemory } from './core/government/PaxBriefing';
 import { ADVISOR_BRIEFING_REPAIR_SYSTEM, developAdvisorBriefing, repairAdvisorBriefing } from './core/government/AdvisorBriefingRepair';
 import { buildConverterPrompt, parseConverterResponse, buildBatchConverterPrompt, parseBatchConverterResponse } from './prompts/converter';
 import { buildNarrationPrompt, parseNarrationResponse } from './prompts/narration';
@@ -50,6 +51,7 @@ import { buildNationalDecisionContext, buildActionElaborationGuard, buildMiniste
 import { SEAT_LABEL, CABINET_SEATS, type CabinetSeat } from './core/government/Cabinet';
 import { ministerDossierFrom } from './core/government/MinisterChat';
 import { buildMinisterDialogueBrief, composeMinisterDialoguePrompt, currentMinisterDialogueRequest, dialogueHistory, dialogueResponseIsNatural, fallbackMinisterDialogue, validateCouncilResponse, councilDialogueLogLine, CouncilMinisterUnavailableError, type MinisterDialogueBrief } from './core/government/MinisterDialogue';
+import { governmentReplyText, MinisterReplyUnusableError } from './core/government/MinisterReplyText';
 import {
   buildGovernmentStateBlock,
   buildGovernmentVoicePrompt,
@@ -69,6 +71,12 @@ import { DEFAULT_NARRATIVE_FLAGS, type NarrativeFlags } from './llm/narrativeFla
 interface GameData {
   /** Server-built request-local read model, never accepted from the HTTP client. */
   advisorContext?: RealityAdvisorContext;
+  /**
+   * WS-CONSULENTE-PAX §5.4 — memoria compatta del briefing: quello del turno
+   * precedente (continuità dei filoni) e quello già presentato in questo turno
+   * («altre proposte»). Arriva dal ramo, mai dal client.
+   */
+  advisorBriefingMemory?: { previous: PaxBriefingMemory | null; current: PaxBriefingMemory | null };
   polityHistoricalBaselines?: PolityHistoricalBaseline[];
   ministerDialogueSeat?: CabinetSeat;
   /** Request-local, server-derived identity; never serialized into deterministic world state. */
@@ -453,11 +461,24 @@ async function ministerDialogueResponse(brief: MinisterDialogueBrief, generate: 
   let response: string;
   try {
     response = await generate();
+    signal?.throwIfAborted();
+    // P0.1b — l'involucro si decodifica QUI, prima di ogni parsing verificato:
+    // altrimenti `parseCouncilIssues` legge la scheda con gli escape JSON, la
+    // scarta e la toglie dall'involucro: una proposta valida andrebbe persa.
+    // Una risposta vuota resta al validator esistente (`empty`, non `unusable`).
+    if (response.trim()) {
+      const publicText = governmentReplyText(response);
+      if (publicText === null) throw new MinisterReplyUnusableError(brief.seat);
+      response = publicText;
+    }
     if (snapshot) response = serializeCouncilIssues(parseCouncilIssues(snapshot, response, 'minister'));
     signal?.throwIfAborted();
   } catch (error) {
     signal?.throwIfAborted();
     if (error instanceof Error && error.name === 'AbortError') throw error;
+    // Una risposta illeggibile resta un errore tipizzato: la rotta risponde 502
+    // e non scrive prosa/JEV. Non è un guasto del provider da mascherare.
+    if (error instanceof MinisterReplyUnusableError) throw error;
     if (brief.council) {
       const line = councilDialogueLogLine(brief, 'provider_error', undefined, 0, 0);
       if (line) console.log(line);
@@ -1863,6 +1884,11 @@ export class PromptEngine {
     const factPolicy = isMinisterRequest(game, message) ? VERIFIED_FACT_POLICY : ADVISOR_FACT_POLICY;
     const correction = verifiedRequestCorrection(context.verifiedWorldSnapshot, message);
     if (correction) return correction;
+    // WS-CONSULENTE-PAX §5.5 — il briefing `pax` è una sola chiamata e precede
+    // la pipeline agenda/repair: quella resta raggiungibile solo con `legacy`.
+    if (context.mode === 'briefing' && !isMinisterRequest(game, message) && advisorBriefingEngine() === 'pax') {
+      return this.paxBriefing(game, context, message, vars, signal);
+    }
     const preset = await advisorPresetStyle(builder, game, message, history, vars);
     const prompt = buildRealityAdvisorPrompt(context, message, preset.history, preset.style, getJevConfig().enabled && game.ministerMemoryRequest ? 'minister' : 'advisor', game.ministerDialogueSeat);
     if (context.mode === 'briefing' && !isMinisterRequest(game, message)) {
@@ -1878,6 +1904,77 @@ export class PromptEngine {
     const response = await this.llm.generate('advisor', factPolicy, prompt, { temperature: 0.5, signal });
     return validatedAdvisorText(context, response.content,
       isMinisterRequest(game, message) ? undefined : proposalPrompt => this.repairAdvisorBriefing(proposalPrompt, signal), message);
+  }
+
+  /**
+   * WS-CONSULENTE-PAX §5.5 — il briefing nazionale in stile Pax Historia.
+   *
+   * Una sola chiamata (temperatura 0.7, `maxTokens` 8000 per il reasoning) con
+   * il prompt di `PaxBriefing.ts`, poi `parsePaxBriefing` e
+   * `serializeAdvisorResponse`: il contratto con la sessione non cambia.
+   *
+   * Fallback (§8bis D5): se il parsing fallisce si fa **un** secondo tentativo
+   * dello stesso prompt a 0.4; se fallisce ancora non si fanno altre chiamate e
+   * non si inventano schede — torna il brief deterministico del motore, senza
+   * ripubblicare le situazioni dei segnali (Ruling A). Un abort non ritenta mai.
+   *
+   * L'intro passa da `guardRealityAdvisorOutput`; se la guardia riscrive il
+   * testo, la versione protetta sostituisce solo la prosa e le schede `story`
+   * restano (D1). Nessun `briefingCoverage` e nessun repair: la guardia del
+   * briefing legacy scarterebbe ogni scheda non `signal`.
+   */
+  private async paxBriefing(
+    game: GameData, context: RealityAdvisorContext, message: string, vars: PromptVariables,
+    signal?: AbortSignal, onToken?: (charsSoFar: number) => void,
+  ): Promise<string> {
+    const snapshot = context.verifiedWorldSnapshot;
+    const additional = isAdvisorAdditionalProposalsRequest(message);
+    const prompt = buildPaxBriefingPrompt({
+      vars,
+      snapshot,
+      opening: snapshot.turn !== null && snapshot.turn <= 1 && snapshot.date === context.temporalScope?.initialDate,
+      startDate: context.temporalScope?.initialDate ?? game.world.startDate ?? null,
+      historicalBaseline: context.historicalBaseline ?? null,
+      previous: game.advisorBriefingMemory?.previous ?? null,
+      current: game.advisorBriefingMemory?.current ?? null,
+      additional,
+      countryProfileProvenance: context.countryProfileProvenance ?? null,
+    });
+    const attempt = async (temperature: number, streaming: boolean): Promise<AdvisorResponse> => {
+      const options = { temperature, maxTokens: 8000, singleAttempt: true, signal };
+      // Un briefing già lungo si guarda crescere solo sul primo tentativo: il
+      // secondo è una correzione, non una seconda pubblicazione di prosa.
+      const text = streaming && onToken
+        ? (await this.llm.stream('advisor', PAX_BRIEFING_SYSTEM, prompt, progress => {
+          if (typeof progress === 'number') onToken(progress);
+        }, options)).content
+        : (await this.llm.generate('advisor', PAX_BRIEFING_SYSTEM, prompt, options)).content;
+      return this.parsePaxAdvisorResponse(context, text);
+    };
+    const rethrowIfAborted = (error: unknown): void => {
+      if (signal?.aborted) throw error;
+      if (error instanceof Error && error.name === 'AbortError') throw error;
+      if (!(error instanceof PaxBriefingParseError)) throw error;
+    };
+
+    try {
+      return serializeAdvisorResponse(await attempt(0.7, Boolean(onToken)));
+    } catch (error) {
+      rethrowIfAborted(error);
+    }
+    try {
+      return serializeAdvisorResponse(await attempt(0.4, false));
+    } catch (error) {
+      rethrowIfAborted(error);
+    }
+    return serializeAdvisorResponse({ reply: context.governmentBrief, situations: [], issues: [] });
+  }
+
+  /** Blocco `pax_briefing` → `AdvisorResponse`; la guardia tocca solo l'intro. */
+  private parsePaxAdvisorResponse(context: RealityAdvisorContext, text: string): AdvisorResponse {
+    const parsed = parsePaxBriefing(context.verifiedWorldSnapshot, text);
+    const reply = guardRealityAdvisorOutput(context, parsed.reply);
+    return reply === parsed.reply ? parsed : { ...parsed, reply };
   }
 
   /** Phase 1 extracts independently verified situations. Phase 2 elaborates only
@@ -1950,6 +2047,11 @@ export class PromptEngine {
     const factPolicy = isMinisterRequest(game, message) ? VERIFIED_FACT_POLICY : ADVISOR_FACT_POLICY;
     const correction = verifiedRequestCorrection(context.verifiedWorldSnapshot, message);
     if (correction) return correction;
+    // Stesso montaggio del percorso non stream: il briefing `pax` non passa
+    // dalla fase agenda né dal repair. L'avanzamento resta osservabile.
+    if (context.mode === 'briefing' && !isMinisterRequest(game, message) && advisorBriefingEngine() === 'pax') {
+      return this.paxBriefing(game, context, message, vars, signal, onToken);
+    }
     const preset = await advisorPresetStyle(builder, game, message, history, vars);
     const prompt = buildRealityAdvisorPrompt(context, message, preset.history, preset.style, getJevConfig().enabled && game.ministerMemoryRequest ? 'minister' : 'advisor', game.ministerDialogueSeat);
     // Progress is observable, but unvalidated prose is never published.

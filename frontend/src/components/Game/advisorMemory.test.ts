@@ -347,3 +347,76 @@ describe('T02 — le mosse della situazione nella persistenza', () => {
     expect(Object.keys(loaded[0].situations![0].options![0]).sort()).toEqual(['content', 'title']);
   });
 });
+
+/**
+ * WS-CONSULENTE-PAX — Le schede narrative (`basis: 'story'`) non hanno chiavi.
+ *
+ * Il server le accetta e le rimanda senza fatti: senza questa disciplina il
+ * browser le scartava al reload e il Consiglio perdeva le proposte del Pax.
+ * Le schede con chiavi restano validate esattamente come prima.
+ */
+describe('WS-CONSULENTE-PAX — le schede narrative sopravvivono al reload', () => {
+  const mosse = [
+    { title: 'Aprire il negoziato', content: 'Apriamo un canale con la delegazione e fissiamo le garanzie.' },
+    { title: 'Presidiare il confine', content: 'Spostiamo le unità disponibili e presidiamo i valichi.' },
+  ];
+  const descrizione = 'La delegazione avversaria rifiuta il tavolo e concentra le truppe.';
+  const storySituation = (): AdvisorSituation => ({
+    id: 'situation-pax-1', title: 'Il confine orientale si surriscalda', summary: descrizione,
+    signalKeys: [], basis: 'story', importance: 2,
+  });
+  const storyIssue = (): CouncilIssue => ({
+    id: 'issue-pax-1', title: 'Il confine orientale si surriscalda', question: descrizione,
+    options: mosse, situationId: 'situation-pax-1', verifiedFacts: [],
+    suggestedMinisters: ['esteri'], origin: 'advisor', sourceRefs: [], createdDate: '1961-04-02',
+    basis: 'story',
+  });
+
+  it('una proposta story senza chiavi sopravvive al salvataggio con le mosse', () => {
+    (globalThis as { localStorage?: Storage }).localStorage = fakeStorage();
+    const key = advisorBucketKey('pax', 'main', 'pax|main|4');
+    saveAdvisorMessages(key, [{ role: 'assistant', content: 'Quadro.', turn: 4, issues: [storyIssue()] }]);
+    const restored = loadAdvisorMessages(key)[0].issues;
+    expect(restored).toHaveLength(1);
+    expect(restored?.[0].basis).toBe('story');
+    expect(restored?.[0].options).toEqual(mosse);
+    expect(restored?.[0].verifiedFacts).toEqual([]);
+    expect(restored?.[0].sourceRefs).toEqual([]);
+    expect(restored?.[0].situationId).toBe('situation-pax-1');
+  });
+
+  it('una situazione story conserva basis', () => {
+    (globalThis as { localStorage?: Storage }).localStorage = fakeStorage();
+    const key = advisorBucketKey('pax', 'main', 'pax|main|4');
+    saveAdvisorMessages(key, [{ role: 'assistant', content: 'Quadro.', turn: 4, situations: [storySituation()] }]);
+    const restored = loadAdvisorMessages(key)[0].situations;
+    expect(restored).toHaveLength(1);
+    expect(restored?.[0]).toMatchObject({
+      id: 'situation-pax-1', title: 'Il confine orientale si surriscalda', summary: descrizione, importance: 2,
+    });
+    expect(restored?.[0].basis).toBe('story');
+  });
+
+  it('messaggi salvati prima: proposte con chiavi e situazioni signal invariate', () => {
+    (globalThis as { localStorage?: Storage }).localStorage = fakeStorage();
+    const key = advisorBucketKey('legacy', 'main', 'legacy|main|3');
+    const proposte = [issue(), signalIssue(), anchorIssue()];
+    const situazioni: AdvisorSituation[] = [
+      { id: 's1', title: 'Tensioni', summary: 'Rapporto ostile.', signalKeys: ['hostile-relations'], importance: 2 },
+      { id: 's2', title: 'Scorte fragili', summary: 'Margine sottile.', basis: 'signal', evidenceKeys: ['historical:reform'], importance: 3 },
+    ];
+    saveAdvisorMessages(key, [{ role: 'assistant', content: 'Prima del Pax.', turn: 3, issues: proposte, situations: situazioni }]);
+    const restored = loadAdvisorMessages(key)[0];
+    expect(restored.issues).toEqual(proposte);
+    expect(restored.situations).toEqual(situazioni);
+  });
+
+  it('una proposta senza chiavi e senza basis resta scartata', () => {
+    (globalThis as { localStorage?: Storage }).localStorage = fakeStorage();
+    const key = advisorBucketKey('pax', 'main', 'pax|main|5');
+    const { basis: _basis, ...senzaBasis } = storyIssue();
+    saveAdvisorMessages(key, [{ role: 'assistant', content: 'Quadro.', turn: 5, issues: [senzaBasis] }]);
+    const restored = loadAdvisorMessages(key)[0];
+    expect(restored.issues).toBeUndefined();
+  });
+});

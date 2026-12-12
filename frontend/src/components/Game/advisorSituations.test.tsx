@@ -7,7 +7,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { AdvisorSituationsPanel, buildSituationFocusMessage, importanceLabel } from './AdvisorSituationsPanel';
+import { AdvisorSituationsPanel, buildSituationFocusMessage, buildSituationFocusPayload, importanceLabel } from './AdvisorSituationsPanel';
 import type { AdvisorSituation } from '../../services/api';
 
 const situation = (n: number, importance = 2): AdvisorSituation => ({
@@ -95,5 +95,12 @@ describe('AdvisorSituationsPanel', () => {
     // deve diventare fonte. I riferimenti canonici viaggiano in focusSituation.
     expect(message).not.toContain('Sintesi 7');
     expect(message).not.toContain('Consiglio');
+  });
+
+  // WS-CONSULENTE-PAX — una scheda narrativa non ha chiavi: il focus manda
+  // presentazione, che il server accetta solo con `basis: 'story'`.
+  it('buildSituationFocusPayload: story invia id, basis, titolo e sintesi', () => {
+    expect(buildSituationFocusPayload({ id: 'sx', title: 'T', summary: 'S', signalKeys: [], importance: 2, basis: 'story' }))
+      .toEqual({ id: 'sx', basis: 'story', title: 'T', summary: 'S' });
   });
 });

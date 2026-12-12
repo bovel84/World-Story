@@ -17,6 +17,7 @@ import { gameApi, ReadableJobError, readableApiError, worldApi } from '../../ser
 import type { Game, WorldTemplate } from '../../types';
 import { useGameStore } from '../../stores';
 import { CountrySelector } from './CountrySelector';
+import { worldGenerationProgress } from './waitFeedback';
 
 const DIFFICULTY_OPTIONS: Array<{ value: string; label: string }> = [
   { value: 'story', label: 'Storia (molto facile)' },
@@ -31,8 +32,8 @@ export interface CountryStageProps {
   difficulty: string;
   onDifficultyChange: (value: string) => void;
   onBack: () => void;
-  /** Avanzamento reale (0..1) della generazione del mondo. */
-  onProgress: (ratio: number, phase?: string) => void;
+  /** Avanzamento reale (0..1) della generazione del mondo; `null` = indeterminato. */
+  onProgress: (ratio: number | null, phase: string) => void;
   /** La partita è pronta: `App` pubblica game, mondo e regione selezionata. */
   onGenerated: (game: Game, regionId: string) => void;
   onFailure: (message?: string) => void;
@@ -92,14 +93,17 @@ export function CountryStage({
         difficulty={difficulty}
         onSelect={async (countryCode) => {
           setLoading(true);
+          // Nuovo tentativo: riparte esplicitamente indeterminato, così non
+          // eredita la percentuale o la fase di un tentativo precedente.
+          onProgress(null, 'Avvio della generazione del mondo…');
           try {
             const worldData = await worldApi.generateFromTemplate(
               template.id,
               countryCode,
               (p) => {
-                // Avanzamento reale dal backend + fase coerente col progresso
-                const ratio = p.total > 0 ? p.done / p.total : 0;
-                onProgress(ratio);
+                // Solo fase e denominatore reali dal server; nessuna fase a timer.
+                const { ratio, phase } = worldGenerationProgress(p);
+                onProgress(ratio, phase);
               }
             );
             setGeneratedWorld(worldData);
@@ -107,6 +111,9 @@ export function CountryStage({
             // Use correct region ID (prefixed with worldId)
             const actualRegionId = worldData.regionIds?.[countryCode] || countryCode;
 
+            // La creazione della partita non ha un denominatore noto: resta
+            // indeterminata, senza il vecchio 97% inventato.
+            onProgress(null, 'Creazione della partita…');
             const gameResponse = await gameApi.create({
               world_id: worldData.worldId,
               player_name: countryCode,
@@ -116,7 +123,9 @@ export function CountryStage({
 
             // ASYNC BOOTSTRAP — POST /games non attende più il Dossier LLM.
             // Si resta nel loader finché la partita non è `ready`.
-            await waitForBootstrap(gameResponse.game_id, (phase) => onProgress(0.97, phase));
+            await waitForBootstrap(gameResponse.game_id, (phase) => onProgress(null, phase));
+            // Lettura dello stato iniziale: ancora senza denominatore noto.
+            onProgress(null, 'Lettura dello stato iniziale…');
             const game = await gameApi.get(gameResponse.game_id);
             onGenerated(game, actualRegionId);
           } catch (e) {

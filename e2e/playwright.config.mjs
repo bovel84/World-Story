@@ -16,7 +16,9 @@
 import { defineConfig, devices } from 'playwright/test';
 import fs from 'node:fs';
 
-const FRONTEND_PORT = 5173;
+// Una porta per worker: il runner del Consiglio può tenere la 5173 occupata.
+// `E2E_PORT=...` permette una run isolata senza toccare la configurazione.
+const FRONTEND_PORT = Number(process.env.E2E_PORT || 5173);
 const BASE_URL = `http://localhost:${FRONTEND_PORT}`;
 
 // Portabile: su macOS si può usare il Chrome di sistema (i binari Playwright
@@ -53,7 +55,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'npm run dev',
+    command: `npm run dev -- --port ${FRONTEND_PORT} --strictPort`,
     cwd: '../frontend',
     url: BASE_URL,
     reuseExistingServer: !process.env.CI,

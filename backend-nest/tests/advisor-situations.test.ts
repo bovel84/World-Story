@@ -5,9 +5,9 @@
  * `issues`, base deterministica che non nasconde un segnale reale, granularità
  * per entità (vicini ostili, opere in ritardo).
  */
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildVerifiedWorldSnapshot, type VerifiedWorldSnapshot } from '../src/core/government/VerifiedWorldSnapshot';
-import { advisorBriefingSentences, buildRealitySignals } from '../src/core/government/RealitySignals';
+import { advisorBriefingSentences, buildRealitySignals, nationalQuestions } from '../src/core/government/RealitySignals';
 import {
   advisorReplyWithProposals, buildAdvisorSituations, mergeAdvisorSituations, MAX_ADVISOR_SITUATIONS, parseAdvisorResponse, parseAdvisorSituations,
   proposalMatchesSituation, resolveAdvisorSituation, resolveFocusSituation, serializeAdvisorResponse,
@@ -56,6 +56,16 @@ const multi = () => world({
     { id: 'p1', title: 'Ferrovia Kampala–Jinja', expectedDate: '2000-01-01' },
     { id: 'p2', title: 'Acquedotto del Nord', expectedDate: '2000-02-01' },
   ],
+});
+
+// Questa suite esercita il briefing legacy (scoperta + sviluppo a due passaggi,
+// riparazione delle proposte): resta sul ramo `legacy` ora che `pax` è il
+// predefinito.
+const PREVIOUS_BRIEFING_ENGINE = process.env.ADVISOR_BRIEFING_ENGINE;
+beforeEach(() => { process.env.ADVISOR_BRIEFING_ENGINE = 'legacy'; });
+afterEach(() => {
+  if (PREVIOUS_BRIEFING_ENGINE === undefined) delete process.env.ADVISOR_BRIEFING_ENGINE;
+  else process.env.ADVISOR_BRIEFING_ENGINE = PREVIOUS_BRIEFING_ENGINE;
 });
 
 describe('Country X — strategic focus and historical continuity', () => {
@@ -339,12 +349,71 @@ describe('WS-CONSULENTE-SITUAZIONI — AdvisorSituation', () => {
     for (const situation of situations) for (const key of situation.signalKeys) expect(keys.has(key)).toBe(true);
   });
 
+  it('R4 — la priorità dei rapporti ostili è graduata dalla loro quota, non dal loro numero', () => {
+    // Rimisura 2026-12-08 (RUS): cinque rapporti ostili su relazioni registrate
+    // finivano tutti a importanza 3 solo perché erano più d'uno, e nessuna voce
+    // diceva quanto pesassero sul totale.
+    const many = world({
+      relationships: { UGA: { SDN: 'hostile', COD: 'hostile', KEN: 'ally', TZA: 'neutral', RWA: 'ally', BDI: 'neutral' } },
+      polityNames: { SDN: 'Sudan', COD: 'Congo' },
+    });
+    const hostileSignals = buildRealitySignals(many).filter(signal => signal.key.startsWith('hostile-relations'));
+    expect(hostileSignals).toHaveLength(2);
+    // Due ostilità su sei relazioni sono un fatto reale, non un isolamento.
+    for (const signal of hostileSignals) expect(signal.importance).toBe(2);
+    // La magnitudine è la quota misurata, citata nel fatto.
+    for (const signal of hostileSignals) expect(signal.reason).toMatch(/2 di 6 relazioni registrate/);
+
+    // Quando l'ostilità domina le relazioni registrate la priorità sale.
+    const isolated = world({
+      relationships: { UGA: { SDN: 'hostile', COD: 'hostile', KEN: 'hostile' } },
+      polityNames: { SDN: 'Sudan', COD: 'Congo', KEN: 'Kenya' },
+    });
+    for (const signal of buildRealitySignals(isolated).filter(item => item.key.startsWith('hostile-relations'))) {
+      expect(signal.importance).toBe(3);
+    }
+  });
+
   it('un solo rapporto ostile conserva la chiave legacy `hostile-relations`', () => {
     const snapshot = world({ relationships: { UGA: { SDN: 'hostile' } }, polityNames: { SDN: 'Sudan' } });
     const signal = buildRealitySignals(snapshot).find(item => item.key === 'hostile-relations')!;
     expect(signal).toBeTruthy();
     expect(signal.subject).toBe('Sudan');
     expect(signalSituationTitle(signal)).toBe('Tensioni con Sudan');
+    // R5 del round 1 (ruling controller): una sola ostilità in totale — anche
+    // se è l'unica relazione registrata — non è un blocco: la priorità resta 2.
+    // La stessa quota (1 su 1) non deve far salire il segnale a critico.
+    expect(signal.importance).toBe(2);
+    // La domanda segue lo STESSO predicato del testo: un rapporto ostile
+    // chiede come gestire i vicini ostili, un filone non li nomina.
+    expect(nationalQuestions(snapshot)).toContain('Come gestiamo i rapporti con i vicini ostili?');
+    // Review finale (item 9) — «1 di 1 relazioni registrate» era un plurale
+    // sbagliato: con una sola relazione il testo va al singolare, senza numero.
+    expect(signal.reason).not.toMatch(/1 di 1/);
+    expect(signal.reason).toMatch(/l'unica relazione registrata è ostile/i);
+    // Lo stesso vale per la frase dell'apertura («Sono 1 di 1 …»): qui l'unico
+    // segnale è il rapporto ostile, quindi il vincolo diplomatico è la frase
+    // dominante dell'apertura.
+    // Snapshot senza altri segnali: il rapporto ostile è l'unico dominio e il
+    // suo vincolo è la frase dominante dell'apertura.
+    const peaceful = buildVerifiedWorldSnapshot({
+      gameData: {
+        id: 'peaceful', playerPolityId: 'UGA', playerPolityName: 'Uganda', currentDate: '2000-06-01',
+        world: { regions: { home: { id: 'home', name: 'Kampala', owner: 'UGA', coastal: false, objects: [] } } },
+        worldState: {
+          accounts: { UGA: { population: 10_000_000, socialTension: 10, stability: 80, monthlyBalance: 2, nominalGdpUsdBillions: 100, debtRatioPct: 20, debtServicePct: 2 } },
+          resources: { stock: { money: 50, food: 30, weapons: 50, fuel: 50 }, needs: { food: 1 } },
+          arsenal: { units: {} },
+        },
+        relationships: { UGA: { SDN: 'hostile' } },
+        polityNames: { SDN: 'Sudan' },
+        ongoingProcesses: [],
+      },
+      commitments: [], operationalRows: [], foodCoverageMonths: 6,
+    });
+    const briefing = advisorBriefingSentences(peaceful);
+    expect(briefing).not.toMatch(/Sono 1 di 1/);
+    expect(briefing).toMatch(/unica relazione registrata è ostile/i);
   });
 
   it('valida le signalKeys contro i segnali REALI: chiave ignota → scheda scartata', () => {

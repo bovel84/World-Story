@@ -19,6 +19,9 @@
 import type { NationalAccount } from './WorldStateEngine';
 import type { NaturalEndowment, NaturalResourceKind } from './MilitaryIndustry';
 import {
+  naturalResourceRevenueMonthly, ordinaryBudgetInputs, ordinaryFiscalBudget, type OrdinaryBudget,
+} from './FiscalBudget';
+import {
   annualInterestMld, debtPrincipal, inheritedCarryRatePct, issueDebtTranche, maturedDebts,
   marketRatePct, normalizeInheritedDebtDates, normalizeInheritedDebtRates, rolloverTranche,
   type SovereignDebt,
@@ -52,6 +55,18 @@ export interface ResourceStock {
   /** Tecnologie sbloccate (id del catalogo). */
   technologies: string[];
 }
+
+/**
+ * Le cinque scorte **materiali** storicizzate e confrontabili: cibo, vestiario,
+ * armamenti, carburante, ricerca. Il denaro ha una contabilità propria
+ * (tesoreria e debito) e non è una scorta materiale.
+ *
+ * Unica lista per lo scrittore del punto storico, il lettore del confronto e la
+ * proiezione nei `facts`: aggiungere una scorta qui la rende visibile a tutti e
+ * tre, senza tre elenchi da tenere allineati a mano.
+ */
+export const MATERIAL_STOCK_KEYS = ['food', 'clothing', 'weapons', 'fuel', 'research'] as const;
+export type MaterialStockKey = typeof MATERIAL_STOCK_KEYS[number];
 
 export interface Technology {
   id: string;
@@ -177,6 +192,20 @@ export function debtOf(stock: ResourceStock): number {
 /** Scoperto di cassa puro (cassa negativa), distinto dai titoli emessi. */
 export function overdraftOf(stock: ResourceStock): number {
   return Math.max(0, -(Number(stock.money) || 0));
+}
+
+/**
+ * Debito **netto** della cassa positiva: il lordo (titoli + scoperto) meno la
+ * liquidità disponibile. Con cassa negativa il netto coincide col lordo, perché
+ * lo scoperto è già dentro il lordo: non si conta due volte.
+ *
+ * È una metrica di lettura, non una seconda contabilità: il salvataggio e il
+ * lordo restano quelli di `debtOf`.
+ */
+export function netDebtOf(stock: ResourceStock): number {
+  const gross = debtOf(stock);
+  const cash = Math.max(0, Number(stock.money) || 0);
+  return Math.round((gross - cash) * 1000) / 1000;
 }
 
 /** Interessi passivi annui sull'intero debito (titoli + scoperto di cassa). */
@@ -631,10 +660,17 @@ export interface InitialResourceOverrides {
  * Scorte iniziali proporzionate all'economia e alle risorse naturali.
  * `asOfDate` (facoltativa) fa nascere il debito ereditato con vere scadenze.
  * `initialResources` (facoltativa) è l'override validato del Dossier Nazionale:
- * valori finiti e non negativi, clampati alla capacità di stoccaggio; senza di
- * esso la semina resta identica a prima.
+ * valori finiti e non negativi, clampati alla capacità di stoccaggio. Per i
+ * materiali militari (armi, carburante) l'override può solo **alzare** la
+ * scorta seminata: il seed strutturale è la grandezza che l'allarme confronta
+ * con i bisogni dei reparti.
+ * `structuralMilitaryNeeds` (facoltativo) è il fabbisogno militare **di pace**
+ * dei reparti persistenti della polity: con esso la capacità di stoccaggio — e
+ * quindi la quota seminata — nasce dalla **stessa** grandezza che l'allarme dei
+ * rifornimenti confronta con le scorte e che il tick sottrae. Senza (partita
+ * senza oggetti persistenti) la semina resta quella legacy.
  */
-export function seedStock(account: NationalAccount, endowment: NaturalEndowment = {}, asOfDate = '', initialTreasuryUsdBillions?: number, initialResources?: InitialResourceOverrides): ResourceStock {
+export function seedStock(account: NationalAccount, endowment: NaturalEndowment = {}, asOfDate = '', initialTreasuryUsdBillions?: number, initialResources?: InitialResourceOverrides, structuralMilitaryNeeds?: MaterialNeeds): ResourceStock {
   // Ogni campo è difeso: un conto con un valore mancante o non numerico non
   // deve mai produrre una tesoreria a zero (né un `NaN` che poi diventa zero).
   const n = (value: unknown): number => (Number.isFinite(Number(value)) ? Number(value) : 0);
@@ -656,7 +692,9 @@ export function seedStock(account: NationalAccount, endowment: NaturalEndowment 
   // Le scorte di partenza sono una QUOTA della capacità di stoccaggio, non un
   // multiplo fisso del consumo: una nazione fragile nasce con dispense sottili,
   // una ricca con riserve strategiche. Terra fertile e risorse danno un margine.
-  const capacity = storageCapacity(account);
+  const capacity = storageCapacity(account, structuralMilitaryNeeds
+    ? effectiveMaterialNeeds(account, undefined, structuralMilitaryNeeds)
+    : undefined);
   const fill = INITIAL_FILL[developmentClass(account)];
   const foodFill = Math.min(1, fill + fertile * 0.03 + fisheries * 0.02);
   const weaponFill = Math.min(1, fill + iron * 0.02 + coal * 0.01);
@@ -678,7 +716,16 @@ export function seedStock(account: NationalAccount, endowment: NaturalEndowment 
     for (const kind of ['food', 'clothing', 'weapons', 'fuel'] as const) {
       const value = initialResources[kind];
       if (value === undefined || !Number.isFinite(Number(value)) || Number(value) < 0) continue;
-      seeded[kind] = part(Math.min(Number(value), capacity[kind]));
+      const bounded = part(Math.min(Number(value), capacity[kind]));
+      // C2 — L'override del Dossier può solo **alzare** la scorta, mai scavalcare
+      // il seed strutturale: il prompt del profilo non dice l'unità («food,
+      // clothing, weapons, fuel»), quindi il «4» tondo del modello non è «4 mesi
+      // di fabbisogno». Vale per tutti i materiali: un `food: 0` stimato non deve
+      // fabbricare una carestia in un paese che produce quanto consuma (il
+      // predicato cibo allarma comunque sotto 0,5 mesi di copertura). Prima
+      // l'override sostituiva la semina e due paesi nascevano con lo stesso
+      // allarme.
+      seeded[kind] = Math.max(seeded[kind], bounded);
     }
     if (initialResources.research !== undefined && Number.isFinite(Number(initialResources.research)) && Number(initialResources.research) >= 0) {
       seeded.research = part(Number(initialResources.research));
@@ -761,11 +808,56 @@ export interface MaterialTick {
   rolledDebts: SovereignDebt[];
   /** Interessi passivi maturati nel periodo (mld). */
   interestPaid: number;
+  /**
+   * Bilancio ordinario del periodo: voci primarie, ricavi extra e interessi
+   * espliciti. È la stessa espressione che le letture proiettano sul conto.
+   */
+  budget: OrdinaryBudget;
   /** Materiale perso perché il magazzino era oltre la capacità. */
   spoiled: Partial<Record<ResourceKind, number>>;
 }
 
 const has = (stock: ResourceStock, id: string) => stock.technologies.includes(id);
+
+/**
+ * Produzione alimentare **mensile** della nazione (indice del motore): terra
+ * fertile, pesca e lavoro rurale, più i bonus del territorio e della
+ * meccanizzazione agricola.
+ *
+ * È **l'unica** formula: `advanceStock` la applica al flusso del cibo e le
+ * letture dei segnali la riusano. Un allarme che misurasse il raccolto in un
+ * altro modo direbbe cose diverse dal tick.
+ */
+export function foodProduction(
+  account: NationalAccount | undefined,
+  endowment: NaturalEndowment = {},
+  stock?: Pick<ResourceStock, 'technologies'> | null,
+): number {
+  const popM = Math.max(0, Number(account?.population) || 0) / 1_000_000;
+  const fertile = Math.max(0, Number(endowment.fertile_land) || 0);
+  const fisheries = Math.max(0, Number(endowment.fisheries) || 0);
+  const foodBonus = (stock?.technologies?.includes('agricoltura_meccanizzata') ? 1.35 : 1)
+    * (1 + fertile * 0.06 + fisheries * 0.03);
+  return (fertile * 0.55 + fisheries * 0.25 + popM * 0.004 * (1 + fertile * 0.08)) * foodBonus;
+}
+
+/**
+ * Saldo alimentare **mensile** (produzione − fabbisogno efficace): lo stesso
+ * numero che `advanceStock` porta nel flusso del cibo per un mese intero.
+ * `null` quando il fabbisogno non è misurabile: una lettura senza dati non
+ * inventa un pareggio.
+ */
+export function foodMonthlyBalance(
+  account: NationalAccount | undefined,
+  endowment: NaturalEndowment = {},
+  stock?: Pick<ResourceStock, 'technologies'> | null,
+  overlay?: MaterialFlowOverlay | null,
+): number | null {
+  if (!account) return null;
+  const needs = effectiveMaterialNeeds(account, overlay);
+  if (!(needs.food > 0)) return null;
+  return foodProduction(account, endowment, stock) - needs.food;
+}
 
 /**
  * Avanza le scorte di un periodo. Le produzioni crescono con fabbriche, porti,
@@ -818,10 +910,7 @@ export function advanceStock(
   const gold = endowment.gold || 0;
   const diamonds = endowment.diamonds || 0;
   const copper = endowment.copper || 0;
-  const fertile = endowment.fertile_land || 0;
-  const fisheries = endowment.fisheries || 0;
 
-  const foodBonus = (has(stock, 'agricoltura_meccanizzata') ? 1.35 : 1) * (1 + fertile * 0.06 + fisheries * 0.03);
   const clothingBonus = has(stock, 'industria_tessile') ? 1.3 : 1;
   const weaponsBonus = has(stock, 'industria_bellica') ? 1.4 : 1;
   // Due fabbisogni, due usi (P0-D2):
@@ -855,12 +944,19 @@ export function advanceStock(
   const fulfillmentNeed = needsOverride ?? militaryOverride?.period ?? overlay?.militaryNeeds ?? military;
   // Agricoltura: contano terra fertile, pesca e lavoro rurale, non le fabbriche.
   // Una nazione povera e arida produce meno di quanto consuma e resta in deficit.
-  const foodYield = (fertile * 0.55 + fisheries * 0.25 + popM * 0.004 * (1 + fertile * 0.08)) * foodBonus;
-  // Estrazione ed export di risorse naturali: reddito anche senza industria.
-  const resourceRevenue = (oil * 0.5 + gas * 0.4 + gold * 0.2 + diamonds * 0.2 + copper * 0.12 + iron * 0.1) * period;
-  // Interessi sul debito pubblico: chi ha emesso titoli o è scoperto paga un
-  // costo ricorrente, calcolato titolo per titolo al suo tasso.
-  const interest = annualDebtServiceMld(stock) / 12 * period;
+  // Stessa funzione delle letture dei segnali: un solo raccolto.
+  const foodYield = foodProduction(account, endowment, stock);
+  // Bilancio ordinario canonico: entrate primarie + ricavi naturali, spese
+  // primarie + interessi. Il prorata si applica **una volta** qui; il conto
+  // proiettato in lettura usa la stessa funzione (`FiscalBudget`). I ricavi
+  // naturali sono mensili e non vengono più moltiplicati per il periodo due
+  // volte.
+  const budget = ordinaryFiscalBudget({
+    ...ordinaryBudgetInputs(account),
+    extraRevenue: naturalResourceRevenueMonthly(endowment),
+    annualDebtService: annualDebtServiceMld(stock),
+    days,
+  });
 
   // Produzione degli impianti reali, quando ci sono: **sostituisce** la quota
   // industriale della vecchia formula (fabbriche, porti, atenei × coefficiente),
@@ -872,7 +968,7 @@ export function advanceStock(
   const objectDraw = (kind: ResourceKind) => (overlay ? Number(overlay.consumption?.[kind] || 0) : 0);
 
   const flow: MaterialFlow = {
-    money: ((account.monthlyBalance || 0) + resourceRevenue) * period - interest,
+    money: budget.periodBalance,
     food: (foodYield - needs.food) * period,
     clothing: (industry('clothing', factories * 0.7 * clothingBonus) + popM * 0.004 * clothingBonus
       - objectDraw('clothing') - needs.clothing) * period,
@@ -921,7 +1017,11 @@ export function advanceStock(
       withRollover = { ...spent, debts: [...outstanding, ...rolledDebts] };
     }
   }
-  return { stock: withRollover, flow, fulfillment, unlocked, rolledDebts, interestPaid: Math.round(interest * 1000) / 1000, spoiled };
+  return {
+    stock: withRollover, flow, fulfillment, unlocked, rolledDebts,
+    interestPaid: Math.round(budget.interest * budget.monthFraction * 1000) / 1000,
+    budget, spoiled,
+  };
 }
 
 /** Sblocca in ordine di costo le tecnologie i cui prerequisiti sono soddisfatti. */

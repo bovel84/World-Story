@@ -286,3 +286,27 @@ describe('descrizione per il prompt', () => {
     expect(text).toMatch(/0\/90 giorni di criticità/);
   });
 });
+
+describe('rivolta e cibo: la produzione conta quanto il magazzino', () => {
+  // Lo stesso predicato di segnale e pressioni: un paese che produce quanto
+  // consuma non paga disagio per fame solo perché tiene poche settimane di
+  // scorte. Senza il saldo del motore resta la soglia storica.
+  const revolt = (input: Partial<CrisisInput>) =>
+    assessCrisis({ ...base, ...input }).risks.find(risk => risk.dimension === 'revolt')!;
+
+  it('1,2 mesi di scorte con produzione in attivo non aggiungono disagio da fame', () => {
+    const surplus = revolt({ foodCoverageMonths: 1.2, foodMonthlyBalance: 0.4 });
+    expect(surplus.drivers.join(' ')).not.toMatch(/cibo/);
+  });
+
+  it('la produzione che non copre il consumo pesa sulla rivolta', () => {
+    const deficit = revolt({ foodCoverageMonths: 1.2, foodMonthlyBalance: -0.3 });
+    expect(deficit.drivers.join(' ')).toMatch(/cibo/);
+    expect(deficit.score).toBeGreaterThan(revolt({ foodCoverageMonths: 1.2, foodMonthlyBalance: 0.4 }).score);
+  });
+
+  it('senza il saldo del motore resta la soglia storica (< 2 mesi)', () => {
+    expect(revolt({ foodCoverageMonths: 1.2 }).drivers.join(' ')).toMatch(/cibo/);
+    expect(revolt({ foodCoverageMonths: 5 }).drivers.join(' ')).not.toMatch(/cibo/);
+  });
+});

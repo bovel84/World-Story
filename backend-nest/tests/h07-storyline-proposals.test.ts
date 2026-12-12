@@ -12,7 +12,7 @@
  *  - il blocco nel prompt dichiara che la `trajectory` è una tendenza (H-I12).
  */
 import { describe, it, expect } from 'vitest';
-import { buildRealitySignals, seatToSignalDomain } from '../src/core/government/RealitySignals';
+import { advisorBriefingSentences, buildRealitySignals, nationalQuestions, seatToSignalDomain } from '../src/core/government/RealitySignals';
 import { buildCouncilProposalAnchors } from '../src/core/government/CouncilProposalAnchors';
 import { renderPlayerStorylines } from '../src/core/government/RealityAdvisor';
 import { CABINET_SEATS } from '../src/core/government/Cabinet';
@@ -62,6 +62,19 @@ describe('H07 — il filone diventa un segnale riconoscibile', () => {
     expect(sig.factKeys).toEqual([]);
     // Ha però un riferimento canonico, che è ciò che lo rende validabile.
     expect(sig.sourceRefs).toEqual(['storylines.levante-disarmo-hamas']);
+  });
+
+  it('R3 — un filone aperto non è narrato come «rapporti ostili con <titolo>»', () => {
+    // Rimisura 2026-12-08 (EGY): «i rapporti ostili con Il disarmo di Hamas
+    // rendono delicata la nostra libertà di manovra esterna». Un filone non è
+    // un rapporto ostile: il dominio `diplomacy` non basta a scegliere il testo.
+    const s = snapshotWith([filone]);
+    const briefing = advisorBriefingSentences(s);
+    expect(briefing).not.toMatch(/rapporti ostili/i);
+    expect(briefing).not.toMatch(/con Il disarmo di Hamas/i);
+    expect(briefing).toContain('Il disarmo di Hamas');
+    // La questione proposta al Consigliere non parla di «vicini ostili».
+    expect(nationalQuestions(s)[0]).not.toMatch(/ostili/i);
   });
 
   it('la sedia `esteri` diventa il dominio `diplomacy`, e tutte le sedi sono mappate', () => {

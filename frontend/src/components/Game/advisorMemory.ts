@@ -60,10 +60,15 @@ function sanitizeIssues(raw: unknown): CouncilIssue[] | undefined {
         return optionTitle && content ? [{ title: optionTitle, content }] : [];
       })
       : [];
+    // WS-CONSULENTE-PAX — una proposta narrativa non ha fonti per costruzione:
+    // il server la riconosce dal `basis` e la rivalida da titolo, domanda e
+    // mosse. Per tutte le altre schede la regola resta quella di prima.
+    const story = issue.basis === 'story';
     // At least one resolvable source, including political evidence, is required.
-    if (!verifiedFacts.length && !signalKeys.length && !anchorKeys.length && !evidenceKeys.length) return [];
+    if (!story && !verifiedFacts.length && !signalKeys.length && !anchorKeys.length && !evidenceKeys.length) return [];
     return [{
       id, title, question, verifiedFacts,
+      ...(story ? { basis: 'story' as const } : {}),
       ...(situationId ? { situationId } : {}),
       ...(signalKeys.length ? { signalKeys } : {}),
       ...(anchorKeys.length ? { anchorKeys } : {}),
@@ -112,6 +117,7 @@ function sanitizeSituations(raw: unknown): AdvisorSituation[] | undefined {
     return [{
       id, title, summary,
       ...(situation.basis === 'signal' ? { basis: 'signal' as const } : {}),
+      ...(situation.basis === 'story' ? { basis: 'story' as const } : {}),
       ...(signalKeys.length ? { signalKeys } : {}),
       ...(evidenceKeys.length ? { evidenceKeys } : {}),
       ...(kind ? { kind } : {}),

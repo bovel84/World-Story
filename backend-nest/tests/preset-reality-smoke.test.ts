@@ -115,7 +115,16 @@ describe('WS-GOV-PRESET-REALITY-PIPELINE', () => {
   it('il mondo apre breve e il paese parla subito: KHM e USA sono diversi', () => {
     const khmState = briefingFor(khm);
     const khmBrief = khmState.briefing;
-    const usaBrief = briefingFor(usa).briefing;
+    // L'USA nasce con scorte dimensionate sul proprio esercito: al turno 1 non
+    // ha più una «copertura dei rifornimenti» da denunciare (era il difetto
+    // delle situazioni iniziali tutte uguali).
+    expect(nationalSituationLines(briefingFor(usa).snapshot).some(line => /riforniment/i.test(line))).toBe(false);
+    // Una carenza **reale** misurata resta però una questione del paese: le
+    // aperture dei due paesi tornano diverse perché lo stato misura davvero
+    // cose diverse (non perché tutti partono con lo stesso difetto).
+    (usa as any).nationState.saveResourceStock('USA', { ...usa.getResources().stock, weapons: 0.02 });
+    const usaState = briefingFor(usa);
+    const usaBrief = usaState.briefing;
     // Mondo: una frase breve, non il briefing intero.
     expect(khmBrief.world.narrative.worldOrder.split(/\s+/).length).toBeLessThanOrEqual(45);
     expect(khmBrief.world.narrative.worldOrder).toContain('nuovo millennio');
@@ -124,13 +133,17 @@ describe('WS-GOV-PRESET-REALITY-PIPELINE', () => {
     expect(khmBrief.nation.framing).toBeTruthy();
     expect(khmBrief.nation.framing).not.toBe(khmBrief.world.narrative.worldOrder);
     // Un paese senza urgenze misurate non inventa una crisi: la lista resta
-    // quella del motore (qui vuota). L'USA, con un segnale reale di
-    // rifornimenti, ha invece la sua questione.
+    // quella del motore. Quello davvero a secco invece la sua questione ce l'ha.
     expect(khmBrief.nation.questions).toEqual(nationalQuestions(khmState.snapshot));
-    expect(nationalQuestions(khmState.snapshot).some(question => /prontezza/i.test(question))).toBe(false);
-    expect(usaBrief.nation.questions.length).toBeGreaterThanOrEqual(1);
+    const khmLines = nationalSituationLines(khmState.snapshot);
+    // Un paese senza urgenze misurate non inventa una crisi: la lista resta
+    // quella del motore (nessuna frase su prontezza o rifornimenti).
+    expect(khmLines.some(line => /prontezza|riforniment/i.test(line))).toBe(false);
+    expect(usaBrief.nation.questions).toEqual(nationalQuestions(usaState.snapshot));
+    expect(nationalSituationLines(usaState.snapshot).some(line => /riforniment/i.test(line))).toBe(true);
     // §3 — la PRIMA pagina contiene già la frase del paese (stakesForNation,
-    // dal quadro verificato) e differisce tra KHM e USA.
+    // dal quadro verificato) e differisce tra KHM e USA quando lo stato misurato
+    // è davvero diverso (qui: la carenza reale dell'USA, non una crisi seminata).
     expect(khmBrief.world.narrative.stakesForNation).toBeTruthy();
     expect(khmBrief.world.narrative.stakesForNation).not.toBe(usaBrief.world.narrative.stakesForNation);
     // Aperture visibilmente diverse tra i due paesi.

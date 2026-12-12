@@ -15,6 +15,7 @@ import { Router } from 'express';
 import { getSessionRegistry } from '../session-registry';
 import { LLMError, LLMContractError } from '../llm';
 import { ContextChangedError, SimulationInProgressError } from '../game-session';
+import { legacyChatText } from '../prompts/public-chat-text';
 
 export const chatsRouter = Router();
 
@@ -47,7 +48,24 @@ function respondRouteError(res: any, e: any, fallback: string): void {
   }
 }
 
-function chatPayload(chat: any) {
+/** Avviso neutro per una riga legacy illeggibile: nessun dettaglio tecnico. */
+const MALFORMED_POLITY_NOTICE = 'Nota della delegazione non leggibile. Chiedete di ripetere la posizione.';
+
+/**
+ * P0.1a — Testo pubblico di una riga salvata. Solo le repliche delle nazioni
+ * passano dal confine: una nota del giocatore è testo suo e resta alla
+ * lettera (nessun filtro cieco, nessuna riscrittura del DB).
+ */
+function publicMessageContent(role: string | undefined, content: unknown): string {
+  const raw = typeof content === 'string' ? content : String(content ?? '');
+  if (role === 'player' || role === 'system') return raw;
+  // Una riga già salvata usa la politica legacy: una battuta breve e pulita
+  // senza punto finale resta leggibile, mentre involucri, array e JSON
+  // tecnici non diventano mai dialogo.
+  return legacyChatText(raw) ?? MALFORMED_POLITY_NOTICE;
+}
+
+export function chatPayload(chat: any) {
   return {
     id: chat.id,
     polityId: chat.polityId,
@@ -60,7 +78,10 @@ function chatPayload(chat: any) {
     createdAt: chat.createdAt,
     lastMessageAt: chat.lastMessageAt,
     lastMessageGameDate: chat.lastMessageGameDate ?? null,
-    lastMessage: chat.lastMessage ?? null,
+    lastMessage: chat.lastMessage == null
+      ? null
+      : publicMessageContent(chat.lastMessageRole ?? undefined, chat.lastMessage),
+    lastMessageRole: chat.lastMessageRole ?? null,
     unread: Number(chat.unread) || 0,
   };
 }
@@ -76,7 +97,7 @@ export function messagePayload(m: any) {
   return {
     id: m.id,
     role: m.role,
-    content: m.content,
+    content: publicMessageContent(m?.role, m?.content),
     turn: m.turn,
     senderName: m.senderName,
     gameDate: m.gameDate,
@@ -194,9 +215,17 @@ chatsRouter.post('/:id/chats/:chatId/messages', async (req, res) => {
 // «Lascia che parlino»: le nazioni proseguono la trattativa tra loro
 chatsRouter.post('/:id/chats/:chatId/auto', async (req, res) => {
   const exchanges = Number(req.body?.exchanges);
+  // P0.1a — Ripresa dopo una nota registrata senza replica: si risponde alla
+  // delegazione interpellata con il testo esatto dell'ultima nota, senza
+  // rispedirla. Senza questa opzione resta la semantica normale di `auto`.
+  const replyToLastPlayer = req.body?.replyToLastPlayer === true;
   try {
     const session = getSessionRegistry().getSessionOrThrow(req.params.id);
-    const { replies } = await session.continueChat(req.params.chatId, Number.isFinite(exchanges) ? exchanges : 2);
+    const { replies } = await session.continueChat(
+      req.params.chatId,
+      Number.isFinite(exchanges) ? exchanges : 2,
+      { replyToLastPlayer },
+    );
     res.json({ replies: replies.map(messagePayload) });
   } catch (e: any) {
     respondRouteError(res, e, 'Failed to continue chat');

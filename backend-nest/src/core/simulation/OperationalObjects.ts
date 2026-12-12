@@ -51,6 +51,7 @@ import {
   type NationalAccount, type WorldStateOptions, type WorldStateRegion,
 } from './WorldStateEngine';
 import { daysBetween } from './calendar';
+import { displayPlaceName, displayResourceName } from './DisplayAliases';
 
 // ── 1. La grammatica universale ─────────────────────────────────────────────
 
@@ -67,6 +68,14 @@ export const OPERATING_STATUS_LABEL: Record<OperatingStatus, string> = {
   under_construction: 'In costruzione',
   critical: 'Critica',
 };
+
+/**
+ * Un impianto derivato usa lo stato `maintenance` per il **tono** quando la
+ * saturazione supera il 95%, ma non è in manutenzione: il freno è la capacità,
+ * non un guasto. L'etichetta dice la causa vera.
+ */
+const plantStatusLabel = (status: OperatingStatus): string =>
+  status === 'maintenance' ? 'Capacità satura' : OPERATING_STATUS_LABEL[status];
 
 /** Le sezioni della grammatica, sempre nello stesso ordine. */
 export type FactSection = 'stato' | 'capacita' | 'personale' | 'input' | 'output' | 'costi' | 'autonomia';
@@ -112,6 +121,13 @@ export interface OperatingAction {
 export interface OperatingObject {
   id: string;
   kind: OperatingKind;
+  /**
+   * Sottotipo dell'oggetto quando `kind` è un contenitore generico: per gli
+   * impianti è il tipo reale (`steel_mill`, `shipyard`, `research_center`),
+   * così la UI non confonde 75 impianti con 44 fabbriche. Non è un ID di
+   * partita: serve solo alla lettura.
+   */
+  category?: string | null;
   label: string;
   subtitle?: string | null;
   status: OperatingStatus;
@@ -150,6 +166,132 @@ export interface OperatingPicture {
   counts: Record<OperatingKind, number>;
   /** Convenzioni di attribuzione applicate, leggibili nel Dossier. */
   conventions: string[];
+  /**
+   * Riconciliazione di **lettura** fra contenitori e figli: uomini, spesa,
+   * prontezza osservabile, conteggi reali, linee e manutenzione. Non modifica
+   * lo stato: somma soltanto ciò che il quadro già pubblica.
+   */
+  reconciliation: OperatingReconciliation;
+}
+
+/**
+ * P1 Forze (Task E1): proiezioni di lettura dei totali.
+ *
+ * Ogni campo ha una provenienza dichiarata: `personnel` e `spend` sono chiusi
+ * con un residuo esplicito (`unattributed`) invece di essere spalmati sui
+ * reparti; `readiness.weightedPct` è la media **ponderata per uomini** dei
+ * reparti, distinta dalla prontezza di dottrina del motore.
+ */
+export type ReconciliationSource = 'persistent' | 'derived';
+
+export interface OperatingCounts {
+  /** Reparti dichiarati dalle armate (somma di `Reparti`). */
+  formations: number;
+  /** Armate/contenitori intermedi. */
+  armies: number;
+  /** Schede reparto persistenti (la granularità sotto l'armata). */
+  units: number;
+  fronts: number;
+  fleets: number;
+  /** Scafi reali (navi persistenti; in legacy il fatto "Navi in servizio"). */
+  ships: number;
+  /** Impianti non minerari: totale = fabbriche + cantieri + centri di ricerca. */
+  facilities: number;
+  factories: number;
+  shipyards: number;
+  researchCenters: number;
+  mines: number;
+  constructions: number;
+}
+
+export interface PersonnelBreakdown {
+  /** Uomini in armi pubblicati dal motore (attivi + richiamati). */
+  total: number;
+  /** Somma degli uomini delle armate presenti nel quadro. */
+  land: number;
+  /** Equipaggi navali (stock persistente; `null` in legacy). */
+  crews: number | null;
+  /** Totale − terra − equipaggi: dichiarato, mai spalmato. Può essere 0. */
+  unattributed: number;
+  armies: number;
+  units: number;
+  /** Uomini nelle schede reparto (se il quadro le pubblica). */
+  unitPersonnel: number;
+}
+
+export interface SpendBreakdown {
+  total: number | null;
+  land: number | null;
+  navy: number | null;
+  unattributed: number | null;
+}
+
+export interface ReadinessBreakdown {
+  /** Media ponderata per uomini dei reparti con prontezza nota. */
+  weightedPct: number | null;
+  /** Prontezza di dottrina pubblicata dal motore: misura diversa. */
+  doctrinePct: number | null;
+  unitsCounted: number;
+  personnelCounted: number;
+}
+
+export interface IndustryBreakdown {
+  totalLines: number;
+  usedLines: number;
+  freeLines: number;
+  utilizationPct: number;
+  /** Domanda di linee di capacità per la manutenzione: non sono navi. */
+  maintenanceLines: number;
+  blocked: boolean;
+  saturated: boolean;
+  basis: string;
+}
+
+export interface NavalBreakdown {
+  ships: number;
+  fleets: number;
+  /** Scafi in manutenzione: solo navi persistenti con stato proprio (`null` se non noto). */
+  maintenanceShips: number | null;
+  underConstruction: number;
+  maintenanceLines: number;
+}
+
+export interface OperatingReconciliation {
+  source: ReconciliationSource;
+  counts: OperatingCounts;
+  personnel: PersonnelBreakdown;
+  spend: SpendBreakdown;
+  readiness: ReadinessBreakdown;
+  industry: IndustryBreakdown;
+  naval: NavalBreakdown;
+  /** Limiti di lettura dichiarati (es. partita legacy senza stock equipaggi). */
+  notes: string[];
+}
+
+export interface OperatingReconciliationInput {
+  objects: readonly OperatingObject[];
+  manpower: Pick<MilitaryManpower, 'activePersonnel' | 'mobilizedPersonnel'>;
+  /** Stock persistente del personale: la sua presenza distingue i due percorsi. */
+  personnel?: MilitaryPersonnelState | null;
+  capacity?: {
+    total?: number;
+    used?: number;
+    free?: number;
+    utilizationPct?: number;
+    blocked?: boolean;
+    saturated?: boolean;
+    totalBasis?: string;
+    byKind?: Partial<Record<string, number>> | null;
+  } | null;
+  /** Prontezza di dottrina già calcolata dal motore. */
+  readinessPct?: number | null;
+  shipsUnderConstruction?: number;
+  /**
+   * Il quadro porta navi **persistenti** (stato proprio per scafo): solo lì il
+   * numero di scafi in manutenzione è un'evidenza. Assente ⇒ si desume dalla
+   * presenza dello stock personale (contratto dei chiamanti esistenti).
+   */
+  persistentShips?: boolean;
 }
 
 export const fact = (
@@ -167,6 +309,15 @@ const positive = (value: unknown): number => {
 const nonNegative = (value: unknown): number => {
   const number = Number(value);
   return Number.isFinite(number) && number > 0 ? number : 0;
+};
+/**
+ * Equipaggi noti: `null`/`undefined` restano sconosciuti (non «zero marinai»),
+ * perché `Number(null) === 0` e uno stock assente non è uno stock vuoto.
+ */
+const knownCrew = (value: unknown): number | null => {
+  if (value === null || value === undefined) return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.round(nonNegative(number)) : null;
 };
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
 const n = (value: number, decimals = 0) =>
@@ -388,6 +539,13 @@ export function formationPlan(input: {
   units: Record<string, number>;
   establishment?: EstablishmentCategory[];
   formations?: number;
+  /**
+   * Bootstrap **player** di Task F: la creazione di reparti di terra non
+   * consuma il deposito aereo, i missili strategici, i droni né il naviglio di
+   * supporto. Il percorso storico (strict e salvataggi vecchi) resta senza
+   * questo filtro.
+   */
+  landOnly?: boolean;
 }): FormationPlan {
   const epoch = input.epoch;
   const formations = Math.max(1, Math.round(nonNegative(input.formations) || 1));
@@ -397,7 +555,12 @@ export function formationPlan(input: {
   }).menPerFormation;
   const categories = input.establishment ?? establishmentFor(epoch);
   const items: FormationItem[] = [];
+  // Aria, droni, missili strategici e naviglio di supporto non sono dotazione
+  // organica di un reparto di terra nel bootstrap nuovo: restano nel loro
+  // deposito (le navi hanno equipaggio proprio e vivono nell'arsenale navale).
+  const landOnlyExcluded = new Set<EquipmentCategoryId>(['airSupport', 'missiles', 'drones', 'navalSupport']);
   for (const category of categories) {
+    if (input.landOnly && landOnlyExcluded.has(category.id)) continue;
     const equipmentId = CATEGORY_EQUIPMENT[category.id];
     const equipment = equipmentById(equipmentId);
     if (!equipment) continue;
@@ -512,10 +675,17 @@ export function formationImpact(input: {
   personnel?: MilitaryPersonnelState;
   /** Armi individuali già assegnate all'armata che riceve i reparti. */
   assignedRifles?: number;
+  /** Bootstrap player: esclude aria, missili, droni e naviglio dalla creazione di terra. */
+  landOnly?: boolean;
 }): FormationImpact {
   const epoch = input.epoch;
   const formationsToAdd = Math.max(1, Math.round(nonNegative(input.formations) || 1));
-  const plan = formationPlan({ epoch, units: input.depot ?? input.units, formations: formationsToAdd });
+  const plan = formationPlan({
+    epoch,
+    units: input.depot ?? input.units,
+    formations: formationsToAdd,
+    ...(input.landOnly ? { landOnly: true } : {}),
+  });
   // L'equipaggiamento passa dal deposito all'armata: il **totale nazionale non
   // cambia**. Il «prima → dopo» della copertura si muove perché crescono i
   // reparti (la domanda), non perché sia sparito un pezzo.
@@ -804,12 +974,12 @@ function armyObject(input: {
     id: shape.id,
     kind: 'army',
     label: shape.name,
-    subtitle: shape.regionName ? `Dislocata in ${shape.regionName}` : 'Reparti dello schieramento nazionale',
+    subtitle: shape.regionName ? `Dislocata in ${displayPlaceName(shape.regionName)}` : 'Reparti dello schieramento nazionale',
     status: armyStatus(readiness.readinessPct),
     statusLabel: OPERATING_STATUS_LABEL[armyStatus(readiness.readinessPct)],
     parentId: 'force',
     regionId: shape.regionId,
-    regionName: shape.regionName,
+    regionName: displayPlaceName(shape.regionName),
     facts,
     problems: problems.slice(0, 5),
     actions: [{
@@ -834,7 +1004,7 @@ const coastalFirst = (regions: OperationalRegion[]): OperationalRegion[] =>
 
 function plantName(kind: 'factory' | 'shipyard' | 'university', index: number, regionName: string): string {
   const pool = PLANT_NAME_POOL[kind];
-  return `${pool[index % pool.length]} ${regionName}`;
+  return `${pool[index % pool.length]} ${displayPlaceName(regionName) ?? regionName}`;
 }
 
 function projectRemainingMonths(project: IndustrialProjectInput, date: string): number | null {
@@ -945,6 +1115,12 @@ export interface OperationalInput {
    * percorso legacy dichiarato (quote proporzionali dell'aggregato).
    */
   persistentObjects?: OperatingObject[];
+  /**
+   * Stock persistente del personale (se la partita lo ha). Distingue la
+   * riconciliazione reale (terra + equipaggi) dal percorso legacy, dove gli
+   * equipaggi navali non sono uno stock separato.
+   */
+  personnel?: MilitaryPersonnelState | null;
 }
 
 /** Equipaggiamento navale presente nell'arsenale: le unità sono gli scafi. */
@@ -969,6 +1145,179 @@ export function navalInventory(units: Record<string, number>): NavalInventoryIte
 
 export const navalShips = (units: Record<string, number>) => sum(navalInventory(units).map(item => item.quantity));
 const navalCrew = (items: NavalInventoryItem[]) => Math.round(sum(items.map(item => item.quantity * item.crew)));
+
+/** Valore numerico di un fatto, cercato per etichetta (prima trovata). */
+const factNumber = (object: OperatingObject | undefined, labels: readonly string[]): number | null => {
+  if (!object) return null;
+  for (const label of labels) {
+    const row = object.facts.find(item => item.label === label);
+    if (!row || row.value === null || row.value === undefined) continue;
+    const value = Number(row.value);
+    if (Number.isFinite(value)) return value;
+  }
+  return null;
+};
+
+const zeroSafe = (value: number, decimals: number): number => {
+  const rounded = Math.round(value * 10 ** decimals) / 10 ** decimals;
+  return Object.is(rounded, -0) ? 0 : Math.abs(rounded) < 0.5 / 10 ** decimals ? 0 : rounded;
+};
+
+/**
+ * Gruppo di lettura di un impianto: fabbrica, cantiere navale o centro di
+ * ricerca. La categoria del payload vince; per i payload storici si ricade
+ * sull'ID/`subtitle` dichiarati dal motore, mai su un'inferenza dal nome.
+ */
+export type FacilityGroup = 'factory' | 'shipyard' | 'research';
+
+export function facilityGroupOf(object: OperatingObject): FacilityGroup {
+  const category = String(object.category ?? '').trim().toLowerCase();
+  if (category === 'shipyard') return 'shipyard';
+  if (category === 'research_center' || category === 'research' || category === 'university') return 'research';
+  if (category !== '') return 'factory';
+  if (/^(shipyard)[-_]/i.test(object.id) || /cantiere navale/i.test(object.subtitle ?? '')) return 'shipyard';
+  if (/^(university|research_center|research)[-_]/i.test(object.id) || /ricerca|ateneo/i.test(object.subtitle ?? '')) return 'research';
+  return 'factory';
+}
+
+/**
+ * Riconciliazione di lettura del quadro operativo (Task E1).
+ *
+ * Non calcola regole nuove e non tocca lo stato: somma i fatti già pubblicati
+ * e rende esplicito ciò che non è attribuibile a un reparto. Le due partite
+ * (persistente e legacy) sono dichiarate: solo la prima ha lo stock degli
+ * equipaggi navali, quindi solo lì la marina entra nella chiusura dei conti.
+ */
+export function operatingReconciliation(input: OperatingReconciliationInput): OperatingReconciliation {
+  const objects = input.objects;
+  const source: ReconciliationSource = input.personnel ? 'persistent' : 'derived';
+  const force = objects.find(object => object.kind === 'force');
+  const navy = objects.find(object => object.kind === 'navy');
+  const armies = objects.filter(object => object.kind === 'army');
+  const units = objects.filter(object => object.kind === 'unit');
+  const fleets = objects.filter(object => object.kind === 'fleet');
+  const ships = objects.filter(object => object.kind === 'ship');
+  const facilities = objects.filter(object => object.kind === 'facility');
+  const persistentShips = input.persistentShips === undefined
+    ? source === 'persistent'
+    : input.persistentShips;
+  const counts: OperatingCounts = {
+    formations: Math.round(sum(armies.map(army => factNumber(army, ['Reparti']) ?? 0))),
+    armies: armies.length,
+    units: units.length,
+    fronts: objects.filter(object => object.kind === 'front').length,
+    fleets: fleets.length,
+    ships: persistentShips && ships.length > 0
+      ? ships.length
+      : Math.round(factNumber(navy, ['Navi in servizio']) ?? ships.length),
+    facilities: facilities.length,
+    factories: facilities.filter(facility => facilityGroupOf(facility) === 'factory').length,
+    shipyards: facilities.filter(facility => facilityGroupOf(facility) === 'shipyard').length,
+    researchCenters: facilities.filter(facility => facilityGroupOf(facility) === 'research').length,
+    mines: objects.filter(object => object.kind === 'mine').length,
+    constructions: objects.filter(object => object.kind === 'construction').length,
+  };
+
+  const land = Math.round(sum(armies.map(army => factNumber(army, ['Uomini']) ?? 0)));
+  const unitPersonnel = Math.round(sum(units.map(unit => factNumber(unit, ['Uomini']) ?? 0)));
+  const total = Math.round(nonNegative(input.manpower.activePersonnel) + nonNegative(input.manpower.mobilizedPersonnel));
+  // Noto ≠ zero: uno stock equipaggi assente o non numerico non è «0 marinai».
+  // Solo la partita persistente ha lo stock; se non è noto (anche `null` in un
+  // salvataggio parziale), la quota marina resta `null` e non si somma al totale.
+  const crews = input.personnel ? knownCrew(input.personnel.shipCrew) : null;
+  const personnel: PersonnelBreakdown = {
+    total,
+    land,
+    crews,
+    unattributed: Math.round(total - land - (crews ?? 0)),
+    armies: armies.length,
+    units: units.length,
+    unitPersonnel,
+  };
+
+  const totalSpend = force ? factNumber(force, ['Spesa militare']) : null;
+  const landSpend = zeroSafe(sum(armies.map(army => factNumber(army, ["Spese dell'armata", 'Spesa militare attribuita']) ?? 0)), 3);
+  const navySpend = source === 'persistent' && crews !== null
+    ? zeroSafe(nonNegative(factNumber(navy, ['Spesa della marina'])), 3)
+    : null;
+  const spend: SpendBreakdown = {
+    total: totalSpend === null ? null : zeroSafe(totalSpend, 3),
+    land: landSpend,
+    navy: navySpend,
+    unattributed: totalSpend === null
+      ? null
+      : zeroSafe(totalSpend - landSpend - (navySpend ?? 0), 3),
+  };
+
+  let menWithReadiness = 0;
+  let weightedReadiness = 0;
+  let unitsCounted = 0;
+  for (const unit of units) {
+    const men = factNumber(unit, ['Uomini']);
+    const readinessPct = factNumber(unit, ['Prontezza']);
+    if (men === null || men <= 0 || readinessPct === null) continue;
+    menWithReadiness += men;
+    weightedReadiness += men * readinessPct;
+    unitsCounted += 1;
+  }
+  const readiness: ReadinessBreakdown = {
+    weightedPct: menWithReadiness > 0 ? round1(weightedReadiness / menWithReadiness) : null,
+    doctrinePct: input.readinessPct === undefined || input.readinessPct === null ? null : round1(input.readinessPct),
+    unitsCounted,
+    personnelCounted: Math.round(menWithReadiness),
+  };
+
+  const capacity = input.capacity;
+  const totalLines = Math.max(0, Math.round(nonNegative(capacity?.total)));
+  const usedLines = Math.max(0, Math.round(nonNegative(capacity?.used)));
+  const freeLines = capacity?.free === undefined
+    ? Math.max(0, totalLines - usedLines)
+    : Math.max(0, Math.round(nonNegative(capacity.free)));
+  // Domanda di linee dei cantieri per la manutenzione: **non** è un numero di
+  // scafi in manutenzione. Concorre alla domanda totale e quindi alle linee
+  // **usate**; quando l'industria è satura non è una quota garantita, perché il
+  // motore serve la domanda in proporzione (`used = min(total, demand)`).
+  // Il nome resta `maintenanceLines` per il contratto del payload.
+  const maintenanceLines = Math.max(0, Math.round(nonNegative(capacity?.byKind?.maintenance)));
+  const industry: IndustryBreakdown = {
+    totalLines,
+    usedLines,
+    freeLines,
+    utilizationPct: capacity?.utilizationPct === undefined
+      ? (totalLines > 0 ? round1(usedLines / totalLines * 100) : 0)
+      : round1(nonNegative(capacity.utilizationPct)),
+    maintenanceLines,
+    blocked: capacity?.blocked === true,
+    saturated: capacity?.saturated === true,
+    basis: String(capacity?.totalBasis ?? ''),
+  };
+
+  const naval: NavalBreakdown = {
+    ships: counts.ships,
+    fleets: counts.fleets,
+    // Solo le navi persistenti hanno uno stato proprio: una linea di cantiere
+    // non è l'evidenza di uno scafo in manutenzione.
+    maintenanceShips: persistentShips && ships.length > 0
+      ? ships.filter(ship => ship.status === 'maintenance').length
+      : null,
+    underConstruction: Math.max(0, Math.round(nonNegative(input.shipsUnderConstruction))),
+    maintenanceLines,
+  };
+
+  const notes: string[] = [];
+  if (source === 'derived') {
+    notes.push('Partita legacy: gli equipaggi navali non sono uno stock separato del personale; la riconciliazione copre gli uomini di terra e non somma la marina al totale.');
+    notes.push(`La manutenzione chiede ${maintenanceLines} linee di capacità ai cantieri: concorrono alle linee usate e non sono una quota garantita se l'industria è satura; non sono l'evidenza di scafi in manutenzione.`);
+  }
+  if (input.personnel && crews === null) {
+    notes.push('Stock equipaggi navali non noto: la quota marina non è separabile e il residuo degli uomini la contiene.');
+  }
+  if (!force) {
+    notes.push('Il quadro non pubblica il contenitore delle forze: la spesa militare totale non è riconciliabile.');
+  }
+
+  return { source, counts, personnel, spend, readiness, industry, naval, notes };
+}
 
 /** Il quadro operativo completo: oggetti concreti, catene, conteggi, convenzioni. */
 export function operatingPicture(input: OperationalInput): OperatingPicture {
@@ -1086,13 +1435,14 @@ export function operatingPicture(input: OperationalInput): OperatingPicture {
     objects.push({
       id: `factory-${input.polityId}-${index + 1}`,
       kind: 'facility',
+      category: 'factory',
       label: plantName('factory', index, region?.name || 'nazionale'),
       subtitle: 'Impianto industriale',
       status,
-      statusLabel: OPERATING_STATUS_LABEL[status],
+      statusLabel: plantStatusLabel(status),
       parentId: null,
       regionId: region?.id ?? null,
-      regionName: region?.name ?? null,
+      regionName: displayPlaceName(region?.name ?? null),
       facts: [
         fact('stato', 'Linee di lavorazione', CAPACITY_PER_FACTORY, 'numero'),
         fact('capacita', 'Utilizzo', util, 'pct', util >= 95 ? 'warning' : 'neutral'),
@@ -1139,13 +1489,14 @@ export function operatingPicture(input: OperationalInput): OperatingPicture {
     objects.push({
       id: `shipyard-${input.polityId}-${index + 1}`,
       kind: 'facility',
+      category: 'shipyard',
       label: plantName('shipyard', index, region?.name || 'nazionale'),
       subtitle: 'Cantiere navale e porto',
       status,
-      statusLabel: OPERATING_STATUS_LABEL[status],
+      statusLabel: plantStatusLabel(status),
       parentId: null,
       regionId: region?.id ?? null,
-      regionName: region?.name ?? null,
+      regionName: displayPlaceName(region?.name ?? null),
       facts: [
         fact('stato', 'Linee di lavorazione', CAPACITY_PER_PORT, 'numero'),
         fact('capacita', 'Utilizzo', util, 'pct', util >= 95 ? 'warning' : 'neutral'),
@@ -1165,8 +1516,9 @@ export function operatingPicture(input: OperationalInput): OperatingPicture {
         fact('input', 'Carburante movimentato', round2(shipyardProfile.fuel * shipyardActivity), 'per_mese'),
         fact('personale', 'Addetti', staffOf('shipyard', CAPACITY_PER_PORT), 'numero'),
         fact('costi', 'Costo operativo', civilCostOf(CAPACITY_PER_PORT), 'mld'),
-        fact('autonomia', 'Unità in manutenzione', inMaintenanceLines > 0 ? inMaintenanceLines : 0, 'numero',
-          inMaintenanceLines > 0 ? 'warning' : 'neutral'),
+        fact('autonomia', 'Linee di manutenzione', inMaintenanceLines > 0 ? inMaintenanceLines : 0, 'numero',
+          inMaintenanceLines > 0 ? 'warning' : 'neutral',
+          'Domanda di capacità dei cantieri per la manutenzione: concorre alle linee usate, non è una quota garantita se l’industria è satura e non è un numero di navi.'),
       ],
       problems: [
         ...(shipsUnderConstruction > 0 ? [{ severity: 'warning' as const, label: `${shipsUnderConstruction} scafi in costruzione`, detail: 'La nave entra in servizio solo al completamento: nessuna consegna parziale.' }] : []),
@@ -1192,13 +1544,14 @@ export function operatingPicture(input: OperationalInput): OperatingPicture {
     objects.push({
       id: `university-${input.polityId}-${index + 1}`,
       kind: 'facility',
+      category: 'research_center',
       label: plantName('university', index, region?.name || 'nazionale'),
       subtitle: 'Ricerca e formazione tecnica',
       status,
       statusLabel: OPERATING_STATUS_LABEL[status],
       parentId: null,
       regionId: region?.id ?? null,
-      regionName: region?.name ?? null,
+      regionName: displayPlaceName(region?.name ?? null),
       facts: [
         fact('capacita', 'Linee di ricerca', CAPACITY_PER_UNIVERSITY, 'numero'),
         fact('capacita', 'Linee occupate da progetti', researchLines, 'numero'),
@@ -1235,13 +1588,14 @@ export function operatingPicture(input: OperationalInput): OperatingPicture {
     objects.push({
       id: `mine-${input.polityId}-${kind}`,
       kind: 'mine',
-      label: `Miniera di ${NATURAL_RESOURCE_LABELS[kind].toLowerCase()}${region ? ` (${region.name})` : ''}`,
+      category: kind,
+      label: `Miniera di ${NATURAL_RESOURCE_LABELS[kind].toLowerCase()}${region ? ` (${displayPlaceName(region.name)})` : ''}`,
       subtitle: `Giacimento ${amount}/5 dal registro del paese`,
       status,
       statusLabel: OPERATING_STATUS_LABEL[status],
       parentId: null,
       regionId: region?.id ?? null,
-      regionName: region?.name ?? null,
+      regionName: displayPlaceName(region?.name ?? null),
       facts: [
         fact('stato', 'Giacimento', amount, 'numero'),
         fact(view.section, view.label, value, 'per_mese', value > 0 ? 'positive' : 'critical'),
@@ -1267,13 +1621,14 @@ export function operatingPicture(input: OperationalInput): OperatingPicture {
     objects.push({
       id: `construction-${project.id}`,
       kind: 'construction',
+      category: 'construction_site',
       label: shortTitle(String(project.title || 'Lavori in corso')),
-      subtitle: region ? `Cantiere in ${region.name}` : 'Cantiere nazionale',
+      subtitle: region ? `Cantiere in ${displayPlaceName(region.name)}` : 'Cantiere nazionale',
       status: 'under_construction',
       statusLabel: OPERATING_STATUS_LABEL.under_construction,
       parentId: null,
       regionId: region?.id ?? null,
-      regionName: region?.name ?? null,
+      regionName: displayPlaceName(region?.name ?? null),
       facts: [
         fact('stato', 'Avanzamento', progress, 'pct'),
         fact('capacita', 'Linee occupate dai lavori', allocation.capacityDemand, 'numero'),
@@ -1328,11 +1683,104 @@ export function operatingPicture(input: OperationalInput): OperatingPicture {
     const replaced = new Set<OperatingKind>(['army', 'facility', 'construction', 'fleet', 'ship', 'mine']);
     const kept = objects.filter(object => !replaced.has(object.kind));
     objects.length = 0;
-    objects.push(...kept, ...input.persistentObjects);
+    // Copia in lettura: gli alias e la riconciliazione non devono riscrivere
+    // gli oggetti del chiamante (lo stato persistente resta intatto).
+    objects.push(...kept, ...input.persistentObjects.map(cloneOperatingObject));
     conventions.push('Oggetti persistenti: uomini, equipaggiamento, addetti, scafi e cantieri sono lo stato proprio dell\'oggetto, non una quota dell\'aggregato. Il totale nazionale resta la loro somma (deposito + assegnato).');
   }
+  // Presentazione: i nomi di sede noti diventano italiani **qui**, sull'uscita
+  // del quadro. ID e dataset della mappa restano intatti: la proiezione è di
+  // sola lettura e non riscrive lo stato salvato.
+  for (const object of objects) object.regionName = displayPlaceName(object.regionName);
   for (const object of objects) counts[object.kind] += 1;
-  return { objects, chains, counts, conventions };
+
+  reconcilePersistentNavy(objects, input);
+
+  const reconciliation = operatingReconciliation({
+    objects,
+    manpower,
+    personnel: input.personnel ?? null,
+    capacity,
+    readinessPct: readiness.readinessPct,
+    shipsUnderConstruction,
+    persistentShips: input.persistentObjects?.some(object => object.kind === 'ship') === true,
+  });
+
+  if (reconciliation.source === 'derived') {
+    conventions.push('Partita legacy: gli equipaggi navali non sono uno stock separato nel personale; la riconciliazione legge terra e marina come pubblicate, senza sommarle.');
+  }
+  if (reconciliation.naval.maintenanceLines > 0) {
+    conventions.push('La manutenzione chiede linee di capacità ai cantieri: la domanda concorre alle linee usate (senza garanzia di quota se l’industria è satura) e non è un numero di navi. La scheda Marina tiene separati «scafi in manutenzione» (solo se pubblicati) e «linee di manutenzione».');
+  }
+  return { objects, chains, counts, conventions, reconciliation };
+}
+
+/**
+ * Copia di lettura di un oggetto persistente: fatti, problemi e azioni sono
+ * nuovi array, così riconciliazione e presentazione non possono riscrivere le
+ * istanze del chiamante (lo stato salvato resta intatto).
+ */
+function cloneOperatingObject(object: OperatingObject): OperatingObject {
+  return {
+    ...object,
+    facts: object.facts.map(fact => ({ ...fact })),
+    problems: object.problems.map(problem => ({ ...problem })),
+    actions: object.actions.map(action => ({ ...action })),
+  };
+}
+
+/**
+ * Nella partita persistente il contenitore `navy` nasce ancora dall'arsenale,
+ * mentre gli scafi veri sono oggetti figli. Qui si allineano **in lettura** i
+ * fatti del contenitore ai figli: 43 scafi e 6 flotte devono raccontare la
+ * stessa cosa, e la manutenzione non è più il numero di linee di cantiere.
+ */
+function reconcilePersistentNavy(objects: OperatingObject[], input: OperationalInput): void {
+  // Solo il percorso persistente ha scafi reali. In legacy gli oggetti nave
+  // sono un dettaglio **rappresentativo** (es. 4 su 43 scafi): sommarli
+  // sovrascriverebbe i totali canonici della marina con i rappresentanti.
+  if (!input.persistentObjects?.some(object => object.kind === 'ship')) return;
+  const ships = objects.filter(object => object.kind === 'ship');
+  if (ships.length === 0) return;
+  const navy = objects.find(object => object.kind === 'navy');
+  if (!navy) return;
+
+  const maintenance = ships.filter(ship => ship.status === 'maintenance').length;
+  const operational = ships.filter(ship => ship.status === 'operational').length;
+  const crewFromShips = ships.reduce((total, ship) => total + (factNumber(ship, ['Equipaggio']) ?? 0), 0);
+  const crewStock = input.personnel ? knownCrew(input.personnel.shipCrew) : null;
+  const crew = crewFromShips > 0 ? crewFromShips : crewStock;
+  const maintenanceLines = Math.round(nonNegative(input.capacity?.byKind?.maintenance));
+
+  const setFact = (label: string, value: number, unit: OperatingFact['unit'], tone: OperatingFact['tone'], text?: string) => {
+    const index = navy.facts.findIndex(item => item.label === label);
+    if (index >= 0) {
+      navy.facts[index] = { ...navy.facts[index], value, unit, tone, text: text ?? null };
+    } else {
+      navy.facts.push({ section: 'stato', label, value, unit, tone, text: text ?? null });
+    }
+  };
+
+  navy.subtitle = crew === null
+    ? `${ships.length} scafi`
+    : `${ships.length} scafi · ${crew.toLocaleString('it-IT')} uomini di equipaggio`;
+  setFact('Navi in servizio', ships.length, 'numero', 'neutral', 'Somma degli scafi persistenti del quadro.');
+  setFact('Operative', operational, 'numero', operational > 0 ? 'positive' : 'critical', 'Scafi con stato operativo.');
+  setFact('In manutenzione', maintenance, 'numero', maintenance > 0 ? 'warning' : 'neutral', 'Scafi il cui stato è dichiarato in manutenzione.');
+  if (crew !== null) {
+    const index = navy.facts.findIndex(item => item.label === 'Equipaggi');
+    if (index >= 0) navy.facts[index] = { ...navy.facts[index], value: crew, text: 'Somma degli equipaggi degli scafi in servizio.' };
+    else navy.facts.push({ section: 'personale', label: 'Equipaggi', value: crew, unit: 'numero', tone: 'neutral', text: 'Stock degli equipaggi navali.' });
+  }
+  setFact('Linee di manutenzione', maintenanceLines, 'numero', maintenanceLines > 0 ? 'warning' : 'neutral', 'Domanda di capacità dei cantieri per la manutenzione: concorre alle linee usate, non è una quota garantita se l’industria è satura e non è un numero di navi.');
+
+  navy.problems = navy.problems.filter(problem => !/manutenzione/i.test(problem.label));
+  if (maintenance > 0) {
+    navy.problems.push({
+      severity: 'warning',
+      label: `${maintenance} ${maintenance === 1 ? 'scafo' : 'scafi'} in manutenzione su ${ships.length}`,
+    });
+  }
 }
 
 // ── 7. Marina: marina, flotte, navi ────────────────────────────────────────
@@ -1357,8 +1805,13 @@ function buildNavy(input: {
   if (naval.length === 0 && input.shipsUnderConstruction === 0) return [];
   const totalShips = sum(naval.map(item => item.quantity));
   const crewTotal = navalCrew(naval);
-  const inMaintenance = Math.min(totalShips, Math.round(input.capacity.byKind.maintenance));
-  const operational = Math.max(0, totalShips - inMaintenance);
+  // La manutenzione dei cantieri è una **domanda di linee**: concorre alla
+  // domanda totale (quindi alle linee usate) e, se l'industria è satura, viene
+  // servita in proporzione invece di essere una riserva garantita. Non è un
+  // conteggio di scafi in manutenzione: il percorso derivato non ha lo stato dei
+  // singoli scafi, quindi non lo deduce dalle linee. Il numero vero esiste solo
+  // con le navi persistenti (status proprio), letto da `reconcilePersistentNavy`.
+  const maintenanceDemandLines = Math.max(0, Math.round(nonNegative(input.capacity.byKind.maintenance)));
   const navalCoverage = input.coverage.find(row => row.category === 'navalSupport');
   const navyShare = input.manpower.activePersonnel > 0 ? Math.min(1, crewTotal / input.manpower.activePersonnel) : 0;
   const militaryMld = nonNegative(input.account.nominalGdpUsdBillions) * nonNegative(input.account.defenceBurdenPct) / 100 / 12;
@@ -1369,9 +1822,8 @@ function buildNavy(input: {
     + nonNegative(input.units['missili_corto']) + nonNegative(input.units['missili_medio']),
   ));
   const status: OperatingStatus = totalShips === 0 ? 'idle'
-    : inMaintenance >= totalShips ? 'maintenance'
-      : input.readiness.readinessPct < 35 ? 'critical'
-        : input.readiness.readinessPct < 65 ? 'degraded' : 'operational';
+    : input.readiness.readinessPct < 35 ? 'critical'
+      : input.readiness.readinessPct < 65 ? 'degraded' : 'operational';
   const objects: OperatingObject[] = [];
 
   objects.push({
@@ -1386,8 +1838,8 @@ function buildNavy(input: {
     regionName: null,
     facts: [
       fact('stato', 'Navi in servizio', totalShips, 'numero', totalShips > 0 ? 'positive' : 'warning'),
-      fact('stato', 'Operative', operational, 'numero', 'positive'),
-      fact('stato', 'In manutenzione', inMaintenance, 'numero', inMaintenance > 0 ? 'warning' : 'neutral'),
+      fact('stato', 'Linee di manutenzione', maintenanceDemandLines, 'numero', 'neutral',
+        'Domanda di capacità dei cantieri per la manutenzione: concorre alle linee usate, non è garantita se l’industria è satura e non è un numero di navi.'),
       fact('stato', 'In costruzione', input.shipsUnderConstruction, 'numero', input.shipsUnderConstruction > 0 ? 'warning' : 'neutral'),
       fact('personale', 'Equipaggi', crewTotal, 'numero'),
       fact('capacita', 'Prontezza', input.readiness.readinessPct, 'pct', readinessTone(input.readiness)),
@@ -1407,15 +1859,12 @@ function buildNavy(input: {
           detail: `${n(navalCoverage.available)} unità su ${n(navalCoverage.required)} della dotazione di riferimento.`,
         }]
         : []),
-      ...(inMaintenance > 0
-        ? [{ severity: 'warning' as const, label: `${inMaintenance} navi in manutenzione`, detail: 'Consumano cassa e capacità del cantiere e non sono pienamente operative.' }]
-        : []),
       ...(input.shipsUnderConstruction > 0
         ? [{ severity: 'warning' as const, label: `${input.shipsUnderConstruction} scafi in costruzione`, detail: 'Nessuna nave prima del completamento dei lavori.' }]
         : []),
     ],
     actions: [],
-    why: 'La marina è letta dall\'arsenale navale del motore: le unità sono equipaggiamento reale, non una flotta inventata. L\'equipaggio usa gli organici di catalogo; la spesa è la quota militare attribuita agli equipaggi.',
+    why: 'La marina è letta dall\'arsenale navale del motore: le unità sono equipaggiamento reale, non una flotta inventata. L\'equipaggio usa gli organici di catalogo; la spesa è la quota militare attribuita agli equipaggi. In legacy il numero di scafi in manutenzione non è pubblicato: le linee di cantiere sono una domanda di capacità che concorre alle linee usate, non un\'evidenza di scafi in manutenzione.',
   });
 
   const fleetGroups = new Map<string, NavalInventoryItem[]>();
@@ -1433,10 +1882,8 @@ function buildNavy(input: {
     const ships = sum(items.map(item => item.quantity));
     const crew = navalCrew(items);
     const fleetShare = crewTotal > 0 ? crew / crewTotal : 0;
-    const fleetMaintenance = Math.min(ships, fleetIndex === 1 ? inMaintenance : 0);
     const fleetStatus: OperatingStatus = ships === 0 ? 'idle'
-      : fleetMaintenance >= ships ? 'maintenance'
-        : input.readiness.readinessPct < 50 ? 'degraded' : 'operational';
+      : input.readiness.readinessPct < 50 ? 'degraded' : 'operational';
     const surface = category === 'Navale di superficie' || category === 'Navale leggera' || category === 'Proiezione';
     objects.push({
       id: fleetId,
@@ -1459,7 +1906,6 @@ function buildNavy(input: {
         fact('autonomia', 'Carburante (scorte)', fuelMonths, 'mesi'),
       ],
       problems: [
-        ...(fleetMaintenance > 0 ? [{ severity: 'warning' as const, label: `${fleetMaintenance} unità in manutenzione`, detail: 'Non sono pienamente operative finché i lavori non finiscono.' }] : []),
         ...(surface && missilePool === 0 && ships > 0 ? [{ severity: 'critical' as const, label: 'Munizionamento assente', detail: 'Nessun missile in arsenale per questa flotta.' }] : []),
       ],
       actions: [],
@@ -1470,8 +1916,11 @@ function buildNavy(input: {
       const represented = Math.min(item.quantity, MAX_REPRESENTATIVE_SHIPS);
       for (let shipIndex = 0; shipIndex < represented; shipIndex += 1) {
         const ordinal = item.quantity > 1 ? ` ${shipIndex + 1}ª` : '';
-        const shipMaintenance = inMaintenance > 0 && (fleetIndex + shipIndex) % Math.max(1, inMaintenance) === 0;
-        const shipStatus: OperatingStatus = shipMaintenance ? 'maintenance' : item.quality >= 66 ? 'operational' : 'degraded';
+        // Dettaglio rappresentativo: quando il tipo ha più scafi di quelli
+        // rappresentati, il singolo oggetto non è uno scafo reale e non può
+        // dichiarare manutenzione (il motore non la attribuisce per esemplare).
+        const representative = item.quantity > represented;
+        const shipStatus: OperatingStatus = item.quality >= 66 ? 'operational' : 'degraded';
         const tankPct = fuelMonths === null ? null : Math.min(100, round1(fuelMonths / FULL_TANK_MONTHS * 100));
         const shipMissiles = surface ? Math.min(item.quantity, Math.round(missilePool * fleetShare / Math.max(1, ships))) : 0;
         objects.push({
@@ -1493,16 +1942,15 @@ function buildNavy(input: {
             fact('costi', 'Costo operativo', round2(militaryMld * navyShare * fleetShare / Math.max(1, ships) * 1000), 'mln'),
             fact('autonomia', 'Carburante', tankPct, 'pct', tankPct !== null && tankPct < 40 ? 'warning' : 'neutral',
               fuelMonths !== null ? `${round1(fuelMonths)} mesi di scorte nazionali` : null),
-            fact('stato', 'Manutenzione', null, 'testo', shipMaintenance ? 'critical' : 'neutral',
-              shipMaintenance ? 'In manutenzione: non pienamente operativa.' : 'Nessun lavoro in corso.'),
           ],
           problems: [
-            ...(shipMaintenance ? [{ severity: 'warning' as const, label: 'In manutenzione', detail: 'Consuma cassa e capacità del cantiere: non è pienamente operativa.' }] : []),
             ...(surface && shipMissiles === 0 ? [{ severity: 'critical' as const, label: 'Senza munizionamento', detail: 'Nessun missile assegnabile a questa unità.' }] : []),
             ...(tankPct !== null && tankPct < 40 ? [{ severity: 'warning' as const, label: `Carburante al ${tankPct}%`, detail: 'Autonomia ridotta rispetto alle operazioni.' }] : []),
           ],
           actions: [],
-          why: 'Nave derivata dalle unità navali dell\'arsenale (il motore conta gli scafi per tipo). Equipaggio e qualità vengono dal catalogo; la manutenzione è attribuita alle unità quando il motore ha lavori di manutenzione aperti.',
+          why: representative
+            ? 'Dettaglio rappresentativo delle unità navali dell\'arsenale (il motore conta gli scafi per tipo): non è un esemplare reale, quindi non dichiara manutenzione propria. Equipaggio e qualità vengono dal catalogo.'
+            : 'Nave derivata dalle unità navali dell\'arsenale (il motore conta gli scafi per tipo). Equipaggio e qualità vengono dal catalogo; la manutenzione non si deduce dalle linee di cantiere.',
         });
       }
     }

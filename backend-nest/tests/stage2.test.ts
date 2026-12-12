@@ -350,6 +350,11 @@ const stubProvider: any = {
       consolidationCalls++;
       return { content: 'КОНСПЕКТ: сжатая история первых раундов' };
     }
+    if (mechanic === 'chat') {
+      // Il confine P0.1a rifiuta un involucro senza `message`: la chat di
+      // questa fixture deve rispondere con il contratto reale.
+      return { content: JSON.stringify({ message: 'Accettiamo di discutere le modalità del confronto.' }) };
+    }
     if (mechanic === 'jump') {
       capturedPrompt = `${system}\n${user}`;
       const response = jumpResponse();

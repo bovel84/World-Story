@@ -420,6 +420,49 @@ describe('BOOTSTRAP-ASYNC — creazione partita non bloccante', () => {
     expect(badRegion.status).toBe(404);
     expect(badRegion.body.game_id).toBeUndefined();
   });
+
+  it('F: un bootstrap fallito resta failed dopo il riavvio, e la partita si può ricreare', async () => {
+    const failing = { ...stubProvider, async generate() { throw new Error('llm offline'); } };
+    initSessionRegistry(failing);
+    const created = await callRoute('POST', '/games', { world_id: WORLD_ID, player_name: 'Player', player_region_id: `${WORLD_ID}_DEU` });
+    const failed = await awaitBootstrap(created.body.game_id);
+    expect(failed.status).toBe('failed');
+
+    // Riavvio del server: registro nuovo, stati del bootstrap solo in memoria persi.
+    initSessionRegistry(stubProvider);
+    const persisted = await callRoute('GET', `/games/${created.body.game_id}/bootstrap-status`);
+    expect(persisted.body.status).toBe('failed');
+    expect(persisted.body.error).toBe(failed.error);
+    // Mai una partita giocabile con i default dopo il riavvio.
+    const gate = await callRoute('GET', `/games/${created.body.game_id}`);
+    expect(gate.status).toBe(409);
+    expect(gate.body.bootstrap_status).toBe('failed');
+
+    // Il client può riprovare: la stessa creazione dalla UI funziona e il nuovo
+    // bootstrap completa regolarmente.
+    const retried = await callRoute('POST', '/games', { world_id: WORLD_ID, player_name: 'Player', player_region_id: `${WORLD_ID}_POL` });
+    expect(retried.status).toBe(200);
+    expect(retried.body.game_id).not.toBe(created.body.game_id);
+    const ready = await awaitBootstrap(retried.body.game_id);
+    expect(ready.status).toBe('ready');
+  });
+
+  it('G: un initializing persistito senza job in memoria è un fallimento interrotto, non ready', async () => {
+    gameRepository.create({ id: 'bs-interrupted', worldId: WORLD_ID, currentTurn: 1, maxTurns: 100, status: 'playing' });
+    gameRepository.setBootstrapState('bs-interrupted', 'initializing');
+    initSessionRegistry(stubProvider);
+    const status = await callRoute('GET', '/games/bs-interrupted/bootstrap-status');
+    expect(status.body.status).toBe('failed');
+    expect(status.body.error).toMatch(/riavvio/i);
+    expect((await callRoute('GET', '/games/bs-interrupted')).status).toBe(409);
+  });
+
+  it('H: una riga legacy senza stato di bootstrap continua a valere ready', async () => {
+    gameRepository.create({ id: 'bs-legacy', worldId: WORLD_ID, currentTurn: 3, maxTurns: 100, status: 'playing' });
+    initSessionRegistry(stubProvider);
+    const status = await callRoute('GET', '/games/bs-legacy/bootstrap-status');
+    expect(status.body.status).toBe('ready');
+  });
 });
 /**
  * PLAYBACK-INTERMEDIATE-OVER — l'esito terminale del playback deve arrivare al
@@ -459,5 +502,22 @@ describe('PLAYBACK-INTERMEDIATE-OVER — mappatura HTTP dell’esito del playbac
     // coperti dai test sopra: qui conta che la chiusura del playback non venga
     // mai degradata a `world_advanced`.
     expect(responses.some((body: any) => body.type === 'world_advanced')).toBe(false);
+  });
+});
+
+describe('Dossier Nazionale — provenienza del profilo iniziale (C9)', () => {
+  it('GET /games/:id/national-state espone initialProfileProvenance, calcolata dallo stesso profilo', async () => {
+    const created = await callRoute('POST', '/games', { world_id: WORLD_ID, player_name: 'Player', player_region_id: `${WORLD_ID}_DEU` });
+    const gameId = created.body.game_id || created.body.game?.id || created.body.id;
+    await awaitBootstrap(gameId);
+    const res = await callRoute('GET', `/games/${gameId}/national-state`);
+    expect(res.status).toBe(200);
+    // La chiave esiste sempre nel payload del Dossier (null quando è tutto
+    // stimato): il client può distinguere «nessuna sezione deterministica».
+    expect(Object.prototype.hasOwnProperty.call(res.body, 'initialProfileProvenance')).toBe(true);
+    const session = getSessionRegistry().getSessionOrThrow(gameId);
+    const { describeCountryProfileProvenance } = await import('../src/core/simulation/CountryInitialProfile');
+    expect(res.body.initialProfileProvenance)
+      .toBe(describeCountryProfileProvenance(session.getCountryInitialProfile()));
   });
 });

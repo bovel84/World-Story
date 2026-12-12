@@ -18,15 +18,20 @@
 import { Fragment } from 'react';
 import { formatNarratedDecimals } from '../../utils/format';
 
-/** Un numero già formattato in italiano: «1», «0,06», «61.000.000,00», «-12,35». */
-const NUMBER = /(-?\d{1,3}(?:\.\d{3})*(?:,\d+)?|-?\d+(?:,\d+)?)/g;
+/** Un numero già formattato in italiano: «1», «0,06», «61.000.000,00», «−12,35».
+ *
+ * Il meno può essere tipografico (U+2212, quello che emette il formattatore
+ * condiviso) oppure ASCII (un intero del motore non passa da
+ * `formatNarratedDecimals`): entrambi sono parte della cifra, così il segno
+ * resta dentro `op-numeral` e la cifra non si spezza. */
+const NUMBER = /([−-]?\d{1,3}(?:\.\d{3})*(?:,\d+)?|[−-]?\d+(?:,\d+)?)/g;
 
 export function EngineText({ text }: { text: string }) {
   const parts = formatNarratedDecimals(text).split(NUMBER);
   return (
     <>
       {parts.map((part, index) =>
-        /^-?\d/.test(part) ? (
+        /^[−-]?\d/.test(part) ? (
           <span key={index} className="op-numeral">{part}</span>
         ) : (
           <Fragment key={index}>{part}</Fragment>

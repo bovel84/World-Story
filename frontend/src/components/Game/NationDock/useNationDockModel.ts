@@ -82,11 +82,18 @@ export function useNationDockModel(props: NationDockProps) {
     }
   };
   const active = state.activeSection;
-  // Dossier Nazionale vivo: baseline del Turno 0 + stato corrente del motore.
-  // Read model puro — nessuna chiamata, nessuna cifra ricalcolata a mano.
+  // Dossier Nazionale vivo: baseline del giorno di partenza (verificata se la
+  // riga del bootstrap c'è) + stato corrente del motore. Read model puro —
+  // nessuna chiamata, nessuna cifra ricalcolata a mano.
   const live = useMemo(
-    () => buildNationalDossierLive({ account, resources, arms, initialProfile: props.initialProfile }),
-    [account, resources, arms, props.initialProfile],
+    () => buildNationalDossierLive({
+      account,
+      resources,
+      arms,
+      initialProfile: props.initialProfile,
+      openingSnapshot: props.openingSnapshot,
+    }),
+    [account, resources, arms, props.initialProfile, props.openingSnapshot],
   );
   const assets = useMemo(() => summarizeNationalAssets(regions, account), [regions, account]);
   // COUNTRY-CLARITY: quadro d'insieme. È un read model puro sui numeri già

@@ -118,4 +118,22 @@ describe('Q02 µ1 — migrazione su copia di un save legacy', () => {
     db.close();
     expect(game.current_turn).toBe(7);
   });
+
+  it('C3 — un errore vero di migrazione non viene inghiottito', () => {
+    // Le ALTER TABLE di `bootstrap_status`/`bootstrap_error` inghiottivano ogni
+    // errore: una migrazione fallita lasciava la colonna mancante e, al
+    // riavvio, il fallimento del Dossier tornava invisibile (partita `ready`
+    // con i default). Solo «duplicate column name» è un esito atteso.
+    const live = (database as unknown as { default: { exec: (sql: string) => unknown } }).default;
+    const original = live.exec.bind(live);
+    live.exec = (sql: string) => {
+      if (sql.includes('ADD COLUMN bootstrap_status')) throw new Error('disk I/O error');
+      return original(sql);
+    };
+    try {
+      expect(() => database.initDatabase()).toThrow(/disk I\/O error/);
+    } finally {
+      live.exec = original;
+    }
+  });
 });

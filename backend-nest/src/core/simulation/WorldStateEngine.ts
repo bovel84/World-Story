@@ -1,4 +1,5 @@
 import { estimatedNominalGdpUsdBillions, governmentForPolity, referenceDebtToGdpPct, hasModernReferenceFacts } from '../../utils/country-facts';
+import { moneyMagnitude } from '../government/GovernmentNumberFormat';
 import { baselineCapacity, coastalFromGeojson } from './NationCapacity';
 import { fiscalEffects } from './FiscalPolicy';
 import { MAX_JUMP_DAYS } from './calendar';
@@ -42,6 +43,14 @@ export interface NationalAccount {
   monthlyRevenue: number;
   monthlyExpenses: number;
   monthlyBalance: number;
+  /**
+   * Bilancio ordinario canonico del mese (voce primarie, ricavi extra e
+   * interessi). Presente sui conti **proiettati in lettura** da
+   * `withOrdinaryBudget`: le voci primarie restano qui, così una seconda
+   * proiezione non somma due volte extra e interessi. Il motore base continua
+   * a calcolare entrate/spese primarie senza questo metadata.
+   */
+  ordinaryBudget?: import('./FiscalBudget').OrdinaryBudget;
   annualGrowthRate: number;
   stability: number;
   /** Spesa militare in percentuale del PIL nominale (0-100). */
@@ -119,6 +128,13 @@ export interface WorldStateOptions {
   taxRateByPolity?: Record<string, number>;
   /** Persisted start-date anchors; never LLM or DB calls in the engine. */
   initialProfiles?: Record<string, CountryInitialProfile>;
+  /**
+   * R5 — Forme di governo **dichiarate dal preset** (`governmentFormAtStart`),
+   * per codice polity. Prevalgono sul registro statico, che è incompleto: per
+   * NGA il preset dice «repubblica presidenziale federale» e il registro tace.
+   * Il motore non legge dischi né DB: l'indice arriva già risolto.
+   */
+  governmentsByPolity?: Readonly<Record<string, string>>;
   /** Once units exist their surviving count wins, including explicit zero. */
   forceCountsByPolity?: Record<string, number>;
 }
@@ -158,7 +174,9 @@ export class WorldStateEngine {
         socialTension: 0,
         nominalGdpUsdBillions: 0,
         gdpPerCapitaUsd: 0,
-        government: governmentForPolity(polityId),
+        // R5 — La dichiarazione del mondo vince sul registro statico: la scheda
+        // paese non dice «non registrata» un dato che il preset ha già.
+        government: options.governmentsByPolity?.[polityId]?.trim() || governmentForPolity(polityId),
       };
       account.provinces++;
       account.population += finiteNonNegative(region.population);
@@ -348,7 +366,23 @@ export class WorldStateEngine {
   static playerBulletin(account: NationalAccount | undefined): string | null {
     if (!account) return null;
     const money = (value: number) => new Intl.NumberFormat('it-IT', { maximumFractionDigits: 1 }).format(value);
+    // R5 — Il denaro del bilancio si legge nell'unità che ne mostra la
+    // magnitudine (mld → mln → migliaia): un saldo di quattro milioni non è
+    // «0 miliardi». Il segno resta quello del bollettino, e solo lo zero vero
+    // si stampa «0».
+    const amount = (value: number) => {
+      const read = moneyMagnitude(Math.abs(value));
+      return `${read.amount} ${read.unit}`;
+    };
     const sign = account.monthlyBalance >= 0 ? '+' : '−';
-    return `Quadro nazionale: ${account.government}; popolazione ${money(account.population)}; PIL nominale stimato $${money(account.nominalGdpUsdBillions)} mld (circa $${money(account.gdpPerCapitaUsd)} pro capite). Bilancio mensile: entrate ${money(account.monthlyRevenue)}, uscite ${money(account.monthlyExpenses)}, saldo ${sign}${money(Math.abs(account.monthlyBalance))} (spesa militare ${money(account.defenceBurdenPct)}% del PIL). Crescita annua ${Math.round(account.annualGrowthRate * 1000) / 10}%, stabilità ${account.stability}/100. Riserve mobilitate: ${money(account.mobilized)}; sforzo bellico ${account.warEffort}/100; tensione sociale ${account.socialTension}/100.`;
+    // Trasparenza del bilancio ordinario: quando il conto è proiettato, le
+    // entrate/uscite sono i **totali** e le voci sono dichiarate. Il bollettino
+    // non spaccia il tasso finale per la somma dei sottoperiodi: quel dato vive
+    // nel rendiconto materiale del periodo.
+    const budget = account.ordinaryBudget;
+    const breakdown = budget
+      ? ` [ordinarie ${amount(budget.primaryRevenue)} + extra ${amount(budget.extraRevenue)}; spese ordinarie ${amount(budget.primaryExpenses)} + interessi ${amount(budget.interest)}]`
+      : '';
+    return `Quadro nazionale: ${account.government}; popolazione ${money(account.population)}; PIL nominale stimato $${money(account.nominalGdpUsdBillions)} mld (circa $${money(account.gdpPerCapitaUsd)} pro capite). Bilancio mensile: entrate ${amount(account.monthlyRevenue)}, uscite ${amount(account.monthlyExpenses)}, saldo ${sign}${amount(account.monthlyBalance)}${breakdown} (spesa militare ${money(account.defenceBurdenPct)}% del PIL). Crescita annua ${Math.round(account.annualGrowthRate * 1000) / 10}%, stabilità ${account.stability}/100. Riserve mobilitate: ${money(account.mobilized)}; sforzo bellico ${account.warEffort}/100; tensione sociale ${account.socialTension}/100.`;
   }
 }

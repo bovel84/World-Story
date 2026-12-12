@@ -10,11 +10,20 @@ export function buildSituationFocusMessage(situation: AdvisorSituation): string 
 const cleanKeys = (keys: readonly string[] | undefined): string[] =>
   [...new Set((keys ?? []).map(key => key.trim()).filter(key => key.length > 0))];
 
-/** Al server vanno solo id e riferimenti canonici, mai titolo o sintesi. */
+/** Al server vanno id e riferimenti canonici. Una scheda narrativa non ha
+ *  chiavi: per `basis: 'story'` viaggiano titolo e sintesi come presentazione,
+ *  l'unica eccezione ammessa dal server (che le rivalida come tale). */
 export function buildSituationFocusPayload(situation: AdvisorSituation): AdvisorSituationFocus | undefined {
+  if (!situation.id) return undefined;
+  if (situation.basis === 'story') {
+    // Il server rifiuta un focus story senza titolo e sintesi: qui fail-closed,
+    // così l'approfondimento resta una domanda normale invece di un 400.
+    if (!situation.title?.trim() || !situation.summary?.trim()) return undefined;
+    return { id: situation.id, basis: 'story', title: situation.title, summary: situation.summary };
+  }
   const signalKeys = cleanKeys(situation.signalKeys);
   const evidenceKeys = cleanKeys(situation.evidenceKeys);
-  if (!situation.id || (!signalKeys.length && !evidenceKeys.length)) return undefined;
+  if (!signalKeys.length && !evidenceKeys.length) return undefined;
   return {
     id: situation.id,
     ...(signalKeys.length ? { signalKeys } : {}),

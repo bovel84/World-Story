@@ -12,6 +12,7 @@ import { activeProposal } from './decisionWorkspace';
 import { inlineEvidenceCards, type EvidenceCardIndex, type InlineEvidenceCard } from './inlineEvidence';
 import { isNearBottom } from './chatScroll';
 import { CABINET_SEATS, type CabinetSeat } from './seatDecisionBoards';
+import { WaitElapsed } from './WaitElapsed';
 
 export interface CouncilRoomViewProps {
   room: CouncilRoomState;
@@ -38,6 +39,8 @@ export interface CouncilRoomViewProps {
   onConclude: () => void;
   onSheetChange: (open: boolean) => void;
   board: ReactNode;
+  /** L'apertura canonica della sedia (per il Tesoro: la misura misurata). */
+  opening?: ReactNode;
   draftPrepared: boolean;
   notice?: string;
   error?: string;
@@ -56,7 +59,7 @@ function prefersReducedMotion(): boolean {
 }
 
 export function CouncilRoomView({ room, evidenceIndex, onFocusEvidence, nationalName, currentDate, isMobile, busy, speaking, streamText, input, target,
-  onInput, onTarget, onSend, onInterrupt, onConvene, onOpenIssue, onBack, onClose, onConclude, onSheetChange, board, draftPrepared, notice, error, failure, onRetry, visualSnapshot, onFocusMap }: CouncilRoomViewProps) {
+  onInput, onTarget, onSend, onInterrupt, onConvene, onOpenIssue, onBack, onClose, onConclude, onSheetChange, board, opening, draftPrepared, notice, error, failure, onRetry, visualSnapshot, onFocusMap }: CouncilRoomViewProps) {
   const [boardOpen, setBoardOpen] = useState(false);
   const [conveneOpen, setConveneOpen] = useState(false);
   const [unread, setUnread] = useState(false);
@@ -141,6 +144,7 @@ export function CouncilRoomView({ room, evidenceIndex, onFocusEvidence, national
             followRef.current = isNearBottom({ scrollTop: thread.scrollTop, scrollHeight: thread.scrollHeight, clientHeight: thread.clientHeight });
             if (followRef.current) setUnread(false);
           }}>
+            {opening}
             {room.messages.map(message => message.kind === 'event' ? (
               <p key={message.id} className="council-room-event">{message.content}</p>
             ) : (
@@ -169,7 +173,14 @@ export function CouncilRoomView({ room, evidenceIndex, onFocusEvidence, national
             )}
             {busy && speaking && <article className="council-room-message assistant council-room-stream" data-seat={speaking}>
               <p className="council-room-speaker">{seatSpeaker(speaking)}</p>
-              <div className="council-room-prose">{streamText ? <RichText text={safeGovernmentVisualText(councilText(streamText), false)} /> : <span className="advisor-typing" role="status" aria-label="Il ministro sta preparando il suo intervento"><i /><i /><i /></span>}</div>
+              <div className="council-room-prose">{streamText
+                ? <RichText text={safeGovernmentVisualText(councilText(streamText), false)} />
+                : <>
+                  <span className="advisor-typing" role="status" aria-label="Il ministro sta preparando il suo intervento"><i /><i /><i /></span>
+                  {/* Fuori dalla live region: il timer non parla ad ogni tick. */}
+                  <WaitElapsed operationKey={`${room.id}:${speaking}`} className="council-room-elapsed" />
+                </>}
+              </div>
             </article>}
             {error && <p className="council-room-error" role="alert">{error}</p>}
             {notice && <p className="council-room-notice" role="status">{notice}</p>}

@@ -28,7 +28,8 @@ export const MONEY_UNIT_NOTE = `Importi in miliardi (${MONEY_UNIT}).`;
 
 /**
  * Denaro del dossier: `formatMoney` + l'unità dichiarata.
- * `sign` antepone +/− esplicito (per saldi e variazioni).
+ * `sign` antepone `+` ai SOLI valori positivi (per saldi e variazioni); il
+ * meno è sempre conservato dal formattatore condiviso e non si duplica.
  */
 export function money(value: number | null | undefined, decimals = 2, opts: { sign?: boolean } = {}): string {
   return formatMoney(value, { currency: MONEY_UNIT, decimals, sign: opts.sign });

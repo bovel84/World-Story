@@ -29,6 +29,13 @@ export interface MilitaryPersonnelState {
   updatedDate: string;
   /** Durable null-vs-empty boundary for already materialized unit registries. */
   unitRegistryPolities?: string[];
+  /**
+   * Marcatore della partita nata col bootstrap **player** di Task F: aerei,
+   * missili strategici, droni e naviglio di supporto restano nel loro deposito
+   * e non entrano nella creazione di reparti di terra. Assente =
+   * salvataggio/strict/NPC precedente.
+   */
+  playerForcesBootstrap?: 'land';
 }
 
 /** Uomini sotto le armi di terra + equipaggi navali. */

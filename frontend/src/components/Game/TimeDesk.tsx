@@ -1,44 +1,10 @@
 import React, { useState } from 'react';
-
-const MONTHS_IT = [
-  'gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno',
-  'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre',
-];
-
-function parseISODate(value: string): Date | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
-  if (!match) return null;
-  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-}
-
-function formatDate(value: Date | null): string {
-  return value ? `${value.getDate()} ${MONTHS_IT[value.getMonth()]} ${value.getFullYear()}` : '';
-}
-
-function addDays(dateISO: string, days: number): Date | null {
-  const date = parseISODate(dateISO);
-  if (!date) return null;
-  date.setDate(date.getDate() + days);
-  return date;
-}
-
-function addMonths(dateISO: string, months: number): Date | null {
-  const start = parseISODate(dateISO);
-  if (!start) return null;
-  const day = start.getDate();
-  const targetMonth = start.getMonth() + months;
-  const target = new Date(start.getFullYear(), targetMonth, 1);
-  const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
-  target.setDate(Math.min(day, lastDay));
-  return target;
-}
-
-function daysUntil(dateISO: string, targetISO: string): number | null {
-  const start = parseISODate(dateISO);
-  const target = parseISODate(targetISO);
-  if (!start || !target) return null;
-  return Math.round((target.getTime() - start.getTime()) / 86_400_000);
-}
+import {
+  addDaysIso,
+  addMonthsIso,
+  daysBetweenIso,
+  formatItalianDate,
+} from './simulationCalendar';
 
 const PRESETS = [
   { label: '1 settimana', days: 7 },
@@ -86,7 +52,7 @@ export function TimeDesk({
 }: TimeDeskProps) {
   const [customDate, setCustomDate] = useState('');
   const locked = loading || activePlayback;
-  const customDays = customDate ? daysUntil(dateISO, customDate) : null;
+  const customDays = customDate ? daysBetweenIso(dateISO, customDate) : null;
   const customValid = customDays !== null && customDays > 0 && customDays <= 36_500;
 
   const beginSkip = (days: number) => {
@@ -100,7 +66,7 @@ export function TimeDesk({
         <div>
           <p className="time-desk-kicker">Tempo fermo</p>
           <h2 id="time-desk-title">Avanza il tempo</h2>
-          <p>Adesso: <strong>{formatDate(parseISODate(dateISO)) || dateISO}</strong></p>
+          <p>Adesso: <strong>{formatItalianDate(dateISO) || dateISO}</strong></p>
         </div>
         <button type="button" className="time-desk-close" onClick={onClose} aria-label="Chiudi avanza il tempo">×</button>
       </header>
@@ -154,7 +120,7 @@ export function TimeDesk({
                   <li key={process.id}>
                     <strong>{process.title}</strong>
                     <span>{process.summary}</span>
-                    {process.expected_date && <small>Stimato: {formatDate(parseISODate(process.expected_date))}</small>}
+                    {process.expected_date && <small>Stimato: {formatItalianDate(process.expected_date)}</small>}
                   </li>
                 ))}
               </ul>
@@ -169,11 +135,18 @@ export function TimeDesk({
 
           <div className="time-desk-presets" aria-label="Destinazioni rapide">
             {PRESETS.map((preset) => {
-              const target = 'months' in preset ? addMonths(dateISO, preset.months) : addDays(dateISO, preset.days);
-              const days = 'months' in preset ? daysUntil(dateISO, target?.toISOString().slice(0, 10) || '') : preset.days;
+              // Stessa destinazione per l'etichetta e per il payload: nessun
+              // passaggio da Date locale / toISOString.
+              const target = 'months' in preset ? addMonthsIso(dateISO, preset.months) : addDaysIso(dateISO, preset.days);
+              const days = target ? daysBetweenIso(dateISO, target) : null;
               return (
-                <button key={preset.label} type="button" onClick={() => beginSkip(days || 0)} disabled={locked || !days}>
-                  <strong>{formatDate(target)}</strong>
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => days !== null && days > 0 && beginSkip(days)}
+                  disabled={locked || days === null || days <= 0}
+                >
+                  <strong>{formatItalianDate(target) || '—'}</strong>
                   <span>{preset.label}</span>
                 </button>
               );
