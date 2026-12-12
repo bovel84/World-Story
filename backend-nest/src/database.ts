@@ -946,6 +946,67 @@ export function initDatabase() {
   `);
   db.exec('CREATE INDEX IF NOT EXISTS idx_game_commitments_lookup ON game_commitments(game_id, branch_id, status, importance)');
 
+  // P3 — Giornale delle offerte di consultazione sui transiti. ADDITIVO: una
+  // riga è l'unica fonte di termini e consenso di un'offerta; non duplica lo
+  // stato dell'impegno (che resta in `game_commitments`). `commitment_id` è la
+  // prova della conferma. Nessun collegamento ON DELETE verso `chats`: il
+  // ripristino delle chat non deve cancellare implicitamente le offerte; le
+  // regole di restore appartengono al blocco B2.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS chat_transit_offers (
+      id TEXT PRIMARY KEY,
+      game_id TEXT NOT NULL,
+      branch_id TEXT NOT NULL,
+      chat_id TEXT NOT NULL,
+      player_polity_id TEXT NOT NULL,
+      counterparty_polity_id TEXT NOT NULL,
+      request_token TEXT NOT NULL,
+      request_payload TEXT NOT NULL,
+      requested_days INTEGER NOT NULL,
+      relationship TEXT NOT NULL,
+      difficulty TEXT NOT NULL,
+      engine_decision TEXT NOT NULL,
+      supported_days INTEGER,
+      status TEXT NOT NULL DEFAULT 'proposed',
+      selected_days INTEGER,
+      version INTEGER NOT NULL DEFAULT 1,
+      anchor_turn INTEGER NOT NULL,
+      anchor_date TEXT NOT NULL,
+      anchor_world_revision INTEGER NOT NULL,
+      commitment_id TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      decided_at TEXT,
+      CHECK (player_polity_id <> counterparty_polity_id),
+      CHECK (requested_days IN (30, 60, 90)),
+      CHECK (supported_days IS NULL OR supported_days IN (30, 60, 90)),
+      CHECK (selected_days IS NULL OR selected_days IN (30, 60, 90)),
+      CHECK (engine_decision IN ('accepted', 'countered', 'refused')),
+      CHECK (status IN ('proposed', 'confirmed', 'rejected')),
+      CHECK (version >= 1),
+      CHECK (anchor_turn >= 1),
+      CHECK (anchor_world_revision >= 0),
+      CHECK ((engine_decision = 'refused' AND supported_days IS NULL)
+          OR (engine_decision IN ('accepted', 'countered') AND supported_days IS NOT NULL)),
+      CHECK ((status = 'confirmed' AND commitment_id IS NOT NULL AND selected_days IS NOT NULL)
+          OR (status <> 'confirmed' AND commitment_id IS NULL AND selected_days IS NULL)),
+      CHECK (selected_days IS NULL OR selected_days = supported_days),
+      FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE CASCADE
+    )
+  `);
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS ux_chat_transit_offers_token
+    ON chat_transit_offers(game_id, branch_id, chat_id, request_token)
+  `);
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_chat_transit_offers_chat
+    ON chat_transit_offers(game_id, branch_id, chat_id, status, anchor_turn)
+  `);
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_chat_transit_offers_commitment
+    ON chat_transit_offers(game_id, commitment_id)
+  `);
+
   // GAMEPLAY-LONG: agenda strategica degli NPC. Righe = VERSIONI di un
   // obiettivo (`objective_key` identifica l'istanza): la strategia dura più
   // turni e il rewind fa riemergere la versione precedente.

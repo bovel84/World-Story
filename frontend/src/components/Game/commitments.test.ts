@@ -5,8 +5,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   activeCommitmentsOf, commitmentBriefingLine, commitmentPartiesText, commitmentStatusLabel,
-  commitmentTimingText, commitmentTone, commitmentTypeLabel, daysUntil, formatCommitmentDate,
-  sortCommitments,
+  commitmentStatusLabelFor, commitmentTimingText, commitmentTone, commitmentTypeLabel,
+  commitmentTypeLabelFor, daysUntil, formatCommitmentDate, isTransitConsultationCommitment,
+  sortCommitments, TRANSIT_CONSULTATION_ID_PREFIX,
 } from './commitments';
 import type { Commitment } from '../../services/api';
 
@@ -80,6 +81,67 @@ describe('GAMEPLAY-LONG — registro degli impegni', () => {
       commitment({ id: 'a' }), commitment({ id: 'b', status: 'broken' }),
     ]).map(item => item.id)).toEqual(['a']);
     expect(activeCommitmentsOf(null)).toEqual([]);
+  });
+
+  it('riconosce solo il namespace esatto del motore: prefisso + UUID canonico', () => {
+    // Il motore apre il namespace solo con un UUID completo, come il backend.
+    const engineId = `${TRANSIT_CONSULTATION_ID_PREFIX}0f9a4a2e-6c1d-4b7a-9e21-3f4c5d6e7a8b`;
+    expect(isTransitConsultationCommitment(engineId)).toBe(true);
+    expect(isTransitConsultationCommitment(
+      `${TRANSIT_CONSULTATION_ID_PREFIX}0F9A4A2E-6C1D-4B7A-9E21-3F4C5D6E7A8B`,
+    )).toBe(true);
+
+    // Un ID che inizia col prefisso ma non è un UUID resta del modello: nessuna
+    // etichetta, nessun lessico e nessuna protezione della consultazione.
+    for (const forged of [
+      `${TRANSIT_CONSULTATION_ID_PREFIX}engine-1`,
+      `${TRANSIT_CONSULTATION_ID_PREFIX}not-a-uuid`,
+      `${TRANSIT_CONSULTATION_ID_PREFIX}0f9a4a2e-6c1d-4b7a-9e21-3f4c5d6e7a8`,
+      `${TRANSIT_CONSULTATION_ID_PREFIX}0f9a4a2e-6c1d-4b7a-0e21-3f4c5d6e7a8b`,
+      TRANSIT_CONSULTATION_ID_PREFIX,
+      '0f9a4a2e-6c1d-4b7a-9e21-3f4c5d6e7a8b',
+    ]) {
+      expect(isTransitConsultationCommitment(forged)).toBe(false);
+    }
+    expect(isTransitConsultationCommitment(null)).toBe(false);
+    expect(isTransitConsultationCommitment(undefined)).toBe(false);
+
+    const forgedCommitment = commitment({
+      id: `${TRANSIT_CONSULTATION_ID_PREFIX}engine-1`,
+      type: 'trade-agreement',
+      status: 'expired',
+      importance: 3,
+    });
+    expect(commitmentTypeLabelFor(forgedCommitment)).toBe('Accordo commerciale');
+    expect(commitmentStatusLabelFor(forgedCommitment)).toBe('decaduto');
+    expect(commitmentTone(forgedCommitment)).toBe('warning');
+  });
+
+  it('distingue una consultazione sui transiti dal resto del registro', () => {
+    const consultation = commitment({
+      id: `${TRANSIT_CONSULTATION_ID_PREFIX}0f9a4a2e-6c1d-4b7a-9e21-3f4c5d6e7a8b`,
+      type: 'trade-agreement',
+      description: 'Consultazione sui transiti commerciali per 30 giorni, fino al 3 marzo 1951.',
+      deadline: '1951-03-03',
+      note: 'Consultazione terminata alla scadenza.',
+    });
+    expect(isTransitConsultationCommitment(consultation.id)).toBe(true);
+    expect(isTransitConsultationCommitment(commitment().id)).toBe(false);
+
+    // Il tipo persistito non cambia: cambia solo la parola mostrata.
+    expect(consultation.type).toBe('trade-agreement');
+    expect(commitmentTypeLabel('trade-agreement')).toBe('Accordo commerciale');
+    expect(commitmentTypeLabelFor(consultation)).toBe('Consultazione sui transiti');
+    expect(commitmentTypeLabelFor(commitment())).toBe('Trattato');
+
+    // Una consultazione conclusa non si legge come un impegno «decaduto».
+    expect(commitmentStatusLabelFor({ ...consultation, status: 'expired' })).toBe('conclusa');
+    expect(commitmentStatusLabelFor(consultation)).toBe('in vigore');
+    expect(commitmentStatusLabelFor({ ...commitment(), status: 'expired' })).toBe('decaduto');
+
+    // Anche la riga del briefing usa il nome onesto della consultazione.
+    expect(commitmentBriefingLine(consultation, '1951-02-10'))
+      .toContain('Consultazione sui transiti ITA → FRA');
   });
 
   it('la riga del briefing è completa ma breve', () => {

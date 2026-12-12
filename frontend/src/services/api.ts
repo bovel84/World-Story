@@ -1355,6 +1355,8 @@ export interface CouncilProposalMeasure {
   maxAmountMld: number;
   earliestDate: string;
   explanation: string;
+  /** Criterio del solo tetto corrente; assente nei preventivi precedenti. */
+  maxExplanation?: string;
   cashBeforeMld: number;
   cashAfterMld: number;
   grossDebtBeforeMld: number;
@@ -2306,6 +2308,127 @@ export interface ChatMessageData {
   seq?: number | null;
 }
 
+// ── P3 — Consultazione sui transiti (B2b, contratto di sola API) ──────────
+//
+// La trattativa non è una stringa nel thread: ha termini tipizzati, una
+// versione, un'ancora del server e un token opaco per il retry esatto. Il
+// client non decide controparte, relazione, difficoltà o esito, e non riconosce
+// JSON libero: legge solo questa proiezione.
+
+/** Le sole durate del contratto: nessuna coercizione lato client. */
+export type ConsultationDuration = 30 | 60 | 90;
+
+/** Ancora di lettura: la stessa che il server ha usato per la proiezione. */
+export interface ConsultationAnchor {
+  branchId: string;
+  turn: number;
+  /** Data del mondo dell'ancora (solo nella proiezione, mai nei comandi). */
+  date?: string;
+  worldRevision: number;
+}
+
+/** Ancora attesa nei comandi: una schermata arretrata non crea bozze. */
+export interface ConsultationCommandAnchor {
+  branchId: string;
+  turn: number;
+  worldRevision: number;
+}
+
+export type ConsultationState =
+  | 'offered'
+  | 'countered'
+  | 'refused'
+  | 'stale'
+  | 'confirmed'
+  | 'rejected';
+
+export type ConsultationEngineDecision = 'accepted' | 'countered' | 'refused';
+
+/** Prova REALE del Registro degli impegni: l'unica fonte dello stato. */
+export interface ConsultationCommitmentProof {
+  id: string;
+  deadline: string;
+  status: 'in vigore' | 'scaduta';
+  materialEffect: false;
+}
+
+/** Replica del motore ricalcolata dal contesto salvato. */
+export interface ConsultationReplyView {
+  decision: ConsultationEngineDecision;
+  requestedDays: ConsultationDuration;
+  supportedDays: ConsultationDuration | null;
+  reason: string;
+}
+
+/** Offerta proiettata (`latest`, `history[]` e risposta dei comandi). */
+export interface ConsultationOffer {
+  id: string;
+  state: ConsultationState;
+  stateLabel: string;
+  status: 'proposed' | 'confirmed' | 'rejected';
+  version: number;
+  requestedDays: ConsultationDuration;
+  supportedDays: ConsultationDuration | null;
+  selectedDays: ConsultationDuration | null;
+  engineDecision: ConsultationEngineDecision;
+  anchor: ConsultationAnchor;
+  stale: boolean;
+  /** `null` se il record non è più coerente: nessuna replica inventata. */
+  reply: ConsultationReplyView | null;
+  commitmentId: string | null;
+  /** `unknown` = confermata ma prova assente: si mostra l'assenza, non uno stato. */
+  commitment: ConsultationCommitmentProof | 'unknown' | null;
+  /**
+   * Task C — token opaco della richiesta originale (aggiornamento B2b).
+   * Permette a una scheda riaperta di riconfermare l'esatta versione senza
+   * inventare un token. Finché il server non lo invia resta `undefined`: il
+   * client ripiega sul token spedito SOLO dopo aver verificato id e ancora.
+   */
+  decisionToken?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  decidedAt: string | null;
+}
+
+/** Lettura calda della consultazione per una chat bilaterale. */
+export interface ConsultationRead {
+  chat: { id: string; counterpartyPolityId: string; counterpartyName: string };
+  playerPolityId: string;
+  anchor: ConsultationAnchor;
+  canWrite: boolean;
+  writeBlockedReason: 'strict_world' | 'game_finished' | 'simulation_in_progress' | 'chat_archived' | null;
+  latest: ConsultationOffer | null;
+  history: ConsultationOffer[];
+  historyLimit: number;
+  materialEffect: false;
+}
+
+/** Risposta dei tre comandi: la proiezione autorevole dell'offerta. */
+export interface ConsultationCommandResponse {
+  offer: ConsultationOffer;
+  replayed: boolean;
+  materialEffect: false;
+}
+
+export interface ConsultationProposeRequest {
+  token: string;
+  requestedDays: ConsultationDuration;
+  anchor?: ConsultationCommandAnchor;
+}
+
+export interface ConsultationConfirmRequest {
+  token: string;
+  version: number;
+  selectedDays: ConsultationDuration;
+  anchor?: ConsultationCommandAnchor;
+}
+
+export interface ConsultationRejectRequest {
+  token: string;
+  version: number;
+  anchor?: ConsultationCommandAnchor;
+}
+
 export interface TimelineEvent {
   id: string;
   date: string;
@@ -2403,6 +2526,50 @@ export const chatsApi = {
       method: 'POST',
       body: JSON.stringify({ content }),
     });
+  },
+
+  /**
+   * P3 — Consultazione sui transiti: quattro rotte sottili, nessun provider.
+   * La GET è di sola lettura (sessione calda); i tre comandi portano token,
+   * versione e l'ancora server della lettura. Attori, controparte ed esito non
+   * sono mai nel corpo.
+   */
+  consultation: {
+    get: (gameId: string, chatId: string): Promise<ConsultationRead> => {
+      return fetchApi(`/games/${gameId}/chats/${chatId}/consultation`);
+    },
+    propose: (
+      gameId: string,
+      chatId: string,
+      body: ConsultationProposeRequest,
+    ): Promise<ConsultationCommandResponse> => {
+      return fetchApi(`/games/${gameId}/chats/${chatId}/consultation`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      });
+    },
+    confirm: (
+      gameId: string,
+      chatId: string,
+      offerId: string,
+      body: ConsultationConfirmRequest,
+    ): Promise<ConsultationCommandResponse> => {
+      return fetchApi(`/games/${gameId}/chats/${chatId}/consultation/${offerId}/confirm`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      });
+    },
+    reject: (
+      gameId: string,
+      chatId: string,
+      offerId: string,
+      body: ConsultationRejectRequest,
+    ): Promise<ConsultationCommandResponse> => {
+      return fetchApi(`/games/${gameId}/chats/${chatId}/consultation/${offerId}/reject`, {
+        method: 'POST',
+        body: JSON.stringify(body),
+      });
+    },
   },
 };
 

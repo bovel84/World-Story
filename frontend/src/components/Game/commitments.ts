@@ -37,9 +37,48 @@ export function commitmentStatusLabel(status: string): string {
   return COMMITMENT_STATUS_LABEL[status] ?? status;
 }
 
+/**
+ * Namespace degli impegni nati dal motore per la consultazione sui transiti.
+ * È solo un prefisso di lettura: il tipo salvato resta `trade-agreement` e
+ * nessun dato viene migrato.
+ */
+export const TRANSIT_CONSULTATION_ID_PREFIX = 'transit-consultation:';
+export const TRANSIT_CONSULTATION_TYPE_LABEL = 'Consultazione sui transiti';
+
+/**
+ * Lo stesso namespace esatto del motore: prefisso **e** UUID canonico
+ * (`8-4-4-4-12`, versione 1–5, variante RFC). Il solo prefisso non basta: un ID
+ * `transit-consultation:engine-1` resta un impegno del modello e non riceve
+ * l'etichetta, il lessico né la lettura «conclusa» della consultazione.
+ */
+const ENGINE_COMMITMENT_UUID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function isTransitConsultationCommitment(id: string | null | undefined): boolean {
+  if (typeof id !== 'string' || !id.startsWith(TRANSIT_CONSULTATION_ID_PREFIX)) return false;
+  return ENGINE_COMMITMENT_UUID.test(id.slice(TRANSIT_CONSULTATION_ID_PREFIX.length));
+}
+
+/** Etichetta del tipo, onesta per la consultazione: non è un accordo commerciale. */
+export function commitmentTypeLabelFor(commitment: Pick<Commitment, 'id' | 'type'>): string {
+  return isTransitConsultationCommitment(commitment.id)
+    ? TRANSIT_CONSULTATION_TYPE_LABEL
+    : commitmentTypeLabel(commitment.type);
+}
+
+/** Una consultazione conclusa non si legge come un impegno «decaduto». */
+export function commitmentStatusLabelFor(commitment: Pick<Commitment, 'id' | 'status'>): string {
+  if (isTransitConsultationCommitment(commitment.id) && commitment.status === 'expired') {
+    return 'conclusa';
+  }
+  return commitmentStatusLabel(commitment.status);
+}
+
 /** Il tono dice quanto pesa: un impegno tradito o scaduto è un fatto negativo. */
-export function commitmentTone(commitment: Pick<Commitment, 'status' | 'importance'>): CommitmentTone {
+export function commitmentTone(commitment: Pick<Commitment, 'id' | 'status' | 'importance'>): CommitmentTone {
   if (commitment.status === 'broken') return 'critical';
+  // La consultazione arriva al suo termine: non è una macchia sul registro.
+  if (commitment.status === 'expired' && isTransitConsultationCommitment(commitment.id)) return 'neutral';
   if (commitment.status === 'fulfilled') return 'positive';
   if (commitment.status === 'expired') return 'warning';
   if (commitment.status === 'superseded') return 'neutral';
@@ -115,5 +154,5 @@ export function activeCommitmentsOf(commitments: readonly Commitment[] | null | 
 /** Riga per il briefing: «Ultimatum ITA → AUT: … (scade fra 12 giorni)». */
 export function commitmentBriefingLine(commitment: Commitment, today: string): string {
   const timing = commitmentTimingText(commitment, today);
-  return `${commitmentTypeLabel(commitment.type)} ${commitmentPartiesText(commitment)}: ${commitment.description}${timing ? ` · ${timing}` : ''}`;
+  return `${commitmentTypeLabelFor(commitment)} ${commitmentPartiesText(commitment)}: ${commitment.description}${timing ? ` · ${timing}` : ''}`;
 }

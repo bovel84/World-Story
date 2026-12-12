@@ -8,12 +8,13 @@
  */
 import { describe, expect, it } from 'vitest';
 import type { CouncilProposalStatus, CouncilProposalView } from '../../services/api';
-import { councilRosterStanceLabel } from './CouncilProposalCard';
+import { councilProposalDecidedContext, councilRosterStanceLabel } from './CouncilProposalCard';
 
 interface ProposalOverrides {
   status?: CouncilProposalStatus;
   createdDate?: string;
   changedDate?: string;
+  changedBy?: string;
   anchorDate?: string;
   signedDate?: string | null;
 }
@@ -37,7 +38,7 @@ function proposal(overrides: ProposalOverrides = {}): CouncilProposalView {
     anchor: { turn: 1, date: overrides.anchorDate ?? '1951-01-01', worldRevision: 1 },
     createdBy: 'Tesoro',
     createdDate: overrides.createdDate ?? '1951-01-01',
-    changedBy: 'Tesoro',
+    changedBy: overrides.changedBy ?? 'Tesoro',
     changedDate: overrides.changedDate ?? '1951-01-01',
     actionId: null,
     queueState: null,
@@ -110,5 +111,39 @@ describe('P1 — posizione del ministro nel roster', () => {
   it('anche un rifiuto senza data resta una decisione del Presidente', () => {
     const rejected = proposal({ status: 'rejected', changedDate: '' });
     expect(councilRosterStanceLabel(rejected)).toBe('Favorevole — proposta respinta dal Presidente');
+  });
+});
+
+describe('P1 — la decisione già presa nomina chi ha deciso', () => {
+  it('una proposta respinta dal Presidente porta il suo ruolo', () => {
+    expect(councilProposalDecidedContext(proposal({ status: 'rejected', changedBy: 'presidente', changedDate: '1951-04-05' })))
+      .toBe('Già decisa: respinta dal Presidente il 5 aprile 1951.');
+  });
+
+  it('una sedia conosciuta usa l’etichetta del gabinetto, non il testo grezzo', () => {
+    expect(councilProposalDecidedContext(proposal({ status: 'rejected', changedBy: 'tesoro' })))
+      .toBe('Già decisa: respinta dal Ministro del Tesoro il 1 gennaio 1951.');
+    expect(councilProposalDecidedContext(proposal({ status: 'signed', changedBy: 'Tesoro' })))
+      .toBe('Già decisa: firmata dal Ministro del Tesoro il 1 gennaio 1951.');
+  });
+
+  it('un attore sconosciuto o assente non diventa una frase inventata', () => {
+    expect(councilProposalDecidedContext(proposal({ status: 'rejected', changedBy: 'anonimo' })))
+      .toBe('Già decisa: respinta il 1 gennaio 1951.');
+    expect(councilProposalDecidedContext(proposal({ status: 'rejected', changedBy: '' })))
+      .toBe('Già decisa: respinta il 1 gennaio 1951.');
+  });
+
+  it('una firma usa la data registrata e ricade sulla transizione se è impossibile', () => {
+    const signed = proposal({ status: 'signed', changedBy: 'presidente', changedDate: '1951-02-10', signedDate: '1951-02-09' });
+    expect(councilProposalDecidedContext(signed)).toBe('Già decisa: firmata dal Presidente il 9 febbraio 1951.');
+    const impossible = proposal({ status: 'signed', changedBy: 'presidente', changedDate: '1951-02-10', signedDate: '1951-02-30' });
+    expect(councilProposalDecidedContext(impossible)).toBe('Già decisa: firmata dal Presidente il 10 febbraio 1951.');
+  });
+
+  it('solo una proposta chiusa ha una decisione da raccontare', () => {
+    expect(councilProposalDecidedContext(null)).toBeNull();
+    expect(councilProposalDecidedContext(proposal({ status: 'proposed' }))).toBeNull();
+    expect(councilProposalDecidedContext(proposal({ status: 'approved' }))).toBeNull();
   });
 });

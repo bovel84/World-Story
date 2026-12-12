@@ -59,6 +59,19 @@ export function measuredQuote(
 }
 
 /**
+ * Il criterio del SOLO tetto, se il server lo pubblica. Campo additivo e
+ * facoltativo: un preventivo precedente non lo ha e il blocco non compare.
+ * Non si ricalcola nulla: il testo è del server, non della UI.
+ */
+export function measuredMaxExplanation(
+  measure: CouncilProposalMeasure | null | undefined,
+): string | null {
+  const quote = measuredQuote(measure);
+  const text = quote?.maxExplanation;
+  return typeof text === 'string' && text.trim() ? text.trim() : null;
+}
+
+/**
  * L'importo digitato, al centesimo. Accetta `0,50` (virgola mobile) e `0.50`,
  * ma non arrotonda un terzo decimale e non trasforma testo in zero.
  */

@@ -32,6 +32,10 @@ import {
   type LegacyTreasurySnapshot,
 } from './repositories/legacy-treasury-snapshot.repository';
 import {
+  captureTransitConsultationSnapshot,
+  type TransitConsultationSnapshot,
+} from './repositories/transit-consultation-snapshot.repository';
+import {
   closeTreasuryActs,
   listPendingTreasuryActs,
   listTreasuryActs,
@@ -399,6 +403,13 @@ export interface SaveData {
    * scritture e senza resurrezione di ordini tipizzati. Un campo presente è
    * già passato dalla stessa validazione del preflight di `loadFromSave`. */
   legacyTreasury?: LegacyTreasurySnapshot;
+  /**
+   * P3-B2a — consultazioni sui transiti del ramo: giornale confermato e prova
+   * d'impegno del motore. `undefined` = salvataggio precedente a questo campo
+   * (nessuna prova da ripristinare: il restore pulisce solo il namespace P3).
+   * Un campo presente, anche con `offers: []`, è un fatto del checkpoint.
+   */
+  transitConsultation?: TransitConsultationSnapshot;
 }
 
 /**
@@ -3835,6 +3846,19 @@ export class GameSession {
     const legacyTreasury = strict
       ? undefined
       : captureLegacyTreasurySnapshot(this.id, branchId, this.playerPolityId, pendingActions);
+    // P3-B2a: la chat è già la fotografia del checkpoint e il giornale P3 è
+    // letto dalla primitiva esportata da B1. Nessuna scrittura: se una riga non
+    // sarebbe ripristinabile, il campo resta assente (percorso legacy).
+    const chats = chatRepository.snapshotGameChats(this.id);
+    const transitConsultation = strict
+      ? undefined
+      : captureTransitConsultationSnapshot(this.id, branchId, {
+        gameId: this.id,
+        playerPolityId: this.playerPolityId,
+        chats,
+        turn: this.currentTurn,
+        date: this.currentDate,
+      });
     return {
       currentTurn: this.currentTurn,
       currentDate: this.currentDate,
@@ -3848,10 +3872,11 @@ export class GameSession {
       difficulty: this.difficulty,
       pendingActions,
       pausedSimulationId: this.pausedRun?.runId,
-      chats: chatRepository.snapshotGameChats(this.id),
+      chats,
       ongoingProcesses: gameRepository.snapshotOngoingProcesses(this.id),
       economicState: captureEconomicSnapshot(this.id, branchId),
       ...(legacyTreasury ? { legacyTreasury } : {}),
+      ...(transitConsultation ? { transitConsultation } : {}),
       // CRISIS-RESIDUAL P0.2: la crisi entra nel checkpoint come tutto il resto
       // dello stato del ramo. `null` significa «nessuna crisi registrata a
       // questo punto», ed è un fatto da ripristinare, non un dato mancante.

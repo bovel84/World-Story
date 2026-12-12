@@ -36,6 +36,11 @@
     "tests/preset-governments.test.ts",
     "tests/treasury-act-execution.test.ts",
     "tests/treasury-debt-retirement.test.ts",
+    "tests/transit-consultation.test.ts",
+    "tests/transit-consultation-expiry.test.ts",
+    "tests/transit-consultation-routes.test.ts",
+    "tests/transit-consultation-snapshot.test.ts",
+    "tests/transit-offer-journal.test.ts",
     "tests/verified-world-changes.test.ts"
   ]
 }

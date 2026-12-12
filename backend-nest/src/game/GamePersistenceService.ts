@@ -29,6 +29,11 @@ import {
   restoreLegacyTreasurySnapshot,
   type LegacyTreasuryRestorePlan,
 } from '../repositories/legacy-treasury-snapshot.repository';
+import {
+  planTransitConsultationRestore,
+  restoreTransitConsultationSnapshot,
+  type TransitConsultationRestorePlan,
+} from '../repositories/transit-consultation-snapshot.repository';
 import { normalizeDifficulty, type Difficulty } from '../prompts/difficulty';
 import type { ResourceStock } from '../core/simulation/MaterialEconomy';
 import type { StrictEffect } from '../core/simulation/EffectValidator';
@@ -266,6 +271,21 @@ export class GamePersistenceService {
           .filter(action => action.status === 'pending' || action.status === 'processing'),
       });
 
+    // P3-B2a — consultazioni sui transiti: preflight **prima** di ogni
+    // mutazione. `undefined` = salvataggio precedente al campo: nessuna prova,
+    // ma il namespace P3 del ramo abbandonato viene comunque svuotato al
+    // ripristino (nessun impegno del motore può venire dal futuro). In strict
+    // la fonte non esiste e il campo è ignorato per contratto.
+    const transitConsultationPlan: TransitConsultationRestorePlan | null = strict
+      ? null
+      : planTransitConsultationRestore(saveData.transitConsultation, {
+        gameId,
+        playerPolityId: saveData.players?.[0]?.polityId ?? this.ctx.playerPolityId?.() ?? null,
+        chats: saveData.chats,
+        turn: saveData.currentTurn,
+        date: saveData.currentDate,
+      });
+
     // Task 2 — il registro delle proposte appartiene al ramo che si lascia. Il
     // ramo sorgente va letto PRIMA della transazione (un restore con ramo nuovo
     // cambia l'head): l'archivio partecipa alla stessa transazione del
@@ -396,6 +416,20 @@ export class GamePersistenceService {
             snapshot: legacyTreasuryPlan.snapshot,
             turn: next.currentTurn,
             date: next.currentDate,
+          });
+        }
+
+        // P3-B2a — il giornale delle consultazioni e le prove del motore sono
+        // stato del ramo. Il ripristino avviene dopo la sostituzione delle chat
+        // e dopo la scelta del ramo di destinazione (anche quello appena
+        // creato): solo le righe provate del checkpoint vengono riancorate,
+        // quelle del futuro abbandonato non tornano. Gli impegni del modello
+        // non vengono letti né riscritti. Un rifiuto qui annulla tutto.
+        if (transitConsultationPlan) {
+          restoreTransitConsultationSnapshot({
+            gameId,
+            targetBranchId: restoredBranchId,
+            snapshot: transitConsultationPlan.snapshot,
           });
         }
       });

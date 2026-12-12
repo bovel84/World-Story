@@ -282,6 +282,17 @@ describe('D1 — misura, creazione esplicita e protocollo precedente', () => {
     expect(context.measure.explanation.split(/\s+/).filter(Boolean).length)
       .toBeLessThanOrEqual(80);
     expect(context.measure.explanation).toContain('1,00 mld');
+    // Il criterio del SOLO tetto è un campo additivo del server: nessun saldo
+    // previsto, così non descrive una simulazione diversa dall'importo scelto.
+    expect(typeof context.measure.maxExplanation).toBe('string');
+    expect(context.measure.maxExplanation).toContain('5%');
+    expect(context.measure.maxExplanation).toContain('1%');
+    expect(context.measure.maxExplanation).toContain('1,00 mld');
+    expect(context.measure.maxExplanation).not.toContain('21,92');
+    expect(context.measure.maxExplanation).not.toContain('1.248,14');
+    expect(context.measure.maxExplanation).not.toContain('cassa scende');
+    expect(context.measure.maxExplanation.split(/\s+/).filter(Boolean).length)
+      .toBeLessThanOrEqual(80);
   });
 
   it('senza titoli o cassa non inventa una misura: `retirement_unavailable`, nessuna riga', async () => {
@@ -332,6 +343,13 @@ describe('D1 — misura, creazione esplicita e protocollo precedente', () => {
     expect(proposal.content.title.split(/\s+/).filter(Boolean).length).toBeLessThanOrEqual(8);
     expect(proposal.content.action).toBe(acts.formatTreasuryRetirementActionText(1));
     expect(proposal.content.cost).toContain('1,00');
+    // Il Problema cita UN debito lordo misurato, dalla STESSA istantanea
+    // dell'effetto atteso: non un saldo previsto né un'altra cifra.
+    expect(proposal.content.problem).toContain('1.249,14');
+    expect(proposal.content.problem).not.toContain('1.248,14');
+    expect(proposal.content.problem).not.toContain('22,92');
+    expect(proposal.content.problem).not.toContain('21,92');
+    expect(proposal.content.problem).not.toContain('1,00');
     expect(proposal.content.expectedEffect).toContain('1.249,14');
     expect(proposal.content.expectedEffect).toContain('1.248,14');
     expect(proposal.content.expectedEffect).toContain('-1,00');
@@ -378,6 +396,10 @@ describe('D1 — modifica dell’importo e approvazione', () => {
     expect(modified.status).toBe(200);
     expect(modified.body.proposal).toMatchObject({ id: proposalId, status: 'proposed', version: 2 });
     expect(modified.body.proposal.content.action).toBe(acts.formatTreasuryRetirementActionText(0.5));
+    // La modifica riparte dall'istantanea corrente: il Problema continua a
+    // citare il debito lordo misurato (lo stesso da cui parte l'effetto).
+    expect(modified.body.proposal.content.problem).toContain('1.249,14');
+    expect(modified.body.proposal.content.problem).not.toContain('1.248,64');
     expect(modified.body.proposal.content.cost).toContain('0,50');
     expect(modified.body.proposal.content.expectedEffect).toContain('-0,50');
     expect(modified.body.proposal.content.expectedEffect).toContain('1.248,64');

@@ -1,10 +1,10 @@
 {
   "summary": {
-    "total": 123,
-    "mutating": 67,
-    "reading": 56,
+    "total": 127,
+    "mutating": 70,
+    "reading": 57,
     "byFile": {
-      "chats.routes.ts": 8,
+      "chats.routes.ts": 12,
       "countries.routes.ts": 2,
       "games/actions.routes.ts": 8,
       "games/advisor.routes.ts": 16,
@@ -46,6 +46,30 @@
     {
       "method": "post",
       "path": "/:id/chats/:chatId/auto",
+      "mutating": true,
+      "file": "chats.routes.ts"
+    },
+    {
+      "method": "get",
+      "path": "/:id/chats/:chatId/consultation",
+      "mutating": false,
+      "file": "chats.routes.ts"
+    },
+    {
+      "method": "post",
+      "path": "/:id/chats/:chatId/consultation",
+      "mutating": true,
+      "file": "chats.routes.ts"
+    },
+    {
+      "method": "post",
+      "path": "/:id/chats/:chatId/consultation/:offerId/confirm",
+      "mutating": true,
+      "file": "chats.routes.ts"
+    },
+    {
+      "method": "post",
+      "path": "/:id/chats/:chatId/consultation/:offerId/reject",
       "mutating": true,
       "file": "chats.routes.ts"
     },

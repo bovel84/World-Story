@@ -163,6 +163,12 @@ export const gameRepository = {
     return row?.head_branch_id ?? null;
   },
 
+  /** Stato canonico della partita, senza idratare mondo o regioni. */
+  getStatus: (gameId: string): string | null => {
+    const row = db.prepare('SELECT status FROM games WHERE id = ?').get(gameId) as { status?: string } | undefined;
+    return row?.status ?? null;
+  },
+
   /**
    * Aliquota fiscale scelta dal giocatore (% del PIL). `null` = mai impostata:
    * il motore usa l'aliquota calcolata dal profilo del paese.
