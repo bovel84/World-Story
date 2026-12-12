@@ -53,6 +53,12 @@ export interface CouncilProposalMeasure {
   readonly earliestDate: string;
   /** Spiegazione deterministica del preventivo, al massimo 80 parole. */
   readonly explanation: string;
+  /**
+   * Il criterio del SOLO tetto corrente (limite, cassa, titoli eleggibili),
+   * senza saldi previsti. Campo additivo e facoltativo: un preventivo
+   * precedente non lo pubblica e la scheda non mostra il blocco.
+   */
+  readonly maxExplanation?: string;
   readonly cashBeforeMld: number;
   readonly cashAfterMld: number;
   readonly grossDebtBeforeMld: number;

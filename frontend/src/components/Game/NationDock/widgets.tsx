@@ -20,8 +20,8 @@ import {
 } from '../governmentDossier';
 import { agendasWithObjectives, objectivePriorityTone, objectiveProgressTone, objectiveSummary } from '../powersAgenda';
 import {
-  activeCommitmentsOf, commitmentPartiesText, commitmentStatusLabel, commitmentTimingText,
-  commitmentTone, commitmentTypeLabel, sortCommitments,
+  activeCommitmentsOf, commitmentPartiesText, commitmentStatusLabelFor, commitmentTimingText,
+  commitmentTone, commitmentTypeLabelFor, sortCommitments,
 } from '../commitments';
 import { formatDate } from './format';
 import type { MetricTrend, Tone } from './types';
@@ -670,9 +670,9 @@ export function CommitmentsList({ commitments, today }: {
         {sorted.map((commitment) => (
           <li key={commitment.id} className={`nation-commitment tone-${commitmentTone(commitment)}`}>
             <div className="nation-commitment-head">
-              <span className="nation-commitment-type">{commitmentTypeLabel(commitment.type)}</span>
+              <span className="nation-commitment-type">{commitmentTypeLabelFor(commitment)}</span>
               <span className={`nation-commitment-status tone-${commitmentTone(commitment)}`}>
-                {commitmentStatusLabel(commitment.status)}
+                {commitmentStatusLabelFor(commitment)}
               </span>
             </div>
             <b>{commitment.description}</b>

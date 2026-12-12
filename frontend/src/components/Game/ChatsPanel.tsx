@@ -23,6 +23,9 @@ import {
 } from './diplomaticChatNavigation';
 import { isNearBottom } from './chatScroll';
 import { diplomaticMessageForDisplay } from './diplomaticOpeningView';
+import { TransitConsultationCard } from './TransitConsultationCard';
+import { isBilateralConsultationChat } from './transitConsultation';
+import { useTransitConsultation } from '../../hooks/useTransitConsultation';
 import { WaitElapsed } from './WaitElapsed';
 import { displayPolityName } from '../../utils/displayNames';
 
@@ -148,6 +151,21 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
 
   // Partita locale senza backend — chat non disponibili
   const isLocal = gameId.startsWith('local_');
+
+  // P3 — Task C: la scheda della consultazione sui transiti vive nel thread e
+  // possiede solo il proprio confine (lettura calda + tre comandi). Il thread
+  // attivo decide scope e bilateralità: un gruppo non interroga il server.
+  const consultationChat = useMemo(
+    () => chats.find(candidate => candidate.id === activeChatId) ?? null,
+    [chats, activeChatId],
+  );
+  const consultation = useTransitConsultation({
+    gameId,
+    chatId: activeChatId,
+    enabled: !isLocal,
+    bilateral: isBilateralConsultationChat(consultationChat),
+  });
+
   const activeActivity = activeChatId ? activityByChat[activeChatId] : undefined;
   const activeActivityKind = activeActivity?.kind;
   const sending = activeActivityKind === 'send';
@@ -168,11 +186,13 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
     }
   }, [gameId, isLocal, refreshChats]);
 
-  // Scroll del thread in basso con nuovi messaggi
+  // Scroll del thread in basso con nuovi messaggi e quando la scheda della
+  // consultazione cambia stato (comparsa, offerta, ricevuta): chi stava
+  // leggendo più sopra non viene trascinato giù.
   const activeMessages = activeChatId ? (messagesByChat[activeChatId] || []) : [];
   useEffect(() => {
     if (followMessages.current) messagesEndRef.current?.scrollIntoView({ block: 'end' });
-  }, [activeMessages.length, activeChatId, loadingMessages]);
+  }, [activeMessages.length, activeChatId, loadingMessages, consultation.phase, consultation.read?.latest?.id]);
 
   useEffect(() => {
     followMessages.current = true;
@@ -714,28 +734,48 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
         )}
 
         <div className="chat-messages" ref={messagesRef} onScroll={() => { if (messagesRef.current) followMessages.current = isNearBottom(messagesRef.current); }}>
-          {loadingMessages && activeMessages.length === 0 ? (
+          {activeMessages.length === 0 && loadingMessages && (
             <div className="chats-empty">Caricamento messaggi...</div>
-          ) : activeMessages.length === 0 ? (
+          )}
+          {activeMessages.length === 0 && !loadingMessages && (
             <div className="chats-empty">Nessun messaggio — inizia le negoziazioni</div>
-          ) : (
-            activeMessages.map((m, index) => (
-              <React.Fragment key={m.id || `${m.role}-${m.createdAt}`}>
-                {(index === 0 || m.gameDate !== activeMessages[index - 1].gameDate) && (
-                  <div className="chat-date-divider"><time dateTime={m.gameDate}>{messageMeta(m)}</time></div>
-                )}
-                <article className={`chat-msg-wrap ${m.role}`}>
-                  <div className="chat-sender">
-                    <span className="chat-sender-name">{m.role === 'player' ? `${playerPolityName} (tu)` : displayPolityName(m.senderName || activeChat?.polityName || '', activeChat?.polityId) || activeChat?.polityName}</span>
-                  </div>
-                  <div className={`chat-bubble ${m.role}`}>
-                    {m.role === 'player'
-                      ? m.content
-                      : publicNarrativeText(diplomaticMessageForDisplay(m.content, activeChat?.subject, m.role), playerPolityName)}
-                  </div>
-                </article>
-              </React.Fragment>
-            ))
+          )}
+          {activeMessages.map((m, index) => (
+            <React.Fragment key={m.id || `${m.role}-${m.createdAt}`}>
+              {(index === 0 || m.gameDate !== activeMessages[index - 1].gameDate) && (
+                <div className="chat-date-divider"><time dateTime={m.gameDate}>{messageMeta(m)}</time></div>
+              )}
+              <article className={`chat-msg-wrap ${m.role}`}>
+                <div className="chat-sender">
+                  <span className="chat-sender-name">{m.role === 'player' ? `${playerPolityName} (tu)` : displayPolityName(m.senderName || activeChat?.polityName || '', activeChat?.polityId) || activeChat?.polityName}</span>
+                </div>
+                <div className={`chat-bubble ${m.role}`}>
+                  {m.role === 'player'
+                    ? m.content
+                    : publicNarrativeText(diplomaticMessageForDisplay(m.content, activeChat?.subject, m.role), playerPolityName)}
+                </div>
+              </article>
+            </React.Fragment>
+          ))}
+          {/* P3 — Task C: termini del motore dentro il thread, prima della
+              risposta del composer. Nessun messaggio viene creato qui. */}
+          {!isLocal && activeChatId && (
+            <TransitConsultationCard
+              bilateral={isBilateralConsultationChat(consultationChat)}
+              archived={!!consultationChat?.archived}
+              phase={consultation.phase}
+              read={consultation.read}
+              notice={consultation.notice}
+              error={consultation.error}
+              pending={consultation.pending}
+              retryable={consultation.retryable}
+              busy={consultation.busy}
+              decisionTokenFor={consultation.decisionTokenFor}
+              onPropose={consultation.propose}
+              onConfirm={consultation.confirm}
+              onReject={consultation.reject}
+              onRetry={consultation.retry}
+            />
           )}
           {(sending || autoRunning) && (
             <div className="chat-wait">

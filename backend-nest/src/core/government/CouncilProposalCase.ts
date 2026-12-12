@@ -93,6 +93,22 @@ function formatMld(value: number): string {
 }
 
 /**
+ * Il criterio del solo tetto, derivato dal **tetto** (il minimo dei tre limiti)
+ * e non dall'importo proposto. `capMld` è facoltativo per i chiamanti che hanno
+ * già calcolato il tetto: serve a descrivere il valore che la scheda stampa,
+ * senza dipendere dall'uguaglianza — oggi vera, domani no — fra `amountMld` e
+ * `maxAmountMld`. Nessun saldo previsto: questa frase non simula un importo.
+ */
+export function treasuryCapExplanation(
+  quote: Pick<TreasuryDebtRetirementQuote, 'hardCapMld' | 'cashCapMld' | 'principalCapMld'>,
+  capMld: number = Math.min(quote.hardCapMld, quote.cashCapMld, quote.principalCapMld),
+): string {
+  return `Il tetto di ${formatMld(capMld)} mld è il più basso fra il limite di `
+    + `${formatMld(quote.hardCapMld)} mld, il 5% della cassa positiva (${formatMld(quote.cashCapMld)}) `
+    + `e l'1% dei titoli eleggibili (${formatMld(quote.principalCapMld)}), arrotondato per difetto al centesimo.`;
+}
+
+/**
  * Il preventivo come misura pubblica. `earliestDate` è il primo giorno di gioco
  * **successivo** all'ancora: la firma di oggi non si liquida a zero giorni.
  * La spiegazione è deterministica e non supera le ottanta parole.
@@ -111,10 +127,13 @@ export function buildTreasuryRetirementMeasure(
   } catch {
     return null;
   }
+  // Il tetto è il minimo dei tre limiti, non l'importo proposto: il contratto
+  // li distingue e la scheda stampa il tetto da `maxAmountMld`.
+  const capMld = Math.min(quote.hardCapMld, quote.cashCapMld, quote.principalCapMld);
   return {
     kind: 'debt_retirement',
     amountMld: quote.amountMld,
-    maxAmountMld: quote.amountMld,
+    maxAmountMld: capMld,
     earliestDate,
     explanation:
       `L'importo è il più basso fra il tetto di ${formatMld(quote.hardCapMld)} mld, `
@@ -123,6 +142,9 @@ export function buildTreasuryRetirementMeasure(
       + `${formatMld(quote.amountMld)} mld. Dalla prima chiusura utile dal `
       + `${formatItalianDate(earliestDate)} la cassa scende a ${formatMld(quote.cashAfterMld)} `
       + `e il debito lordo a ${formatMld(quote.grossDebtAfterMld)}; il netto non cambia.`,
+    // Il criterio del solo massimo: nessun saldo previsto, così non descrive una
+    // simulazione diversa dall'importo che il giocatore sceglie.
+    maxExplanation: treasuryCapExplanation(quote, capMld),
     cashBeforeMld: quote.cashBeforeMld,
     cashAfterMld: quote.cashAfterMld,
     grossDebtBeforeMld: quote.grossDebtBeforeMld,
@@ -172,7 +194,7 @@ export function buildTesoroRetirementContent(
   return {
     title: 'Rimborsare titoli di Stato dalla cassa',
     problem:
-      'Il debito lordo costa interessi ogni anno e la cassa può estinguerne una parte al valore '
+      `Il debito lordo misurato è ${grossBefore} mld: la cassa può estinguerne una parte al valore `
       + 'nominale, senza ridurre il debito netto.',
     action: actionText,
     cost: `Cassa impegnata: ${amount} mld (da ${cashBefore} a ${cashAfter}).`,

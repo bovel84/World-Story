@@ -18,7 +18,7 @@ import { councilPresence, resentfulFactions } from './governmentDossier';
 import { pressureWindowText, splitPressuresByAttention } from './pressureWindow';
 import { agendaBriefingDetail, mostUrgentAgenda } from './powersAgenda';
 import { hasPlayerContext, isPlayerRelevantWorldFact } from './playerRelevance';
-import { commitmentBriefingLine, commitmentStatusLabel, commitmentTypeLabel } from './commitments';
+import { commitmentBriefingLine, commitmentStatusLabelFor, commitmentTypeLabelFor } from './commitments';
 
 /** Gravità di una voce del briefing. */
 export type BriefingSeverity = 'critical' | 'warning' | 'opportunity' | 'positive' | 'info';
@@ -243,7 +243,7 @@ export function deriveStrategicBriefing(input: StrategicBriefingInput): Strategi
       id: `commitment-${commitment.id}`,
       severity: commitment.status === 'broken' ? 'warning' : 'info',
       icon: commitment.status === 'broken' ? ICON.warning : ICON.info,
-      label: `${commitmentTypeLabel(commitment.type)} ${commitmentStatusLabel(commitment.status)}`,
+      label: `${commitmentTypeLabelFor(commitment)} ${commitmentStatusLabelFor(commitment)}`,
       detail: commitmentBriefingLine(commitment, today),
     });
   }

@@ -15,6 +15,36 @@ export { chatRepository } from './chat.repository';
 export { factionMemoryRepository, factionMemoryId } from './faction-memory.repository';
 export { npcAgendaRepository } from './npc-agenda.repository';
 export { commitmentRepository } from './commitment.repository';
+export {
+  chatTransitOfferRepository,
+  snapshotConfirmedTransitOffersForRestore,
+  TRANSIT_COMMITMENT_REGISTRY_BRANCH,
+} from './chat-transit-offer.repository';
+export type {
+  TransitOffer,
+  TransitOfferConfirmInput,
+  TransitOfferDecisionResult,
+  TransitOfferProposeInput,
+  TransitOfferProposeResult,
+  TransitOfferRejectInput,
+  TransitOfferRestoreEntry,
+  TransitOfferRestoreSnapshot,
+  TransitOfferScope,
+} from '../core/chat/TransitOffers';
+export {
+  captureTransitConsultationSnapshot,
+  planTransitConsultationRestore,
+  restoreTransitConsultationSnapshot,
+  TransitConsultationSnapshotError,
+  TRANSIT_CONSULTATION_SNAPSHOT_SCHEMA,
+  TRANSIT_CONSULTATION_SNAPSHOT_VERSION,
+} from './transit-consultation-snapshot.repository';
+export type {
+  TransitConsultationRestoreContext,
+  TransitConsultationRestorePlan,
+  TransitConsultationSnapshot,
+  TransitConsultationSnapshotOffer,
+} from './transit-consultation-snapshot.repository';
 export { nationalAccountRepository } from './national-account.repository';
 export type { AccountHistoryPoint } from './national-account.repository';
 export { resourceRepository } from './resource.repository';

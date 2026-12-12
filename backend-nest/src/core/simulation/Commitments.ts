@@ -73,6 +73,49 @@ export const COMMITMENT_STATUS_LABEL: Record<CommitmentStatus, string> = {
 export const COMMITMENT_TYPES = Object.keys(COMMITMENT_TYPE_LABEL) as CommitmentType[];
 export const COMMITMENT_STATUSES = Object.keys(COMMITMENT_STATUS_LABEL) as CommitmentStatus[];
 
+/**
+ * Prefisso degli impegni creati dal motore (P3 — consultazione sui transiti).
+ * Un impegno con questo prefisso è **origine del motore**: il modello non può
+ * riscriverne lo stato né sostituirlo con una proposta contraddittoria. Solo
+ * la scadenza canonica (data di gioco oltre `deadline`) può chiuderlo. Il
+ * prefisso è esatto e volutamente globale: un ID `transit-consultation:<uuid>`
+ * appartiene al motore, non a un testo del modello.
+ */
+export const TRANSIT_CONSULTATION_COMMITMENT_PREFIX = 'transit-consultation:';
+
+/**
+ * Parole del motore per una consultazione sui transiti. Il tipo salvato resta
+ * `trade-agreement` (nessuna migrazione): cambia solo l'etichetta mostrata,
+ * perché «Accordo commerciale» prometterebbe tariffe e merci che la clausola
+ * non contiene.
+ */
+export const TRANSIT_CONSULTATION_COMMITMENT_LABEL = 'Consultazione sui transiti';
+/** La consultazione non si «onora»: arriva al suo termine. */
+export const TRANSIT_CONSULTATION_EXPIRY_NOTE = 'Consultazione terminata alla scadenza.';
+
+/**
+ * Un UUID canonico (8-4-4-4-12) è l'unica forma con cui il motore apre il
+ * namespace. Un ID che inizia col prefisso ma non è un UUID completo resta del
+ * modello: non riceve la protezione né il lessico della consultazione.
+ */
+const ENGINE_COMMITMENT_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export function isEngineOriginCommitmentId(id: string | null | undefined): boolean {
+  if (typeof id !== 'string' || !id.startsWith(TRANSIT_CONSULTATION_COMMITMENT_PREFIX)) return false;
+  return ENGINE_COMMITMENT_UUID.test(id.slice(TRANSIT_CONSULTATION_COMMITMENT_PREFIX.length));
+}
+
+/**
+ * Etichetta onesta per le superfici che mostrano un impegno: solo il namespace
+ * del motore riceve un nome distinto. Gli impegni legacy del modello restano
+ * con il tipo canonico, senza alcuna migrazione dei dati.
+ */
+export function commitmentDisplayTypeLabel(commitment: Pick<Commitment, 'id' | 'type'>): string {
+  return isEngineOriginCommitmentId(commitment.id)
+    ? TRANSIT_CONSULTATION_COMMITMENT_LABEL
+    : COMMITMENT_TYPE_LABEL[commitment.type];
+}
+
 /** Giorni oltre i quali un ultimatum senza risposta decade. */
 export const ULTIMATUM_DEFAULT_DAYS = 30;
 /** Un impegno senza scadenza non resta «in vigore» per sempre: dopo questo periodo è storia. */
@@ -228,6 +271,11 @@ export function applyCommitmentProposals(
     if (!proposal.id || !proposal.status) continue;
     const target = byId.get(proposal.id);
     if (!target || target.status === proposal.status) continue;
+    // Il modello non tocca un impegno nato dal motore: nessun aggiornamento
+    // esplicito, nemmeno una scadenza anticipata o una nota. L'unica chiusura
+    // concessa è la scadenza canonica del passo 4 (data di gioco oltre il
+    // termine), che usa lo stato e la nota del motore.
+    if (isEngineOriginCommitmentId(target.id)) continue;
     const next: Commitment = {
       ...target,
       status: proposal.status,
@@ -249,6 +297,9 @@ export function applyCommitmentProposals(
     const key = commitmentKey(proposal);
     const existing = byKey.get(key);
     if (existing) {
+      // Un impegno del motore non si rianima né si riscrive tramite la stessa
+      // chiave: la sua vita è governata dalla clausola, non dalla proposta.
+      if (isEngineOriginCommitmentId(existing.id)) continue;
       // Già in vigore: si aggiorna solo l'urgenza, non si duplica.
       if (existing.status === 'active') continue;
       const revived: Commitment = {
@@ -264,6 +315,9 @@ export function applyCommitmentProposals(
     // precedente ancora aperto: due promesse contraddittorie non convivono.
     for (const other of [...byKey.values()]) {
       if (other.status !== 'active') continue;
+      // Un accordo del motore non viene sostituito da una proposta del
+      // modello: due fonti diverse non si sovrascrivono a vicenda.
+      if (isEngineOriginCommitmentId(other.id)) continue;
       if (other.actor !== proposal.actor) continue;
       if (other.counterparty !== (proposal.counterparty ?? null)) continue;
       if (other.type !== proposal.type) continue;
@@ -300,6 +354,9 @@ export function applyCommitmentProposals(
   // 3. Decadenza per inerzia: un impegno senza scadenza non è eterno.
   for (const commitment of [...byId.values()]) {
     if (commitment.status !== 'active' || commitment.deadline) continue;
+    // L'inerzia non è la scadenza canonica: un impegno del motore non si
+    // chiude da questa strada.
+    if (isEngineOriginCommitmentId(commitment.id)) continue;
     if (commitmentDaysBetween(commitment.createdDate, today) > COMMITMENT_MAX_IDLE_DAYS) {
       const expired: Commitment = {
         ...commitment, status: 'expired', updatedDate: today, updatedTurn: input.turn,
@@ -318,7 +375,13 @@ export function applyCommitmentProposals(
     if (!urgency.expired) continue;
     const expired: Commitment = {
       ...commitment, status: 'expired', updatedDate: today, updatedTurn: input.turn,
-      note: commitment.type === 'ultimatum' ? 'Ultimatum scaduto senza risposta.' : 'Obbligo futuro non onorato entro la scadenza.',
+      // La consultazione sui transiti è un'intesa del motore, non un obbligo
+      // futuro del modello: alla scadenza termina, non risulta «non onorata».
+      note: isEngineOriginCommitmentId(commitment.id)
+        ? TRANSIT_CONSULTATION_EXPIRY_NOTE
+        : commitment.type === 'ultimatum'
+          ? 'Ultimatum scaduto senza risposta.'
+          : 'Obbligo futuro non onorato entro la scadenza.',
     };
     byKey.set(commitmentKey(expired), expired);
     byId.set(expired.id, expired);
@@ -347,7 +410,7 @@ export function describeCommitments(
   return active.map(commitment => {
     const urgency = commitmentUrgency(commitment, options.today);
     const towards = commitment.counterparty ? ` verso ${commitment.counterparty}` : ' (impegno interno)';
-    return `${COMMITMENT_TYPE_LABEL[commitment.type]} ${commitment.actor}${towards}: ${commitment.description} [${commitment.id}] · ${urgency.label} · importanza ${commitment.importance}/3`;
+    return `${commitmentDisplayTypeLabel(commitment)} ${commitment.actor}${towards}: ${commitment.description} [${commitment.id}] · ${urgency.label} · importanza ${commitment.importance}/3`;
   }).join(' | ');
 }
 

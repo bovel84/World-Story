@@ -40,6 +40,7 @@ import {
   amountInput,
   displayedProposalAmountMld,
   isDebtRetirementProposal,
+  measuredMaxExplanation,
   measuredQuote,
   parseAmountInput,
   proposalReasoning,
@@ -82,6 +83,39 @@ function registeredDay(value: string | null | undefined): string {
 }
 
 /**
+ * Le sole etichette che la scheda può mostrare per `changedBy`. Un attore
+ * sconosciuto non diventa testo libero del server: si omette, invece di
+ * presentare un ruolo che il registro non ha dichiarato.
+ */
+const DECIDER_LABELS: Record<string, string> = {
+  presidente: 'Presidente',
+  tesoro: 'Ministro del Tesoro',
+  lavori: 'Ministro dei Lavori',
+  istruzione: 'Ministro dell’Istruzione',
+  sanita: 'Ministro della Sanità',
+  esteri: 'Ministro degli Esteri',
+  interno: 'Ministro dell’Interno',
+  guerra: 'Ministro della Guerra',
+};
+
+function councilDeciderLabel(changedBy: string | null | undefined): string | null {
+  const key = String(changedBy ?? '').trim().toLowerCase();
+  return DECIDER_LABELS[key] ?? null;
+}
+
+/**
+ * La data REGISTRATA di una decisione chiusa: per la firma è quella dell'atto,
+ * altrimenti la transizione del journal. Una data impossibile non diventa un
+ * giorno e ricade sulla transizione quando esiste.
+ */
+function proposalDecisionDay(proposal: CouncilProposalView): string {
+  const changed = registeredDay(proposal.changedDate) ? proposal.changedDate : '';
+  if (proposal.status !== 'signed') return changed;
+  const signed = proposal.execution?.signedDate;
+  return registeredDay(signed) ? signed! : changed;
+}
+
+/**
  * P1 — la posizione del ministro accanto allo stato della sedia nel roster,
  * letta dallo STESSO journal della proposta (`CouncilProposalView`).
  *
@@ -95,17 +129,32 @@ function registeredDay(value: string | null | undefined): string {
 export function councilRosterStanceLabel(proposal: CouncilProposalView | null): string | null {
   if (!proposal) return null;
   if (proposal.status === 'signed') {
-    const date = registeredDay(proposal.execution?.signedDate) || registeredDay(proposal.changedDate);
+    const date = registeredDay(proposalDecisionDay(proposal));
     return date ? `Favorevole — atto firmato il ${date}` : 'Favorevole — atto firmato';
   }
   if (proposal.status === 'rejected') {
-    const date = registeredDay(proposal.changedDate);
+    const date = registeredDay(proposalDecisionDay(proposal));
     return date
       ? `Favorevole — proposta respinta dal Presidente il ${date}`
       : 'Favorevole — proposta respinta dal Presidente';
   }
   const date = registeredDay(proposal.createdDate) || registeredDay(proposal.anchor?.date);
   return date ? `Favorevole — proposta il ${date}` : 'Favorevole — proposta';
+}
+
+/**
+ * La decisione già presa, con la sua data REGISTRATA (firma o transizione) e
+ * l'attore che l'ha presa, se è un ruolo conosciuto. Non usa il preventivo
+ * corrente: su una proposta chiusa quella data sarebbe un'altra istantanea,
+ * non la storia della decisione.
+ */
+export function councilProposalDecidedContext(proposal: CouncilProposalView | null): string | null {
+  if (!proposal || (proposal.status !== 'signed' && proposal.status !== 'rejected')) return null;
+  const date = formatItalianDate(proposalDecisionDay(proposal));
+  const label = proposal.status === 'signed' ? 'firmata' : 'respinta';
+  const decider = councilDeciderLabel(proposal.changedBy);
+  const by = decider ? ` dal ${decider}` : '';
+  return date ? `Già decisa: ${label}${by} il ${date}.` : `Già decisa: ${label}${by}.`;
 }
 
 interface PendingSign {
@@ -793,7 +842,17 @@ export function CouncilProposalCard({
   }, [gameId, seat, live, applyRead, rememberPendingSign, adoptContext, adoptProposalView]);
 
   const quote = measuredQuote(context?.measure);
+  const capExplanation = measuredMaxExplanation(quote);
   const retirement = isDebtRetirementProposal(proposal?.intentKey);
+  // Solo una proposta ancora azionabile mostra il preventivo CORRENTE: una
+  // firma o un rifiuto non è una simulazione di oggi e non deve far passare
+  // per storica un'altra prima chiusura utile.
+  const actionable = Boolean(proposal) && (proposal!.status === 'proposed' || proposal!.status === 'approved');
+  // Senza preventivo corrente la firma di un rimborso non si tenta (il server
+  // ricontrolla cassa e tetto) e nemmeno si approva: si aprirebbe una bozza che
+  // la firma non può chiudere. Il rifiuto resta come via d'uscita.
+  const retirementNoQuote = Boolean(proposal) && retirement && !quote;
+  const canApprove = !retirementNoQuote;
   // L'importo mostrato viene dalla prova D1 o dal testo canonico: mai dal tetto
   // del preventivo, che per una scheda vecchia sarebbe una cifra inventata.
   const currentAmount = displayedProposalAmountMld(proposal);
@@ -813,7 +872,7 @@ export function CouncilProposalCard({
   const draftValid = Boolean(draftTrimmed) && draftTrimmed.length <= COUNCIL_PROPOSAL_ACTION_MAX_CHARS;
   const actionBlocks = Boolean(proposal) && (draftDirty || !draftValid);
   const decisionBlocked = Boolean(proposal) && (retirement ? amountBlocks : actionBlocks);
-  const editable = Boolean(proposal) && (proposal!.status === 'proposed' || proposal!.status === 'approved');
+  const editable = actionable;
   const canModify = retirement
     ? Boolean(amountDirty && amountValid)
     : Boolean(draftDirty && draftValid);
@@ -1088,18 +1147,18 @@ export function CouncilProposalCard({
             un ordine: non esegue il turno e non garantisce l’esito.
           </p>
 
-          {retirement && proposal && (
+          {retirement && actionable && quote && (
             <div className="council-proposal-measure">
               <p className="council-proposal-measure-line">
-                {quote ? (
-                  <>
-                    <strong>Prima chiusura utile:</strong> {formatItalianDate(quote.earliestDate) || quote.earliestDate}.
-                    {' '}Tetto corrente della modifica: {amountInput(quote.maxAmountMld)} mld.
-                  </>
-                ) : (
-                  'Preventivo corrente non disponibile: l’importo mostrato viene solo dalla proposta.'
-                )}
+                <strong>Prima chiusura utile:</strong> {formatItalianDate(quote.earliestDate) || quote.earliestDate}.
+                {' '}Tetto corrente della modifica: {amountInput(quote.maxAmountMld)} mld.
               </p>
+              {capExplanation && (
+                <details className="council-proposal-cap">
+                  <summary>Come si calcola il tetto</summary>
+                  <p>{capExplanation}</p>
+                </details>
+              )}
               <details className="council-proposal-why">
                 <summary>Perché?</summary>
                 <p>{proposalReasoning(proposal, currentAmount)}</p>
@@ -1109,7 +1168,11 @@ export function CouncilProposalCard({
 
           {editable && (retirement ? (
             <div className="council-proposal-edit council-proposal-amount">
-              <label htmlFor="council-proposal-amount">Importo del rimborso in miliardi (modificabile al centesimo)</label>
+              <label htmlFor="council-proposal-amount">
+                {quote
+                  ? 'Importo del rimborso in miliardi (modificabile al centesimo)'
+                  : 'Importo del rimborso in miliardi (registrato, non modificabile)'}
+              </label>
               <input
                 id="council-proposal-amount"
                 type="text"
@@ -1124,13 +1187,15 @@ export function CouncilProposalCard({
                 {quote
                   ? `Virgola o punto, due decimali. Minimo 0,01 mld; tetto corrente ${amountInput(quote.maxAmountMld)} mld. `
                     + `${proposal!.status === 'proposed' ? 'Salva con «Modifica»' : 'Salva con «Salva importo»'}: Approva e Firma usano solo il valore salvato.`
-                  : 'Il preventivo corrente non è disponibile: l’importo non si modifica, ma la bozza resta leggibile e firmabile.'}
+                  : legacyNoMeasure
+                    ? 'Questo server non espone il preventivo misurato del Tesoro: l’importo non si modifica e la firma resta bloccata. La proposta resta leggibile e si può rifiutare.'
+                    : 'Il preventivo corrente non è disponibile: l’importo non si modifica e la firma è bloccata finché il Tesoro non pubblica una misura. La proposta resta leggibile e si può rifiutare.'}
               </p>
               {amountInvalid && (
                 <p className="council-proposal-alert" id="council-proposal-amount-error" role="alert">
                   {quote
                     ? `L’importo deve essere al centesimo, almeno 0,01 e non superare ${amountInput(quote.maxAmountMld)} mld.`
-                    : 'Senza preventivo corrente l’importo non si modifica: riportalo al valore registrato per firmare.'}
+                    : 'Senza preventivo corrente l’importo non si modifica: la firma resta bloccata.'}
                 </p>
               )}
             </div>
@@ -1158,6 +1223,10 @@ export function CouncilProposalCard({
             </div>
           ))}
 
+          {(proposal.status === 'signed' || proposal.status === 'rejected') && (
+            <p className="council-proposal-decided">{councilProposalDecidedContext(proposal)}</p>
+          )}
+
           {proposal.status === 'signed' && (
             <div className="council-proposal-signed">
               <p>
@@ -1179,15 +1248,17 @@ export function CouncilProposalCard({
             <div className="council-proposal-actions">
               {proposal.status === 'proposed' && (
                 <>
-                  <button
-                    type="button"
-                    className="council-proposal-primary"
-                    onClick={() => void decide('approve')}
-                    disabled={locked || decisionBlocked}
-                    aria-describedby={decisionBlocked ? 'council-proposal-unsaved' : undefined}
-                  >
-                    Approva la proposta
-                  </button>
+                  {canApprove && (
+                    <button
+                      type="button"
+                      className="council-proposal-primary"
+                      onClick={() => void decide('approve')}
+                      disabled={locked || decisionBlocked}
+                      aria-describedby={decisionBlocked ? 'council-proposal-unsaved' : undefined}
+                    >
+                      Approva la proposta
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => void decide('modify')}
@@ -1205,10 +1276,18 @@ export function CouncilProposalCard({
                   <button type="button" onClick={() => void decide('reject')} disabled={locked}>
                     Rifiuta la proposta
                   </button>
+                  {retirementNoQuote && (
+                    <p className="council-proposal-help" id="council-proposal-approve-unavailable">
+                      Senza preventivo corrente la proposta non può essere approvata: puoi respingerla o rileggerla.
+                      {legacyNoMeasure ? ' Questo server non espone il preventivo misurato del Tesoro.' : ''}
+                    </p>
+                  )}
                   {(retirement ? (amountDirty || amountCleared) : draftDirty) && (
                     <p className="council-proposal-help" id="council-proposal-unsaved">
                       {retirement
-                        ? 'C’è un importo non salvato: Approva resta disabilitata finché non lo salvi o annulli.'
+                        ? retirementNoQuote
+                          ? 'C’è un importo non salvato: senza preventivo corrente non si salva; puoi respingere la proposta.'
+                          : 'C’è un importo non salvato: Approva resta disabilitata finché non lo salvi o annulli.'
                         : 'Ci sono modifiche non salvate: Approva resta disabilitata finché non le salvi o annulli.'}
                     </p>
                   )}
@@ -1234,14 +1313,25 @@ export function CouncilProposalCard({
                     type="button"
                     className="council-proposal-primary"
                     onClick={() => void sign()}
-                    disabled={locked || decisionBlocked}
-                    aria-describedby={decisionBlocked ? 'council-proposal-unsaved' : undefined}
+                    disabled={locked || decisionBlocked || retirementNoQuote}
+                    aria-describedby={
+                      retirementNoQuote
+                        ? 'council-proposal-amount-help'
+                        : decisionBlocked ? 'council-proposal-unsaved' : undefined
+                    }
                   >
                     Firma la bozza
                   </button>
+                  {retirementNoQuote && (
+                    <button type="button" onClick={() => void decide('reject')} disabled={locked}>
+                      Rifiuta la bozza
+                    </button>
+                  )}
                   {(amountDirty || amountCleared) && (
                     <p className="council-proposal-help" id="council-proposal-unsaved">
-                      C’è un importo non salvato o non valido: la firma resta disabilitata finché non lo salvi o annulli.
+                      {retirementNoQuote
+                        ? 'C’è un importo non salvato o non valido: senza preventivo corrente non si salva e la firma resta bloccata. Puoi rifiutare la bozza.'
+                        : 'C’è un importo non salvato o non valido: la firma resta disabilitata finché non lo salvi o annulli.'}
                     </p>
                   )}
                 </>

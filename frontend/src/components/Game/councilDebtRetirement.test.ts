@@ -13,6 +13,7 @@ import {
   amountInput,
   displayedProposalAmountMld,
   isDebtRetirementProposal,
+  measuredMaxExplanation,
   measuredQuote,
   parseAmountInput,
   proposalReasoning,
@@ -190,5 +191,22 @@ describe('importo al centesimo', () => {
 
   it('la spiegazione resta entro ottanta parole', () => {
     expect(wordCount(MEASURE.explanation)).toBeLessThanOrEqual(80);
+  });
+});
+
+describe('criterio del tetto — campo additivo e facoltativo', () => {
+  it('mostra la spiegazione del server solo quando esiste', () => {
+    expect(measuredMaxExplanation(measure())).toBeNull();
+    expect(measuredMaxExplanation(measure({ maxExplanation: '  Il tetto è il più basso fra i tre limiti.  ' })))
+      .toBe('Il tetto è il più basso fra i tre limiti.');
+  });
+
+  it('un preventivo precedente senza il campo resta leggibile', () => {
+    const old = measure();
+    delete (old as { maxExplanation?: string }).maxExplanation;
+    expect(measuredQuote(old)).not.toBeNull();
+    expect(measuredMaxExplanation(old)).toBeNull();
+    expect(measuredMaxExplanation(null)).toBeNull();
+    expect(measuredMaxExplanation(measure({ amountMld: Number.NaN }))).toBeNull();
   });
 });

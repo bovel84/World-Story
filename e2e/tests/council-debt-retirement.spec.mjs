@@ -22,10 +22,13 @@ const MEASURE = {
   maxAmountMld: 1,
   earliestDate: '1951-01-02',
   explanation:
-    'L\'importo è il più basso fra il tetto di 1,00 mld, il 5% della cassa positiva (1,15) '
+    'L\'importo è il più basso fra il tetto di 1,00 mld, il 5% della cassa positiva (1,14) '
     + 'e l\'1% dei titoli eleggibili (12,49), arrotondato per difetto al centesimo: 1,00 mld. '
     + 'Dalla prima chiusura utile dal 2 gennaio 1951 la cassa scende a 21,92 e il debito lordo '
     + 'a 1.248,14; il netto non cambia.',
+  maxExplanation:
+    'Il tetto di 1,00 mld è il più basso fra il limite di 1,00 mld, il 5% della cassa positiva '
+    + '(1,14) e l\'1% dei titoli eleggibili (12,49), arrotondato per difetto al centesimo.',
   cashBeforeMld: 22.92,
   cashAfterMld: 21.92,
   grossDebtBeforeMld: 1249.14,
@@ -68,8 +71,8 @@ function contentFor(amountMld) {
   return {
     title: 'Rimborsare titoli di Stato dalla cassa',
     problem:
-      'Il debito lordo costa interessi ogni anno e la cassa può estinguerne una parte al valore '
-      + 'nominale, senza ridurre il debito netto.',
+      `Il debito lordo misurato è ${formatMld(OPENING_GROSS_DEBT)} mld: la cassa può estinguerne `
+      + 'una parte al valore nominale, senza ridurre il debito netto.',
     action:
       `Il Tesoro rimborsa ${amount} miliardi di dollari di titoli di Stato al valore nominale, `
       + 'prelevandoli dalla cassa disponibile: nessun nuovo titolo, nessuno scoperto.',
@@ -272,6 +275,7 @@ function installTreasuryServer(page, { omitMeasureFields = false, measure = MEAS
     }
     proposal.version += 1;
     proposal.changedDate = server.date;
+    proposal.changedBy = body.decision === 'modify' ? 'tesoro' : 'presidente';
     return route.fulfill({ json: { proposal: { ...proposal }, queueVersion: server.queueVersion } });
   });
 
@@ -299,6 +303,7 @@ function installTreasuryServer(page, { omitMeasureFields = false, measure = MEAS
     proposal.queueState = 'pending';
     proposal.outcome = 'in_coda';
     proposal.changedDate = server.date;
+    proposal.changedBy = 'presidente';
     proposal.execution = {
       state: 'queued',
       actionId: proposal.actionId,
@@ -400,13 +405,27 @@ test.describe('Tesoro 1280 — misura esplicita, approvazione, importo e firma',
 
     // I sei campi pubblicati dal server, con costo/effetto numerici.
     await expect(proposal.locator('.council-proposal-title')).toHaveText('Rimborsare titoli di Stato dalla cassa');
-    await expect(proposal).toContainText('Il debito lordo costa interessi');
+    await expect(proposal).toContainText('Il debito lordo misurato è 1.249,14 mld');
     await expect(proposal).toContainText('Il Tesoro rimborsa 1,00 miliardi');
     await expect(proposal).toContainText('Cassa impegnata: 1,00 mld');
     await expect(proposal).toContainText('Debito lordo da 1.249,14 a 1.248,14 mld');
     await expect(proposal).toContainText('non garantisce una riduzione del debito netto');
     await expect(proposal.locator('.council-proposal-facts dd[data-unknown="true"]')).toHaveCount(0);
     await expect(proposal).toContainText('2 gennaio 1951');
+
+    // Il criterio del tetto è un blocco separato, chiuso finché non lo si
+    // chiede, e parla SOLO del massimo: nessun saldo previsto.
+    const cap = proposal.locator('.council-proposal-cap');
+    await expect(cap).toHaveCount(1);
+    await expect(cap.locator('p')).toBeHidden();
+    await cap.locator('summary').click();
+    await expect(cap.locator('p')).toBeVisible();
+    await expect(cap.locator('p')).toContainText('5%');
+    await expect(cap.locator('p')).toContainText('1%');
+    await expect(cap.locator('p')).toContainText('1,00 mld');
+    await expect(cap.locator('p')).not.toContainText('21,92');
+    await expect(cap.locator('p')).not.toContainText('1.248,14');
+    await expect(cap.locator('p')).not.toContainText('cassa scende');
 
     // «Perché?» è chiuso finché non lo si chiede; la spiegazione è ≤ 80 parole
     // e parla della PROPOSTA, non dei saldi del preventivo massimo corrente.
@@ -476,6 +495,15 @@ test.describe('Tesoro 1280 — misura esplicita, approvazione, importo e firma',
     expect(server.orders).toHaveLength(1);
     expect(server.queuePosts).toBe(0);
     await expect(proposal).toContainText('In coda');
+    // Una proposta firmata è già decisa: la data è quella registrata, non la
+    // prima chiusura utile del preventivo corrente, e nessun saldo previsto
+    // viene mostrato come se fosse storico.
+    await expect(proposal).toContainText('Già decisa: firmata dal Presidente il 1 gennaio 1951');
+    await expect(proposal.locator('.council-proposal-measure')).toHaveCount(0);
+    await expect(proposal.locator('.council-proposal-why')).toHaveCount(0);
+    await expect(proposal.locator('.council-proposal-cap')).toHaveCount(0);
+    await expect(proposal).not.toContainText('Tetto corrente');
+    await expect(proposal).not.toContainText('Prima chiusura utile');
     await expect(register(page)).toContainText('Il Tesoro rimborsa 0,50 miliardi');
     await expect(register(page)).toContainText('In coda');
     await expect(register(page)).not.toContainText('Applicato il');
@@ -485,7 +513,7 @@ test.describe('Tesoro 1280 — misura esplicita, approvazione, importo e firma',
     server.applyReceipt();
     await proposal.getByRole('button', { name: 'Rileggi', exact: true }).click();
     await expect(proposal.locator('.council-proposal-signed')).toContainText('Applicato il 2 gennaio 1951');
-    await expect(register(page)).toContainText('Applicato il 2 gennaio 1951');
+    await expect(register(page)).toContainText('Applicato il 02/01/1951');
     await expect(register(page)).toContainText('−0,50 mld');
     await expect(register(page)).toContainText('22,42');
     await expect(register(page)).toContainText('1.248,64');
@@ -506,6 +534,124 @@ test.describe('Tesoro 1280 — misura esplicita, approvazione, importo e firma',
     await expect(register(page)).not.toContainText('Applicato il');
     await expect(register(page)).not.toContainText('Cassa');
     await expect(register(page)).not.toContainText('Debito lordo');
+    expect(server.signs).toHaveLength(1);
+  });
+
+  test('una proposta respinta è «Già decisa» e non mostra il preventivo corrente', async ({ page }) => {
+    const server = await openWithServer(page);
+    const proposal = card(page);
+    await proposal.getByRole('button', { name: 'Rifiuta la proposta', exact: true }).click();
+    await expect(proposal).toHaveAttribute('data-status', 'rejected');
+    // La data è quella registrata della decisione, non la prima chiusura utile
+    // del preventivo corrente: nessuna cifra di quella simulazione.
+    await expect(proposal).toContainText('Già decisa: respinta dal Presidente il 1 gennaio 1951');
+    await expect(proposal.locator('.council-proposal-measure')).toHaveCount(0);
+    await expect(proposal.locator('.council-proposal-why')).toHaveCount(0);
+    await expect(proposal.locator('.council-proposal-cap')).toHaveCount(0);
+    await expect(proposal.locator('#council-proposal-amount')).toHaveCount(0);
+    await expect(proposal).not.toContainText('Tetto corrente');
+    await expect(proposal).not.toContainText('Prima chiusura utile');
+    expect(server.signs).toHaveLength(0);
+  });
+
+  test('senza preventivo corrente il rimborso non si dice modificabile né firmabile', async ({ page }) => {
+    installMockApi(page);
+    const server = installTreasuryServer(page, { measure: null, seedProposal: true });
+    server.proposal.status = 'approved';
+    await reachHud(page);
+    await openGovernment(page);
+    const proposal = card(page);
+    await expect(proposal).toHaveAttribute('data-status', 'approved');
+    await expect(proposal.locator('.council-proposal-measure')).toHaveCount(0);
+    await expect(proposal.locator('#council-proposal-amount')).toBeVisible();
+    await expect(proposal.locator('#council-proposal-amount')).toBeDisabled();
+    await expect(proposal.getByRole('button', { name: 'Firma la bozza', exact: true })).toBeDisabled();
+    await expect(proposal).toContainText('Il preventivo corrente non è disponibile');
+    await expect(proposal).not.toContainText('modificabile al centesimo');
+    await expect(proposal).not.toContainText('firmabile');
+    // La bozza non è un vicolo cieco: il rifiuto è la via d'uscita esplicita.
+    const withdraw = proposal.getByRole('button', { name: 'Rifiuta la bozza', exact: true });
+    await expect(withdraw).toBeEnabled();
+    await expect(proposal).toContainText('si può rifiutare');
+    await withdraw.click();
+    await expect(proposal).toHaveAttribute('data-status', 'rejected');
+    await expect(proposal).toContainText('Già decisa: respinta dal Presidente il 1 gennaio 1951');
+    expect(server.decisions).toHaveLength(1);
+    expect(server.decisions[0].decision).toBe('reject');
+    // Nessuna creazione: la scheda già registrata resta leggibile.
+    expect(server.creates).toBe(0);
+  });
+
+  test('senza preventivo corrente una proposta non si approva ma si può respingere', async ({ page }) => {
+    installMockApi(page);
+    const server = installTreasuryServer(page, { measure: null, seedProposal: true });
+    await reachHud(page);
+    await openGovernment(page);
+    const proposal = card(page);
+    await expect(proposal).toHaveAttribute('data-status', 'proposed');
+    await expect(proposal.locator('.council-proposal-measure')).toHaveCount(0);
+    // Approvare senza tetto corrente aprirebbe una bozza non firmabile: non si
+    // offre proprio. Il rifiuto resta, così la scheda non è un vicolo cieco.
+    await expect(proposal.getByRole('button', { name: 'Approva la proposta', exact: true })).toHaveCount(0);
+    await expect(proposal).toContainText('non può essere approvata');
+    const reject = proposal.getByRole('button', { name: 'Rifiuta la proposta', exact: true });
+    await expect(reject).toBeEnabled();
+    await reject.click();
+    await expect(proposal).toHaveAttribute('data-status', 'rejected');
+    await expect(proposal).toContainText('Già decisa: respinta dal Presidente il 1 gennaio 1951');
+    expect(server.decisions).toHaveLength(1);
+    expect(server.decisions[0].decision).toBe('reject');
+  });
+
+  test('la bozza senza preventivo si rifiuta anche con un importo svuotato', async ({ page }) => {
+    installMockApi(page);
+    const server = installTreasuryServer(page, { seedProposal: true });
+    server.proposal.status = 'approved';
+    await reachHud(page);
+    await openGovernment(page);
+    const proposal = card(page);
+    const input = proposal.locator('#council-proposal-amount');
+    await expect(input).toBeEnabled();
+    await input.fill('');
+    await expect(proposal.getByRole('button', { name: 'Firma la bozza', exact: true })).toBeDisabled();
+    // Il preventivo sparisce mentre l'importo è svuotato: il rifiuto non è
+    // bloccato dai controlli dell'importo, che riguardano solo modifica/firma.
+    server.measure = null;
+    await proposal.getByRole('button', { name: 'Rileggi', exact: true }).click();
+    await expect(proposal).toHaveAttribute('data-status', 'approved');
+    await expect(input).toBeDisabled();
+    await expect(proposal.getByRole('button', { name: 'Firma la bozza', exact: true })).toBeDisabled();
+    // La copia è onesta: senza preventivo non esiste un salvataggio che
+    // riabiliti la firma; l'unica uscita dichiarata è il rifiuto.
+    await expect(proposal).toContainText('senza preventivo corrente non si salva');
+    const withdraw = proposal.getByRole('button', { name: 'Rifiuta la bozza', exact: true });
+    await expect(withdraw).toBeEnabled();
+    await withdraw.click();
+    await expect(proposal).toHaveAttribute('data-status', 'rejected');
+    expect(server.decisions).toHaveLength(1);
+    expect(server.decisions[0].decision).toBe('reject');
+  });
+
+  test('il retry esatto della firma resta disponibile senza preventivo corrente', async ({ page }) => {
+    const server = await openWithServer(page);
+    const proposal = card(page);
+    await proposal.getByRole('button', { name: 'Approva la proposta', exact: true }).click();
+    await expect(proposal).toHaveAttribute('data-status', 'approved');
+    server.deferNextSign = true;
+    await proposal.getByRole('button', { name: 'Firma la bozza', exact: true }).click();
+    const uncertain = proposal.locator('.council-proposal-uncertain');
+    await expect(uncertain).toBeVisible();
+    const retry = uncertain.getByRole('button', { name: 'Riprova la stessa firma', exact: true });
+    await expect(retry).toBeEnabled();
+    // La verifica rilegge ora una bozza senza preventivo: i controlli
+    // dell'importo e la firma nuova si bloccano, ma la richiesta esatta già
+    // partita resta ritentabile (non è un secondo ordine).
+    server.measure = null;
+    await uncertain.getByRole('button', { name: 'Verifica la firma', exact: true }).click();
+    await expect(proposal).toHaveAttribute('data-status', 'approved');
+    await expect(proposal.locator('#council-proposal-amount')).toBeDisabled();
+    await expect(proposal.getByRole('button', { name: 'Firma la bozza', exact: true })).toHaveCount(0);
+    await expect(uncertain.getByRole('button', { name: 'Riprova la stessa firma', exact: true })).toBeEnabled();
     expect(server.signs).toHaveLength(1);
   });
 
@@ -545,7 +691,7 @@ test.describe('Tesoro 1280 — misura esplicita, approvazione, importo e firma',
     await approveAndSign(page, '0,50');
     server.applyReceipt();
     await card(page).getByRole('button', { name: 'Rileggi', exact: true }).click();
-    await expect(register(page)).toContainText('Applicato il 2 gennaio 1951');
+    await expect(register(page)).toContainText('Applicato il 02/01/1951');
     const createsBefore = server.creates;
     const readsBefore = server.reads;
 
@@ -557,7 +703,7 @@ test.describe('Tesoro 1280 — misura esplicita, approvazione, importo e firma',
     await expect(card(page)).toHaveAttribute('data-proposal-id', 'proposal-retirement-1');
     await expect(card(page)).toHaveAttribute('data-status', 'signed');
     await expect(card(page).locator('.council-proposal-signed')).toContainText('Applicato il 2 gennaio 1951');
-    await expect(register(page)).toContainText('Applicato il 2 gennaio 1951');
+    await expect(register(page)).toContainText('Applicato il 02/01/1951');
     await expect(register(page)).toContainText('1.248,64');
     await expect(register(page)).toContainText('1.226,22');
     expect(server.creates).toBe(createsBefore);
@@ -641,6 +787,7 @@ test.describe('Tesoro 1280 — misura esplicita, approvazione, importo e firma',
     const server = installTreasuryServer(page, { seedProposal: true });
     server.proposal.intentKey = 'tesoro rimborso nominale';
     server.proposal.status = 'signed';
+    server.proposal.changedBy = 'presidente';
     server.proposal.actionId = 'act-1';
     server.proposal.queueState = 'pending';
     server.proposal.content = {
@@ -658,7 +805,12 @@ test.describe('Tesoro 1280 — misura esplicita, approvazione, importo e firma',
     const proposal = card(page);
     await expect(proposal).toHaveAttribute('data-status', 'signed');
     await expect(proposal.locator('.council-proposal-signed')).toContainText('Importo registrato: 0,50 mld');
-    await expect(proposal.locator('.council-proposal-why p')).toContainText('0,50');
+    // «Già decisa» è un solo blocco condiviso da firmata e respinta.
+    await expect(proposal.locator('.council-proposal-decided')).toContainText('Già decisa: firmata dal Presidente il 1 gennaio 1951');
+    // La proposta chiusa non riapre il preventivo corrente né il suo «Perché?»:
+    // l'importo proviene dalla prova tipizzata dell'atto, non dal tetto.
+    await expect(proposal.locator('.council-proposal-measure')).toHaveCount(0);
+    await expect(proposal.locator('.council-proposal-why')).toHaveCount(0);
     await expect(proposal.locator('#council-proposal-amount')).toHaveCount(0);
     expect(server.creates).toBe(0);
   });
@@ -760,6 +912,7 @@ test.describe('Tesoro 390 — importo con la virgola e comandi raggiungibili', (
     const server = await openWithServer(page);
     const proposal = card(page);
     await expect(proposal.locator('.council-proposal-title')).toBeVisible();
+    await expect(proposal).toContainText('Il debito lordo misurato è 1.249,14 mld');
     const office = page.locator('.government-office');
     expect(await office.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 
@@ -778,6 +931,12 @@ test.describe('Tesoro 390 — importo con la virgola e comandi raggiungibili', (
     await expect(sign).toBeEnabled();
     await sign.click();
     await expect(proposal).toHaveAttribute('data-status', 'signed');
+    // Anche a 390 la proposta chiusa mostra la data decisa, non il preventivo
+    // corrente con i suoi saldi previsti.
+    await expect(proposal).toContainText('Già decisa: firmata dal Presidente il 1 gennaio 1951');
+    await expect(proposal.locator('.council-proposal-measure')).toHaveCount(0);
+    await expect(proposal).not.toContainText('Tetto corrente');
+    await expect(proposal).not.toContainText('Prima chiusura utile');
     expect(server.orders).toHaveLength(1);
     expect(await office.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
 
@@ -802,6 +961,23 @@ test.describe('Tesoro 390 — importo con la virgola e comandi raggiungibili', (
 
 test.describe('Compatibilità senza preventivo misurato', () => {
   test.use({ viewport: { width: 1280, height: 900 } });
+
+  test('un preventivo precedente senza criterio del tetto resta leggibile', async ({ page }) => {
+    installMockApi(page);
+    const oldMeasure = { ...MEASURE };
+    delete oldMeasure.maxExplanation;
+    const server = installTreasuryServer(page, { measure: oldMeasure });
+    await reachHud(page);
+    await openGovernment(page);
+    const proposal = card(page);
+    await expect(proposal).toHaveAttribute('data-status', 'proposed');
+    // Il «Perché?» decisionale resta; il blocco del solo tetto non esiste
+    // perché il vecchio server non lo pubblica.
+    await expect(proposal.locator('.council-proposal-why')).toHaveCount(1);
+    await expect(proposal.locator('.council-proposal-cap')).toHaveCount(0);
+    await expect(proposal).not.toContainText('Il tetto di 1,00 mld');
+    expect(server.creates).toBe(1);
+  });
 
   test('un server senza measure non crea la vecchia preparazione', async ({ page }) => {
     installMockApi(page);
@@ -833,7 +1009,30 @@ test.describe('Compatibilità senza preventivo misurato', () => {
     await expect(card(page).locator('#council-proposal-action')).toBeVisible();
     await expect(card(page)).toContainText('Non misurato');
     await expect(card(page).locator('.council-proposal-why')).toHaveCount(0);
+    // La registrazione legacy non è un rimborso tipizzato: il protocollo
+    // precedente continua a firmare senza preventivo.
+    await expect(card(page).getByRole('button', { name: 'Firma la bozza', exact: true })).toBeEnabled();
     expect(server.creates).toBe(0);
+  });
+
+  test('un rimborso tipizzato su un server senza preventivo non si approva e si può respingere', async ({ page }) => {
+    installMockApi(page);
+    const server = installTreasuryServer(page, { omitMeasureFields: true, measure: null, seedProposal: true });
+    await reachHud(page);
+    await openGovernment(page);
+    const proposal = card(page);
+    await expect(proposal).toHaveAttribute('data-status', 'proposed');
+    await expect(proposal).toHaveAttribute('data-proposal-id', 'proposal-retirement-1');
+    // Un server precedente non pubblica la misura: lo si dice per quello che
+    // è (nessun preventivo esposto), senza fingere un tetto corrente.
+    await expect(proposal).toContainText('Questo server non espone il preventivo misurato');
+    await expect(proposal.getByRole('button', { name: 'Approva la proposta', exact: true })).toHaveCount(0);
+    const reject = proposal.getByRole('button', { name: 'Rifiuta la proposta', exact: true });
+    await expect(reject).toBeEnabled();
+    await reject.click();
+    await expect(proposal).toHaveAttribute('data-status', 'rejected');
+    expect(server.decisions).toHaveLength(1);
+    expect(server.decisions[0].decision).toBe('reject');
   });
 
   test('una preparazione storica con preventivo fresco non mostra il blocco del rimborso', async ({ page }) => {
