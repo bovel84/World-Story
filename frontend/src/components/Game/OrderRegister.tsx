@@ -37,8 +37,7 @@
  *    messo.
  */
 
-import { formatDateOr, formatDecimal } from '../../utils/format';
-import { formatItalianDate } from './simulationCalendar';
+import { formatDateNumeric, formatDecimal } from '../../utils/format';
 import type {
   CouncilProposalExecution,
   CouncilProposalView,
@@ -96,7 +95,7 @@ function executionLabel(execution: CouncilProposalExecution | null, inQueue: boo
   switch (execution.state) {
     case 'applied':
       return execution.receipt && execution.appliedDate
-        ? `Applicato il ${formatItalianDate(execution.appliedDate) || execution.appliedDate}`
+        ? `Applicato il ${formatDateNumeric(execution.appliedDate) || execution.appliedDate}`
         : 'Applicato, ma la ricevuta non è leggibile';
     case 'skipped':
       return 'Non applicato';
@@ -171,7 +170,7 @@ export function OrderRegister({
   onWithdraw,
 }: OrderRegisterProps) {
   const nameKnown = !isNameUnknown(nationalName);
-  const signedOn = formatDateOr(date, '');
+  const signedOn = formatDateNumeric(date);
   const { pending, evidence } = mergeRows(orders, treasuryActs, proposals);
   const empty = pending.length === 0 && evidence.length === 0;
 
@@ -257,7 +256,7 @@ export function OrderRegister({
           {/* La firma: in calce, una volta, come su un registro rilegato. */}
           <footer className="order-register-signature">
             {nameKnown && (
-              <div className="order-register-signature-state">Per il Governo di {nationalName}</div>
+              <div className="order-register-signature-state">Per il Governo di <span className="order-register-signature-nation">{nationalName}</span></div>
             )}
             <div className="order-register-signature-office">Il Presidente del Consiglio</div>
             {signedOn && <div className="order-register-signature-date">{signedOn}</div>}

@@ -39,3 +39,78 @@ describe('classifyDispatch', () => {
     expect(classifyDispatch('Offensiva sul fronte orientale').key).toBe('war');
   });
 });
+
+describe('classifyDispatch — bilancio economico vs resoconto di vittime', () => {
+  it('conferma Economia per un titolo di bilancio in disavanzo anche se il corpo nomina guerra e truppe', () => {
+    expect(classifyDispatch(
+      'Bilancio 2000 in disavanzo',
+      'Le truppe restano al fronte e la guerra assorbe nuove spese.',
+    ).key).toBe('economy');
+    expect(classifyDispatch(
+      'Bilancio statale in avanzo',
+      'Il ministero della guerra annuncia tagli alle truppe.',
+    ).key).toBe('economy');
+  });
+
+  it('riconosce il bollettino canonico del quadro dei conti come Economia anche col corpo di guerra', () => {
+    expect(classifyDispatch(
+      'Il quadro dei conti del periodo',
+      'Le truppe restano al fronte e la guerra assorbe nuove spese.',
+    ).key).toBe('economy');
+    expect(classifyDispatch(
+      'Il bilancio del periodo chiude in avanzo',
+      'La spesa militare scende e le truppe rientrano.',
+    ).key).toBe('economy');
+  });
+
+  it('un resoconto puro di vittime resta Scontri anche se il corpo parla di spese', () => {
+    expect(classifyDispatch(
+      'Bilancio delle vittime',
+      'Le spese per i feriti e i caduti pesano sul periodo.',
+    ).key).toBe('war');
+    expect(classifyDispatch(
+      'Il conto dei caduti',
+      'Le perdite sono accertate e i feriti restano in cura.',
+    ).key).toBe('war');
+  });
+
+  it('non trasforma un resoconto di scontri con bilancio delle vittime in Economia', () => {
+    expect(classifyDispatch(
+      'Battaglia di Kursk',
+      'Il bilancio delle vittime è pesante: 20.000 caduti sul fronte.',
+    ).key).toBe('war');
+    expect(classifyDispatch(
+      'Bilancio delle vittime',
+      'Le truppe contano 20.000 caduti e migliaia di feriti.',
+    ).key).toBe('war');
+  });
+
+  it('un calo di gettito è un fatto fiscale, non un resoconto di vittime', () => {
+    // «perdite» da sola non basta: «perdite di gettito» sono entrate mancanti.
+    expect(classifyDispatch('Bilancio in disavanzo: perdite di gettito').key).toBe('economy');
+    expect(classifyDispatch(
+      'Bilancio in disavanzo: perdite di gettito',
+      'Le entrate calano e le spese restano al fronte.',
+    ).key).toBe('economy');
+    // Anche senza il sostantivo «bilancio» nel titolo la perdita fiscale resta
+    // Economia, non scivola in Scontri per la parola «perdite».
+    expect(classifyDispatch('Perdite di gettito nel bilancio 2000').key).toBe('economy');
+  });
+
+  it('lascia il rifinanziamento del Tesoro nella categoria di servizio', () => {
+    expect(classifyDispatch(
+      'Il Tesoro rifinanzia il bilancio del debito in scadenza nel 2029',
+      'L’onere resta nel bilancio degli anni successivi.',
+    ).key).toBe('administration');
+    expect(classifyDispatch(
+      'Il Tesoro rifinanzia una tranche di debito in scadenza',
+      'Il titolo giunge a scadenza e viene rifinanziato al tasso corrente.',
+    ).key).toBe('administration');
+  });
+
+  it('mantiene le altre categorie e il fallback generico', () => {
+    expect(classifyDispatch('Trattato di pace', 'Le delegazioni firmano un accordo.').key).toBe('diplomacy');
+    expect(classifyDispatch('Nuova legge sulla scuola', 'Il parlamento approva la riforma.').key).toBe('society');
+    expect(classifyDispatch('Nota della redazione').key).toBe('politics');
+  });
+});

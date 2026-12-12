@@ -51,6 +51,8 @@ import { createMilitarySymbol } from './militarySymbol';
 import { MILITARY_TYPES } from './tacticalModel';
 import { buildThematicAssetMarkers, markerAriaLabel, markerSlotOffset } from './thematicAssetMarkers';
 import { markerObjectGlyphScale, markerZoomProfile } from './markerPresentation';
+import { layoutMapLabels, mapCityLabelBudget, mapLabelPadding, type MapLabelCandidate, type MapLabelRect } from './mapLabelLayout';
+import { displayPlaceName, displayPolityName } from '../../utils/displayNames';
 
 const EMPTY_EVENTS: FeedItem[] = [];
 
@@ -195,14 +197,14 @@ interface MapboxMapViewProps {
 
 
 /** Contenuto sicuro per i popup degli oggetti importati da preset/salvataggi. */
-const createObjectPopupContent = (obj: MapObject): HTMLDivElement => {
+const createObjectPopupContent = (obj: MapObject, displayName?: string): HTMLDivElement => {
   const content = document.createElement('div');
   content.style.cssText = 'color:#e8e8ee;padding:4px;background:#141420;';
 
   const title = document.createElement('strong');
   const ownerCode = obj.owner ? String(obj.owner).toUpperCase() : '';
   const ownerFlag = hasFlagCode(ownerCode) ? `${codeToEmoji(ownerCode)} ` : '';
-  title.textContent = `${ownerFlag}${obj.name}`;
+  title.textContent = `${ownerFlag}${displayName || obj.name}`;
 
   const meta = document.createElement('span');
   meta.style.cssText = 'color:#aaa;font-size:11px;line-height:1.45;';
@@ -526,8 +528,11 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
   const [hoverPoint, setHoverPoint] = useState<{ x: number; y: number } | null>(null);
   const hoveredRegion = hoveredRegionId ? regionsById.get(hoveredRegionId) : undefined;
   const tooltipInfo = hoveredRegion && hoverPoint ? {
-    ...hoverPoint, regionId: hoveredRegion.id, name: hoveredRegion.name,
-    owner: hoveredRegion.owner === 'neutral' ? null : hoveredRegion.polityName || hoveredRegion.owner,
+    ...hoverPoint, regionId: hoveredRegion.id,
+    name: displayPlaceName(hoveredRegion.name, hoveredRegion.flag || hoveredRegion.owner),
+    owner: hoveredRegion.owner === 'neutral'
+      ? null
+      : displayPolityName(hoveredRegion.polityName || hoveredRegion.owner, hoveredRegion.owner),
     population: hoveredRegion.population, gdp: hoveredRegion.gdp, militaryPower: hoveredRegion.militaryPower,
   } : null;
   // Contenuto del tooltip per layer: solo valori già derivati dai read model.
@@ -1001,7 +1006,8 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
           white-space: nowrap;
           user-select: none;
         `;
-        el.textContent = showFlags && flagEmoji ? `${flagEmoji} ${region.name}` : region.name;
+        const regionLabel = displayPlaceName(region.name, region.flag || region.owner);
+        el.textContent = showFlags && flagEmoji ? `${flagEmoji} ${regionLabel}` : regionLabel;
 
         const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
           .setLngLat(clampLngLat(point))
@@ -1056,7 +1062,7 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
       label.dataset.repRegionId = representative.id;
       // Priorità cartografica per il decluttering a vista mondo.
       label.dataset.area = String(regionAreas.current[representative.id] || 0);
-      label.textContent = representative.polityName || owner;
+      label.textContent = displayPolityName(representative.polityName || owner, owner);
       label.style.cssText = `
         pointer-events:none;color:#fff;font:800 11px/1.1 system-ui,-apple-system,"Segoe UI",sans-serif;
         letter-spacing:1.1px;text-transform:uppercase;white-space:nowrap;
@@ -1112,7 +1118,9 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
       button.dataset.assetSlot = String(asset.slot);
       if (asset.kind === 'resource') button.dataset.mapResourceMarker = asset.id;
       else button.dataset.mapFacilityMarker = asset.id;
-      button.setAttribute('aria-label', markerAriaLabel(asset, region?.name || asset.regionId));
+      button.setAttribute('aria-label', markerAriaLabel(asset, region
+        ? displayPlaceName(region.name, region.flag || region.owner)
+        : asset.regionId));
       // Il glifo dipinto vive in uno <span>: a vista mondo si riduce, mentre il
       // <button> conserva l'area di tocco e l'ancora esistenti.
       const glyph = document.createElement('span');
@@ -1206,7 +1214,25 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
           label.style.fontSize = `${Math.max(8, Math.round(9 * scale))}px`;
         }
       });
+      // ── Etichette: un'unica decisione su rettangoli proiettati ──────────
+      // Paesi, regioni e città non vivono più in liste separate. Ogni etichetta
+      // è una candidata con priorità; reparti e fronti sono ostacoli dipinti
+      // (non il bottone da 44px). La politica vive in `mapLabelLayout`, così è
+      // testabile senza WebGL e non tocca hitbox, ancore o dati.
+      const toLabelRect = (rect: { left: number; top: number; width: number; height: number }): MapLabelRect => ({
+        left: rect.left, top: rect.top, right: rect.left + rect.width, bottom: rect.top + rect.height,
+      });
+      const selectedOwner = regions.find(region => region.id === selectedRegionId)?.owner;
+      const labelCandidates: MapLabelCandidate[] = [];
+      const regionEls = new Map<string, HTMLElement>();
       let shownRegionLabels = 0;
+
+      // Fase 1 — decisione e scrittura: un'etichetta nascosta non ha un box
+      // misurabile, quindi va riportata a `display: ''` PRIMA di leggerne il
+      // rettangolo. Altrimenti una provincia spenta a vista mondo non
+      // riapparirebbe mai né con lo zoom né con la selezione.
+      type RegionMeasurement = { id: string; el: HTMLElement; area: number; selected: boolean; hovered: boolean };
+      const regionMeasurements: RegionMeasurement[] = [];
       labelMarkers.current.forEach((marker) => {
         const el = marker.getElement();
         if (!el) return;
@@ -1215,93 +1241,140 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
         // Le province Pax mostrano il nome SOLO quando sono selezionate con un
         // clic: a ogni altro livello di zoom la mappa resta pulita, altrimenti
         // paesi con molte province diventano un muro di testo illeggibile.
-        // L'hover è comunque copiato dal tooltip con i dati della provincia.
-        // Stati/regioni nazionali conservano invece la gerarchia per zoom.
         const isProvince = el.dataset.province === '1';
         const selected = regionId === selectedRegionId;
-        // A vista mondo lasciamo l'identità ai label delle politie (uno per
-        // nazione). La decisione (gerarchia + budget) è pura e testabile.
+        const hovered = regionId === hoveredRegionId;
         const decision = regionLabelVisible({
-          isProvince, selected, hovered: regionId === hoveredRegionId, zoom, area, shown: shownRegionLabels,
+          isProvince, selected, hovered, zoom, area, shown: shownRegionLabels,
         });
         const visible = decision.visible && isInViewport(marker.getLngLat());
-        if (visible && decision.countsTowardBudget) shownRegionLabels += 1;
-        el.style.display = visible ? '' : 'none';
+        if (!visible) { el.style.display = 'none'; return; }
+        if (decision.countsTowardBudget) shownRegionLabels += 1;
+        el.style.display = '';
+        regionMeasurements.push({ id: `region:${regionId}`, el, area, selected, hovered });
       });
+
+      // Fase 2 — lettura: tutti i display sono già stati scritti, quindi il
+      // browser non alterna read/write per ogni etichetta.
+      for (const { id, el, area, selected, hovered } of regionMeasurements) {
+        const rect = el.getBoundingClientRect();
+        if (!rect.width || !rect.height) { el.style.display = 'none'; continue; }
+        regionEls.set(id, el);
+        labelCandidates.push({
+          id,
+          priority: selected ? 9000 : hovered ? 8500 : 300 + Math.min(999, Math.round(area)),
+          rect: toLabelRect(rect),
+          countsTowardBudget: false,
+        });
+      }
 
       // Una sola etichetta politica per area non sovrapposta. Le macroaree
       // vincono a zoom basso; selezione e hover hanno sempre priorità.
-      type CountryBox = { el: HTMLElement; priority: number; x: number; y: number; w: number; h: number };
-      const selectedOwner = regions.find(region => region.id === selectedRegionId)?.owner;
-      const countryBoxes: CountryBox[] = [];
-      countryLabelMarkers.current.forEach(marker => {
+      type CountryMeasurement = { id: string; el: HTMLElement; area: number; selected: boolean };
+      const countryEls = new Map<string, HTMLElement>();
+      const countryMeasurements: CountryMeasurement[] = [];
+      countryLabelMarkers.current.forEach((marker, index) => {
         const el = marker.getElement();
+        if (!el) return;
         const area = Number(el.dataset.area || 0);
         const selected = el.dataset.owner === selectedOwner;
         // Il nome della NAZIONE deve restare leggibile a ogni zoom: lo
         // nascondiamo solo se fuori camera o se la regione selezionata è
         // proprio la sede dell'etichetta (per non scrivere due volte lo
-        // stesso nome nello stesso punto).
-        const representativeLabel = labelEntries.current.get(el.dataset.repRegionId || '')?.marker.getElement();
-        const representativeVisible = representativeLabel && representativeLabel.style.display !== 'none';
+        // stesso nome nello stesso punto). `regionEls` è già la decisione
+        // misurata, non uno stile lasciato dal frame precedente.
+        const representativeVisible = regionEls.has(`region:${el.dataset.repRegionId || ''}`);
         const visible = isInViewport(marker.getLngLat()) && !representativeVisible;
         if (!visible) { el.style.display = 'none'; return; }
         el.style.display = '';
-        const rect = el.getBoundingClientRect();
-        if (!rect.width || !rect.height) return;
-        countryBoxes.push({
-          el,
-          priority: (selected ? 10_000 : 0) + Math.min(999, Math.round(area)),
-          x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, w: rect.width, h: rect.height,
-        });
+        countryMeasurements.push({ id: `country:${el.dataset.owner || index}`, el, area, selected });
       });
-      countryBoxes
-        .sort((a, b) => b.priority - a.priority)
-        .reduce<CountryBox[]>((accepted, box) => {
-          const pad = 14;
-          const hit = accepted.some(other =>
-            Math.abs(other.x - box.x) < (other.w + box.w) / 2 + pad
-            && Math.abs(other.y - box.y) < (other.h + box.h) / 2 + pad);
-          box.el.style.opacity = hit ? '0' : '1';
-          if (!hit) accepted.push(box);
-          return accepted;
-        }, []);
-      // ── Anti-sovrapposizione etichette (stile Victoria 3) ──────────────
-      // Proietta ogni etichetta visibile sullo schermo, ordina per priorità
-      // (capitali > città principali > popolose > altre) e accende solo quelle
-      // il cui rettangolo non collide con un'etichetta già accesa.
-      type Box = { el: HTMLDivElement; priority: number; x: number; y: number; w: number; h: number };
-      const boxes: Box[] = [];
-      objectLabelEls.current.forEach(el => {
+      for (const { id, el, area, selected } of countryMeasurements) {
+        const rect = el.getBoundingClientRect();
+        if (!rect.width || !rect.height) { el.style.display = 'none'; continue; }
+        countryEls.set(id, el);
+        labelCandidates.push({
+          id,
+          // Le nazioni restano sopra le regioni generiche; la selezione vince.
+          priority: (selected ? 10_000 : 0) + 4500 + Math.min(500, Math.round(area)),
+          rect: toLabelRect(rect),
+          countsTowardBudget: false,
+        });
+      }
+
+      // Città e capitali: stessa lista, priorità esplicita. Il budget vale solo
+      // per loro, così i nomi nazionali/regionali non vengono sfrattati.
+      type CityLabel = { el: HTMLDivElement; defaultTopPx: number; alternateTopPx: number };
+      const cityEls = new Map<string, CityLabel>();
+      objectLabelEls.current.forEach((el, index) => {
         const type = el.dataset.objectType;
         const pop = Number(el.dataset.population || 0);
         const primary = el.dataset.primary === 'true';
-        // Etichette città solo da zoom alto: a vista mondo restano solo i
-        // nomi delle regioni, niente duplicati (regione + città sovrapposti)
+        const selected = !!el.dataset.labelRegionId && el.dataset.labelRegionId === selectedRegionId;
         const visible = (type === 'capital' && zoom >= 2.8
           || (pop >= 3 && zoom >= 3.0)
           || zoom >= 3.4) && el.parentElement?.style.display !== 'none';
         if (!visible) { el.style.opacity = '0'; return; }
-        // Il parent del label è il marker-el; il suo rect segue la proiezione mappa
         const host = el.parentElement as HTMLElement | null;
         if (!host || host.style.display === 'none') { el.style.opacity = '0'; return; }
         const r = el.getBoundingClientRect();
         const hr = host.getBoundingClientRect();
         if (r.width === 0) { el.style.opacity = '0'; return; }
-        const priority = (type === 'capital' ? 3 : 0) + (primary ? 2 : 0) + (pop >= 3 ? 1 : 0);
-        boxes.push({ el, priority, x: hr.left, y: r.top, w: r.width, h: r.height });
+        const defaultTopPx = r.top - hr.top;
+        const alternateTopPx = -r.height - 2;
+        const id = `object:${index}`;
+        cityEls.set(id, { el, defaultTopPx, alternateTopPx });
+        labelCandidates.push({
+          id,
+          priority: selected ? 9200 : type === 'capital' ? 5000 : primary ? 4600 : pop >= 3 ? 3400 + Math.min(99, pop) : 1600 + Math.min(99, pop),
+          rect: toLabelRect(r),
+          alternates: (selected || type === 'capital' || primary) ? [{
+            left: r.left, top: hr.top + alternateTopPx, right: r.right, bottom: hr.top + alternateTopPx + r.height,
+          }] : undefined,
+          countsTowardBudget: !selected,
+        });
       });
-      boxes
-        .sort((a, b) => b.priority - a.priority || a.y - b.y)
-        .reduce<Box[]>((accepted, box) => {
-          const pad = 4;
-          const hit = accepted.some(o =>
-            Math.abs(o.x - box.x) < (o.w + box.w) / 2 + pad &&
-            Math.abs(o.y - box.y) < (o.h + box.h) / 2 + pad);
-          box.el.style.opacity = hit ? '0' : '1';
-          if (!hit) accepted.push(box);
-          return accepted;
-        }, []);
+
+      // Solo il pittogramma dipinto ostacola il testo: l'area di tocco da 44px
+      // resta intatta e non viene né spostata né rimpicciolita. L'overlay
+      // militare è un fratello del container MapLibre, quindi la ricerca parte
+      // dalla radice della mappa: altrimenti i suoi glifi non sarebbero mai
+      // ostacoli. Il nome esteso del fronte conta solo quando esce davvero
+      // dalla faccia dipinta (in `compact` è nascosto e non ha box).
+      const obstacles: MapLabelRect[] = [];
+      const obstacleRoot = mapContainer.current?.parentElement ?? mapContainer.current;
+      obstacleRoot?.querySelectorAll<HTMLElement>(
+        '.military-counter-visual, .military-overflow-visual, .military-front-visual, .military-front-name, .openpax-map-asset-glyph',
+      ).forEach(el => {
+        const rect = el.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        if (el.classList.contains('military-front-name')) {
+          const face = el.parentElement?.getBoundingClientRect();
+          if (face && rect.left >= face.left && rect.right <= face.right
+            && rect.top >= face.top && rect.bottom <= face.bottom) return;
+        }
+        obstacles.push(toLabelRect(rect));
+      });
+
+      const layout = layoutMapLabels({
+        candidates: labelCandidates,
+        obstacles,
+        budget: mapCityLabelBudget(zoom, compact),
+        padding: mapLabelPadding(zoom, compact),
+      });
+
+      regionEls.forEach((el, id) => {
+        el.style.display = layout.accepted.has(id) ? '' : 'none';
+      });
+      countryEls.forEach((el, id) => {
+        el.style.opacity = layout.accepted.has(id) ? '1' : '0';
+      });
+      cityEls.forEach(({ el, defaultTopPx, alternateTopPx }, id) => {
+        const placed = layout.accepted.get(id);
+        if (!placed) { el.style.opacity = '0'; return; }
+        el.style.opacity = '1';
+        el.style.top = `${placed.alternateIndex === 1 ? alternateTopPx : defaultTopPx}px`;
+      });
       // Asset tematici: il <button> resta il bersaglio di tocco esistente
       // (18×18, 24×24 su puntatore coarse); solo il glifo dipinto si riduce.
       assetMarkers.current.forEach(marker => {
@@ -1484,13 +1557,14 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
       el.className = 'openpax-map-object';
       el.dataset.objectId = obj.id;
       el.setAttribute('role', 'button');
-      el.setAttribute('aria-label', `${obj.name} · ${plannedType || obj.type}`);
+      const objectLabel = displayPlaceName(obj.name, obj.regionCountry);
+      el.setAttribute('aria-label', `${objectLabel} · ${plannedType || obj.type}`);
       el.dataset.objectType = obj.type;
       el.dataset.military = String(isMilitary);
       el.dataset.regionId = obj.regionId;
       el.dataset.population = String(obj.pop || 0);
       el.dataset.objectStatus = String(obj.metadata?.status || '');
-      el.title = plannedType ? `${obj.name} · ${plannedType}` : `${obj.name} · ${obj.type}`;
+      el.title = plannedType ? `${objectLabel} · ${plannedType}` : `${objectLabel} · ${obj.type}`;
       const isMine = !!playerCountryCode && obj.objectOwnerCode === playerCountryCode;
       const borderColor = isMilitary
         ? (isMine ? '#ffffff' : obj.objectOwnerColor)
@@ -1546,9 +1620,11 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
       if (showLabel) {
         label = document.createElement('div');
         label.className = 'openpax-object-label';
-        label.textContent = obj.name;
+        label.textContent = objectLabel;
         el.dataset.objectPlanned = plannedType;
         label.dataset.objectType = obj.type;
+        label.dataset.objectLabelId = obj.id;
+        label.dataset.labelRegionId = obj.regionId;
         label.dataset.population = String(obj.pop || 0);
         label.dataset.primary = String(obj.isPrimary);
         label.style.cssText = `
@@ -1589,9 +1665,9 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
       }
       if (previous) {
         // Keep the popup open and update its content as a unit moves/changes.
-        marker.getPopup()?.setDOMContent(createObjectPopupContent(obj));
+        marker.getPopup()?.setDOMContent(createObjectPopupContent(obj, objectLabel));
       } else {
-        marker.setPopup(new maplibregl.Popup({ offset: 12 }).setDOMContent(createObjectPopupContent(obj))).addTo(m);
+        marker.setPopup(new maplibregl.Popup({ offset: 12 }).setDOMContent(createObjectPopupContent(obj, objectLabel))).addTo(m);
       }
       const entry = { signature, el, baseWidth, baseHeight, label, marker, regionId: obj.regionId };
       objectEntries.current.set(key, entry);

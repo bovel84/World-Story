@@ -3,6 +3,7 @@ import type { ActionSnapshotSource } from './actionSnapshot';
 import type { MapContextIndex } from '../Map/mapContext';
 import { regionIdsForFocus, type MapRegionFocusRequest } from '../Map/mapFocus';
 import { polityLabel } from '../Map/mapThematicContext';
+import { displayPlaceName } from '../../utils/displayNames';
 import { buildStaticMap, type GeoBounds, type StaticRegionPath } from '../Map/staticMapModel';
 import { projectMarkers, type RegionMarker } from './regionMarkers';
 import { svgPathBounds, unionBounds, viewBoxFor } from './regionFocus';
@@ -337,7 +338,7 @@ function previewFor(regions: Region[], focusIds: readonly string[] = []): Visual
     // The shared legacy bounds helper measures absolute M/L/Z paths. Do not
     // misframe relative paths or curves that it cannot measure faithfully.
     if (regions.some(region => !/^\s*M[\sMLZz\d,.-]+$/.test(region.svgPath!))) return null;
-    paths = regions.map(region => ({ id: region.id, name: region.name, owner: region.owner, color: region.color || '#3a3f4b', path: region.svgPath! }));
+    paths = regions.map(region => ({ id: region.id, name: region.name, displayName: displayPlaceName(region.name, region.flag || region.owner), owner: region.owner, color: region.color || '#3a3f4b', path: region.svgPath!, labelPoint: null }));
   } else return null; // Mixed coordinate systems cannot be overlaid honestly.
   const bounds = paths.map(path => svgPathBounds(path.path));
   if (bounds.some(bound => !bound || bound.maxX <= bound.minX || bound.maxY <= bound.minY)) return null;

@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Map as LibreMap, GeoJSONSource } from 'maplibre-gl';
 import type { Region } from '../../types';
+import { mapRegionReferenceLabel } from './mapContext';
 import { AccessibleDialog } from '../ui/AccessibleDialog';
 import { createMilitarySymbol } from './militarySymbol';
 import { markerZoomProfile } from './markerPresentation';
@@ -363,6 +364,12 @@ function UnitDetail({ unit, model, regions, onFocus }: {
 }) {
   const front = unit.frontId ? model.fronts.find(item => item.id === unit.frontId) : null;
   const region = regions.find(item => item.id === unit.regionId);
+  const movement = unit.movement;
+  // Destinazione: stessa presentazione della mappa — regione canonica, poi
+  // nome del motore, infine ID. Il dettaglio non inventa un nome diverso.
+  const destination = movement
+    ? mapRegionReferenceLabel(regions.find(item => item.id === movement.targetRegionId), movement.targetRegionName, movement.targetRegionId)
+    : null;
   const equipment = equipmentRows(unit.equipment);
   return <article className="military-detail-body">
     <dl>
@@ -379,7 +386,7 @@ function UnitDetail({ unit, model, regions, onFocus }: {
       ? <ul>{equipment.map(([id, quantity]) => <li key={id}><span>{id}</span><strong>{quantity.toLocaleString('it-IT')}</strong></li>)}</ul>
       : <p>Nessun equipaggiamento pubblicato.</p>}</section>
     {unit.movement && <section data-movement-detail={unit.id}><h3>In trasferimento</h3><dl>
-      <div><dt>Destinazione</dt><dd>{unit.movement.targetRegionName || unit.movement.targetRegionId}</dd></div>
+      <div><dt>Destinazione</dt><dd>{destination}</dd></div>
       <div><dt>Tratta corrente</dt><dd>{unit.movement.path[0] || unit.regionId} → {unit.movement.path[1] || unit.movement.targetRegionId}</dd></div>
       <div><dt>Tratte</dt><dd>{Math.min(unit.movement.pathIndex, unit.movement.totalHops)} / {unit.movement.totalHops}</dd></div>
       <div><dt>Prossimo hop</dt><dd>{unit.movement.remainingDaysToNextHop} giorni</dd></div>

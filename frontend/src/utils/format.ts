@@ -182,6 +182,32 @@ export function formatDateOr(iso: string | null | undefined, fallback: string): 
   return `${Number(m[3])} ${months[Number(m[2]) - 1]} ${m[1]}`;
 }
 
+/** Giorno esistente nel calendario civile gregoriano (anni 1–9999). */
+function isCivilDay(year: number, month: number, day: number): boolean {
+  if (year < 1 || month < 1 || month > 12 || day < 1) return false;
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const daysInMonth = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1];
+  return day <= daysInMonth;
+}
+
+/**
+ * Data civile GG/MM/AAAA (calendario di simulazione, mai timestamp locale).
+ *
+ * Solo una data ISO **autonoma** (`YYYY-MM-DD`) viene convertita: un timestamp,
+ * un ID composito o una data dentro la prosa non sono giorni civili da
+ * mostrare e tornano al fallback del chiamante. Anche la data deve esistere
+ * davvero: il 31 aprile o il 29 febbraio di un anno non bisestile non
+ * diventano GG/MM/AAAA per il solo fatto di avere la forma giusta.
+ */
+export function formatDateNumeric(iso: string | null | undefined, fallback = ''): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || '');
+  if (!m) return fallback;
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  return isCivilDay(year, month, day) ? `${m[3]}/${m[2]}/${m[1]}` : fallback;
+}
+
 /** Periodo da data di inizio a data di fine (es. "1 gen 1951 — 4 gen 1951"). */
 export function formatPeriod(start?: string | null, end?: string | null): string {
   const s = formatDate(start);

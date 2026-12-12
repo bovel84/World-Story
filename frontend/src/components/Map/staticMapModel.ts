@@ -17,6 +17,7 @@
  */
 import type { Region } from '../../types';
 import { parseRegionGeometry } from './mapModel';
+import { displayPlaceName } from '../../utils/displayNames';
 
 /** Riquadro geografico: ovest, sud, est, nord (gradi). */
 export interface GeoBounds {
@@ -30,10 +31,14 @@ export interface GeoBounds {
 export interface StaticRegionPath {
   id: string;
   name: string;
+  /** Nome di presentazione, con alias di luogo e paese ISO. */
+  displayName: string;
   owner: string;
   color: string;
   /** Attributo `d` di un `<path>` SVG. */
   path: string;
+  /** Punto interno al poligono più grande, già proiettato nel viewBox. */
+  labelPoint: [number, number] | null;
 }
 
 export interface StaticMapModel {
@@ -121,6 +126,99 @@ function ringPath(ring: Array<[number, number]>, bounds: GeoBounds, width: numbe
   return `M${first[0]},${first[1]}` + rest.map(([x, y]) => `L${x},${y}`).join('') + 'Z';
 }
 
+
+const ringArea = (ring: Array<[number, number]>): number => {
+  let twice = 0;
+  for (let index = 0; index < ring.length - 1; index += 1) {
+    const [x0, y0] = ring[index];
+    const [x1, y1] = ring[index + 1];
+    twice += x0 * y1 - x1 * y0;
+  }
+  return Math.abs(twice) / 2;
+};
+
+/** Ray casting: un punto è dentro l'anello solo se lo attraversa dispari volte. */
+function pointInRing(point: [number, number], ring: Array<[number, number]>): boolean {
+  const [x, y] = point;
+  let inside = false;
+  for (let index = 0, previous = ring.length - 1; index < ring.length; previous = index++) {
+    const [xi, yi] = ring[index];
+    const [xj, yj] = ring[previous];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** Il punto deve stare nel poligono esterno e fuori da ogni buco. */
+function pointInPolygon(point: [number, number], polygon: Array<Array<[number, number]>>): boolean {
+  const outer = polygon[0] || [];
+  if (!pointInRing(point, outer)) return false;
+  return !polygon.slice(1).some(hole => pointInRing(point, hole));
+}
+
+/**
+ * Punto interno affidabile del poligono più grande, proiettato nello spazio
+ * SVG. Il centroide (pesato, con fallback sulla media dei vertici) può cadere
+ * in una rientranza o in un buco: in quel caso si prova il centro del
+ * riquadro, ma solo se è davvero dentro la geometria. Altrimenti si restituisce
+ * `null`: nessuna coordinata inventata per far comparire un nome.
+ */
+function labelPointOf(
+  geometry: GeoJSON.Polygon | GeoJSON.MultiPolygon,
+  bounds: GeoBounds,
+  width: number,
+  height: number,
+): [number, number] | null {
+  const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
+  let best: Array<Array<[number, number]>> | null = null;
+  let bestRing: Array<[number, number]> | null = null;
+  let bestArea = -1;
+  for (const polygon of polygons) {
+    const outer = (polygon?.[0] || []) as Array<[number, number]>;
+    if (outer.length < 4) continue;
+    const area = ringArea(outer);
+    if (area > bestArea) { best = polygon as Array<Array<[number, number]>>; bestRing = outer; bestArea = area; }
+  }
+  if (!best || !bestRing) return null;
+  const vertices = bestRing.slice(0, -1).filter(point =>
+    Array.isArray(point) && point.length >= 2
+    && Number.isFinite(point[0]) && Number.isFinite(point[1]));
+  if (!vertices.length) return null;
+
+  let twiceArea = 0;
+  let cx = 0;
+  let cy = 0;
+  for (let index = 0; index < bestRing.length - 1; index += 1) {
+    const [x0, y0] = bestRing[index];
+    const [x1, y1] = bestRing[index + 1];
+    const cross = x0 * y1 - x1 * y0;
+    twiceArea += cross;
+    cx += (x0 + x1) * cross;
+    cy += (y0 + y1) * cross;
+  }
+  const average: [number, number] = [
+    vertices.reduce((sum, point) => sum + point[0], 0) / vertices.length,
+    vertices.reduce((sum, point) => sum + point[1], 0) / vertices.length,
+  ];
+  const centroid: [number, number] = Math.abs(twiceArea) > 1e-12
+    ? [cx / (3 * twiceArea), cy / (3 * twiceArea)]
+    : average;
+  const lngs = vertices.map(point => point[0]);
+  const lats = vertices.map(point => point[1]);
+  const boxCenter: [number, number] = [
+    (Math.min(...lngs) + Math.max(...lngs)) / 2,
+    (Math.min(...lats) + Math.max(...lats)) / 2,
+  ];
+
+  for (const candidate of [centroid, average, boxCenter]) {
+    if (!Number.isFinite(candidate[0]) || !Number.isFinite(candidate[1])) continue;
+    if (!pointInPolygon(candidate, best)) continue;
+    const projected = projectPoint(candidate[0], candidate[1], bounds, width, height);
+    if (Number.isFinite(projected[0]) && Number.isFinite(projected[1])) return projected;
+  }
+  return null;
+}
+
 /**
  * Modello della mappa statica: riquadro, percorsi e scarti dichiarati.
  *
@@ -154,12 +252,15 @@ export function buildStaticMap(
       .map(polygon => polygon.map(ring => ringPath(ring as Array<[number, number]>, bounds, width, height)).join(''))
       .join('');
     if (!d) { skipped++; continue; }
+    const country = String(region.flag || region.owner || '').toUpperCase();
     paths.push({
       id: region.id,
       name: region.name,
+      displayName: displayPlaceName(region.name, country),
       owner: region.owner,
       color: region.color || '#3a3f4b',
       path: d,
+      labelPoint: labelPointOf(geometry, bounds, width, height),
     });
   }
   return { bounds, paths, skipped, width, height };

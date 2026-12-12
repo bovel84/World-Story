@@ -16,7 +16,7 @@
   gap: 0;
   font-family: system-ui, sans-serif;
 }
-.government-office.council-office.government-home { overflow-y: auto; overflow-x: hidden; }
+.government-office.council-office.government-home { overflow-y: auto; overflow-x: hidden; scroll-padding-top: 112px; }
 .government-home > * { flex-shrink: 0; }
 .government-office.council-office.government-room-active { overflow: hidden; }
 .council-office > .order-register { margin: 20px 26px; }
@@ -315,6 +315,23 @@
 .advisor-situations-subheading { margin: 0; font: 400 12px/1.4 system-ui, sans-serif; color: #9fb2c4; }
 .advisor-situation-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr; gap: 10px; align-items: start; }
 .advisor-situations[data-many="true"] .advisor-situation-list { max-height: 60vh; overflow-y: auto; padding-right: 2px; }
+/* P2 layout — nel desk del Governo lo scorrimento è UNO: quello dell'ufficio.
+   La lista con più di 6 schede apriva una seconda area scorrevole da 60vh e i
+   titoli lunghi finivano sotto la testata sticky, senza un movimento che li
+   riportasse sotto. Lo scroll-margin (e lo scroll-padding dell'ufficio) tiene
+   schede e titoli sotto la testata quando si portano in vista/focus. */
+.government-office.council-office .advisor-situations[data-many="true"] .advisor-situation-list {
+  max-height: none;
+  overflow: visible;
+  padding-right: 0;
+}
+.government-office.council-office .advisor-situations,
+.government-office.council-office .advisor-situations-header,
+.government-office.council-office .advisor-situation-card,
+.government-office.council-office .advisor-situation-toggle,
+.government-office.council-office .advisor-situation-title {
+  scroll-margin-top: 112px;
+}
 .advisor-situation-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 14px; border: 1px solid #405766; border-left: 3px solid #6fa8c9; border-radius: 6px; background: #152635; color: #e8eef4; overflow-wrap: anywhere; }
 .advisor-situation-card.active { border-color: #9fd0e8; background: #1b3346; box-shadow: inset 0 0 0 1px #4d7f9c; }
 .advisor-situation-severity { display: inline-block; padding: 2px 8px; border: 1px solid #3a5a70; border-radius: 999px; background: #1e3a4d; color: #cfe6f2; font: 600 11px/1.5 system-ui, sans-serif; letter-spacing: .04em; text-transform: uppercase; }

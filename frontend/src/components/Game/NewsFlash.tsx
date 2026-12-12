@@ -1,9 +1,10 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type RefObject } from 'react';
 import { AccessibleDialog } from '../ui/AccessibleDialog';
 import type { FeedItem } from './EventFeed';
 import { publicNarrativeText } from '../../services/publicNarrative';
-import { classifyDispatch } from './dispatchCategory';
+import { classifyFeedDispatch } from './dispatchCategory';
 import { compactEventText } from './compactEventText';
+import { formatDateNumeric } from '../../utils/format';
 
 interface NewsFlashProps {
   item: FeedItem | null;
@@ -11,8 +12,22 @@ interface NewsFlashProps {
   onClose: () => void;
   onNext: () => void;
   onOpenArchive: () => void;
+  /** Lettura esplicita: solo «Leggi tutto» la richiede, mai la dismissione. */
+  onRead?: (id: string) => void;
   playerPolityName?: string;
   locationLabel?: string;
+}
+
+export interface NewsFlashContentProps {
+  item: FeedItem;
+  pendingCount: number;
+  onClose: () => void;
+  onNext: () => void;
+  onOpenArchive: () => void;
+  onRead?: (id: string) => void;
+  playerPolityName?: string;
+  locationLabel?: string;
+  closeButtonRef?: RefObject<HTMLButtonElement>;
 }
 
 const SECTION: Record<FeedItem['kind'], string> = {
@@ -22,45 +37,55 @@ const SECTION: Record<FeedItem['kind'], string> = {
 };
 
 /**
- * Presenta solo un dispaccio appena arrivato: non legge la timeline e non può
- * quindi anticipare eventi futuri. L'archivio completo resta nella HUD.
+ * Contenuto del bollettino, senza portal: il dialog modale lo avvolge e i test
+ * possono renderizzarne il markup reale senza un DOM.
  */
-export function NewsFlash({ item, pendingCount, onClose, onNext, onOpenArchive, playerPolityName, locationLabel }: NewsFlashProps) {
-  const closeButtonRef = useRef<HTMLButtonElement>(null);
+export function NewsFlashContent({
+  item,
+  pendingCount,
+  onClose,
+  onNext,
+  onOpenArchive,
+  onRead,
+  playerPolityName,
+  locationLabel,
+  closeButtonRef,
+}: NewsFlashContentProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  if (!item) return null;
-  const category = classifyDispatch(item.text, item.detail);
-  const headline = compactEventText(publicNarrativeText(item.text.replace(/^Evento \d+:\s*/, ''), playerPolityName), 105);
-  const detail = compactEventText(
-    item.detail ? publicNarrativeText(item.detail, playerPolityName) : 'Non sono ancora disponibili ulteriori particolari su questo sviluppo.',
-    240,
-  );
+  const category = classifyFeedDispatch(item);
+  // Il titolo è quello completo del dispaccio: nessun troncamento. Solo il
+  // corpo resta comprimibile, perché è la parte che «Leggi tutto» espande.
+  const headline = publicNarrativeText(item.text.replace(/^Evento \d+:\s*/, ''), playerPolityName);
+  const fullDetail = item.detail
+    ? publicNarrativeText(item.detail, playerPolityName)
+    : 'Non sono ancora disponibili ulteriori particolari su questo sviluppo.';
+  const detail = compactEventText(fullDetail, 240);
   const expanded = expandedId === item.id;
-  const canExpand = headline.shortened || detail.shortened;
+  const canExpand = detail.shortened;
+
+  const expand = () => {
+    const next = !expanded;
+    setExpandedId(next ? item.id : null);
+    // «Leggi tutto» è una lettura esplicita della variante annunciata; il
+    // semplice avviso automatico no (chiuderlo non marca nulla).
+    if (next) onRead?.(item.id);
+  };
 
   return (
-    <AccessibleDialog
-      open={true}
-      onClose={onClose}
-      overlayClassName="news-flash-overlay"
-      className="news-flash"
-      ariaLabelledBy="news-flash-title"
-      initialFocusRef={closeButtonRef}
-      closeOnBackdrop={false}
-    >
+    <>
         <header className="news-flash-header">
           <span className="news-flash-kicker">{SECTION[item.kind]}</span>
           <span className={`feed-item-badge cat-${category.key}`}>{category.label}</span>
-          <span className="news-flash-date">{item.date || 'Ora'}</span>
+          <span className="news-flash-date">{formatDateNumeric(item.date, 'Data non disponibile')}</span>
           {locationLabel && <span className="simulation-reader-location">{locationLabel}</span>}
         </header>
         <div className="news-flash-body">
           <span className="news-flash-mark" aria-hidden="true">▤</span>
-          <h2 id="news-flash-title">{expanded ? publicNarrativeText(item.text.replace(/^Evento \d+:\s*/, ''), playerPolityName) : headline.text}</h2>
-          <p>{expanded && item.detail ? publicNarrativeText(item.detail, playerPolityName) : detail.text}</p>
+          <h2 id="news-flash-title">{headline}</h2>
+          <p>{expanded ? fullDetail : detail.text}</p>
           {canExpand && (
             <button type="button" className="news-flash-more" aria-expanded={expanded}
-              onClick={() => setExpandedId(expanded ? null : item.id)}>
+              onClick={expand}>
               {expanded ? 'Mostra meno' : 'Leggi tutto'}
             </button>
           )}
@@ -82,6 +107,42 @@ export function NewsFlash({ item, pendingCount, onClose, onNext, onOpenArchive, 
             {pendingCount > 1 && <button type="button" className="news-flash-next" onClick={onNext}>Prossima notizia →</button>}
           </div>
         </footer>
+    </>
+  );
+}
+
+/**
+ * Presenta solo un dispaccio appena arrivato: non legge la timeline e non può
+ * quindi anticipare eventi futuri. L'archivio completo resta nella HUD.
+ *
+ * Chiudere o saltare l'avviso non è leggere: la lettura avviene solo
+ * all'apertura dell'articolo o con un «Leggi tutto» esplicito.
+ */
+export function NewsFlash({ item, pendingCount, onClose, onNext, onOpenArchive, onRead, playerPolityName, locationLabel }: NewsFlashProps) {
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  if (!item) return null;
+
+  return (
+    <AccessibleDialog
+      open={true}
+      onClose={onClose}
+      overlayClassName="news-flash-overlay"
+      className="news-flash"
+      ariaLabelledBy="news-flash-title"
+      initialFocusRef={closeButtonRef}
+      closeOnBackdrop={false}
+    >
+      <NewsFlashContent
+        item={item}
+        pendingCount={pendingCount}
+        onClose={onClose}
+        onNext={onNext}
+        onOpenArchive={onOpenArchive}
+        onRead={onRead}
+        playerPolityName={playerPolityName}
+        locationLabel={locationLabel}
+        closeButtonRef={closeButtonRef}
+      />
     </AccessibleDialog>
   );
 }

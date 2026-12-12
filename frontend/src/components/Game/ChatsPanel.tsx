@@ -24,6 +24,7 @@ import {
 import { isNearBottom } from './chatScroll';
 import { diplomaticMessageForDisplay } from './diplomaticOpeningView';
 import { WaitElapsed } from './WaitElapsed';
+import { displayPolityName } from '../../utils/displayNames';
 
 interface ChatsPanelProps {
   gameId: string;
@@ -46,9 +47,15 @@ interface ChatOperation {
 /** Politia interlocutrice, dedotta dalle regioni (owner = polityId) */
 interface PolityOption {
   id: string;
+  /** Etichetta di presentazione (italiana quando il nome è un esatto inglese). */
   name: string;
+  /** Testo per la ricerca: conserva anche il nome grezzo del dataset. */
+  search: string;
   color: string;
 }
+
+const participantName = (participant: { id?: string; name?: string; polityId?: string }): string =>
+  displayPolityName(participant.name || participant.polityId || participant.id || '', participant.id || participant.polityId);
 
 const ISO3_TO_ISO2: Record<string, string> = {
   USA: 'us', RUS: 'ru', CHN: 'cn', GBR: 'gb', FRA: 'fr', DEU: 'de', ITA: 'it',
@@ -137,7 +144,7 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const playerRegion = regions.find(region => region.owner === playerPolityId);
-  const playerPolityName = playerRegion?.polityName || playerRegion?.name || playerPolityId;
+  const playerPolityName = displayPolityName(playerRegion?.polityName || playerRegion?.name || playerPolityId, playerPolityId);
 
   // Partita locale senza backend — chat non disponibili
   const isLocal = gameId.startsWith('local_');
@@ -194,7 +201,9 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
       if (!byId.has(r.owner)) {
         // In una mappa provinciale `r.name` è il nome della provincia; il
         // backend fornisce polityName per mostrare la nazione corretta.
-        byId.set(r.owner, { id: r.owner, name: r.polityName || r.owner, color: r.color });
+        const rawName = r.polityName || r.owner;
+        const name = displayPolityName(rawName, r.owner);
+        byId.set(r.owner, { id: r.owner, name, search: `${rawName} ${name} ${r.owner}`, color: r.color });
       }
     }
     return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, 'it'));
@@ -577,8 +586,8 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
   const shownError = error || (activePendingUnknown ? diplomaticSendFailure('unknown').notice : '');
   const activeInterlocutors = activeChat?.participants?.filter(p => p.role !== 'player') || [];
   const participantTitle = activeInterlocutors.length > 0
-    ? activeInterlocutors.map(p => p.name).join(' · ')
-    : activeChat?.polityName || 'Trattativa diplomatica';
+    ? activeInterlocutors.map(participantName).join(' · ')
+    : displayPolityName(activeChat?.polityName || '', activeChat?.polityId) || 'Trattativa diplomatica';
   const activeTitle = activeChat?.subject?.trim() || participantTitle;
 
   const flagForPolity = (polityId?: string, name?: string) => {
@@ -597,7 +606,8 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
 
   const renderChatItem = (c: ChatSummary) => {
     const interlocutors = c.participants?.filter(p => p.role !== 'player') || [];
-    const names = interlocutors.map(p => p.name).join(' · ') || c.polityName;
+    const names = interlocutors.map(participantName).join(' · ')
+      || displayPolityName(c.polityName || '', c.polityId);
     const title = c.subject?.trim() || names || 'Trattativa diplomatica';
     return (
       <div key={c.id} className="chat-list-entry">
@@ -605,7 +615,7 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
           onClick={() => void openChat(c.id)} aria-label={`${title}${c.unread ? `, ${c.unread} messaggi non letti` : ''}`}>
           <span className="chat-list-flags" aria-label={names}>
             {(interlocutors.length ? interlocutors : [{ id: c.polityId, name: c.polityName }]).slice(0, 3).map((p, i) => (
-              <span key={p.id || i} className="chat-flag" title={p.name}>{flagForPolity(p.id, p.name)}</span>
+              <span key={p.id || i} className="chat-flag" title={participantName(p)}>{flagForPolity(p.id, p.name)}</span>
             ))}
             {interlocutors.length > 3 && <span className="chat-flags-more">+{interlocutors.length - 3}</span>}
           </span>
@@ -674,7 +684,7 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
               <div className="chat-thread-details-popover">
                 <h3>Partecipanti · {activeInterlocutors.length + 1}</h3>
                 <div className="chat-participants">{activeChat?.participants?.map(p => (
-                  <span key={p.id}><span className="chat-flag">{flagForPolity(p.id, p.name)}</span> {p.name}{p.role === 'player' ? ' (tu)' : ''}</span>
+                  <span key={p.id}><span className="chat-flag">{flagForPolity(p.id, p.name)}</span> {participantName(p)}{p.role === 'player' ? ' (tu)' : ''}</span>
                 ))}</div>
                 <div className="chat-thread-actions">
                   <button type="button" className="btn-chat-auto" onClick={handleAutoChat}
@@ -716,7 +726,7 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
                 )}
                 <article className={`chat-msg-wrap ${m.role}`}>
                   <div className="chat-sender">
-                    <span className="chat-sender-name">{m.role === 'player' ? `${playerPolityName} (tu)` : m.senderName || activeChat?.polityName}</span>
+                    <span className="chat-sender-name">{m.role === 'player' ? `${playerPolityName} (tu)` : displayPolityName(m.senderName || activeChat?.polityName || '', activeChat?.polityId) || activeChat?.polityName}</span>
                   </div>
                   <div className={`chat-bubble ${m.role}`}>
                     {m.role === 'player'
@@ -819,7 +829,7 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
             <label htmlFor="diplomatic-country-search">Nazioni da invitare · {selectedPolityIds.size} selezionate</label>
             <input id="diplomatic-country-search" type="search" value={countrySearch} onChange={event => setCountrySearch(event.target.value)} placeholder="Cerca una nazione…" />
             <div className="polity-pick-list">
-              {polities.filter(p => p.name.toLocaleLowerCase('it').includes(countrySearch.toLocaleLowerCase('it'))).map(p => (
+              {polities.filter(p => p.search.toLocaleLowerCase('it').includes(countrySearch.toLocaleLowerCase('it'))).map(p => (
                 <label key={p.id} className={`polity-pick-item${selectedPolityIds.has(p.id) ? ' selected' : ''}`}>
                   <input type="checkbox" checked={selectedPolityIds.has(p.id)} onChange={() => togglePolitySelection(p.id)} disabled={creating} />
                   <span className="chat-flag">{flagForPolity(p.id, p.name)}</span><span>{p.name}</span>

@@ -18,6 +18,7 @@ import { AccessibleDialog } from '../ui/AccessibleDialog';
 import { buildStaticMap } from '../Map/staticMapModel';
 import type { Region } from '../../types';
 import type { GameOpeningBriefing } from './openingBriefing';
+import { formatDateNumeric } from '../../utils/format';
 
 export type OpeningDoor = 'orders' | 'map' | 'advisor';
 
@@ -90,7 +91,7 @@ export function OpeningPanelContent({ briefing, onFinish, onSkip, initialPage = 
   const [page, setPage] = useState(() => Math.max(0, Math.min(OPENING_PAGES.length - 1, initialPage)));
 
   const last = OPENING_PAGES.length - 1;
-  const dateLabel = briefing.world.dateLabel || briefing.world.date;
+  const dateLabel = briefing.world.dateLabel || formatDateNumeric(briefing.world.date) || 'Data non disponibile';
 
   const goNext = useCallback(() => setPage(value => Math.min(last, value + 1)), [last]);
   const goPrev = useCallback(() => setPage(value => Math.max(0, value - 1)), []);

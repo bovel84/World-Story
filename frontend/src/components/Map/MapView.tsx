@@ -9,6 +9,7 @@ import type { Region, MapObject } from '../../types';
 import type { MapLayer } from './mapModel';
 import { eventCameraViewBox, regionIdsForFocus, type MapRegionFocusRequest } from './mapFocus';
 import { focusViewBox } from '../Game/regionFocus';
+import { displayPlaceName, displayPolityName } from '../../utils/displayNames';
 
 interface MapViewProps {
   regions: Region[];
@@ -125,21 +126,24 @@ export const MapView: React.FC<MapViewProps> = ({
     [regions],
   );
   const allObjects = useMemo(() => regions.flatMap(r => (r.objects || []).map(o => {
-    if (o.x !== undefined && o.y !== undefined) return o;
+    const country = String(r.flag || r.owner || '').toUpperCase();
+    if (o.x !== undefined && o.y !== undefined) return { ...o, __country: country };
     if (typeof o.lat === 'number' && typeof o.lng === 'number') {
       return {
         ...o,
+        __country: country,
         x: ((o.lng + 180) / 360) * width,
         y: ((90 - o.lat) / 180) * height,
       };
     }
     return null;
-  }).filter((o): o is MapObject => !!o)), [regions, width, height]);
+  }).filter((o): o is MapObject & { __country: string } => !!o)), [regions, width, height]);
 
   // Render dell'oggetto (always on top)
-  const renderObject = (obj: MapObject, regionColor?: string) => {
+  const renderObject = (obj: MapObject & { __country?: string }, regionColor?: string) => {
     const icon = OBJECT_ICONS[obj.type] || { color: '#ffffff', shape: 'circle' as const, size: 8 };
     const borderColor = regionColor || icon.color;
+    const label = displayPlaceName(obj.name, obj.__country);
 
     return (
       <g key={obj.id} transform={`translate(${obj.x}, ${obj.y})`}>
@@ -163,7 +167,7 @@ export const MapView: React.FC<MapViewProps> = ({
               fontWeight="bold"
               fill={borderColor}
             >
-              {obj.name.charAt(0).toUpperCase()}
+              {label.charAt(0).toUpperCase()}
             </text>
           </>
         )}
@@ -194,7 +198,7 @@ export const MapView: React.FC<MapViewProps> = ({
             <rect x={-40} y={icon.size + 2} width={80} height={14} fill="#000" fillOpacity={0.7} rx={3} />
             <text y={icon.size + 12} fill="#ffffff" fontSize={9}
               textAnchor="middle" fontWeight={600}>
-              {obj.name}
+              {label}
             </text>
           </g>
         )}
@@ -341,7 +345,7 @@ export const MapView: React.FC<MapViewProps> = ({
                     opacity: 1,
                   }}
                 >
-                  {region.name}
+                  {displayPlaceName(region.name, region.flag || region.owner)}
                 </text>
               )}
             </g>
@@ -355,10 +359,16 @@ export const MapView: React.FC<MapViewProps> = ({
       {/* Tooltip */}
       {hoveredRegion && (
         <div className="map-tooltip" style={tooltipStyle}>
-          <strong>{regions.find(r => r.id === hoveredRegion)?.name}</strong>
+          <strong>{(() => {
+            const region = regions.find(r => r.id === hoveredRegion);
+            return region ? displayPlaceName(region.name, region.flag || region.owner) : '';
+          })()}</strong>
           <div style={{ fontSize: 12, color: '#aaa', marginTop: 4 }}>
             {regions.find(r => r.id === hoveredRegion)?.owner !== 'neutral' && (
-              <>Owner: {regions.find(r => r.id === hoveredRegion)?.owner}</>
+              <>Proprietario: {(() => {
+                const region = regions.find(r => r.id === hoveredRegion);
+                return region ? displayPolityName(region.polityName || region.owner, region.owner) : '';
+              })()}</>
             )}
           </div>
         </div>

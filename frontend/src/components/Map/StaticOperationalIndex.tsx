@@ -3,6 +3,7 @@
 import type { Region } from '../../types';
 import type { MilitaryUnitPayload } from '../../services/api';
 import type { CanonicalFacilitySite } from './thematicMapModel';
+import { displayPlaceName } from '../../utils/displayNames';
 
 export interface StaticOperationalEntry {
   id: string;
@@ -35,7 +36,7 @@ export function staticOperationalEntries(
     if (!region) continue;
     result.push({
       id: unit.id, kind: 'unit', regionId: region.id,
-      regionName: region.name, name: unit.name,
+      regionName: displayPlaceName(region.name, region.flag || region.owner), name: unit.name,
       status: unit.movement ? 'in movimento' : unit.status,
     });
   }
@@ -50,7 +51,7 @@ export function staticOperationalEntries(
     knownInfrastructure.add(fingerprint);
     result.push({
       id: facility.id, kind: 'facility', regionId: region.id,
-      regionName: region.name, name: label,
+      regionName: displayPlaceName(region.name, region.flag || region.owner), name: label,
       status: facility.operational ? 'operativo' : 'non operativo',
     });
   }
@@ -68,7 +69,7 @@ export function staticOperationalEntries(
       knownInfrastructure.add(fingerprint);
       result.push({
         id: object.id, kind: 'infrastructure', regionId: region.id,
-        regionName: region.name, name, status: 'registrato sulla mappa',
+        regionName: displayPlaceName(region.name, region.flag || region.owner), name, status: 'registrato sulla mappa',
       });
     }
   }

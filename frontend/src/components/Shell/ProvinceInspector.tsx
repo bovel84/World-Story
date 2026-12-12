@@ -10,6 +10,7 @@ import type {
   UnitOrderRequest,
   WarFrontPayload,
 } from '../../services/api';
+import { displayPlaceName, displayPolityName } from '../../utils/displayNames';
 import type { Region } from '../../types';
 import { constructionReport } from '../../utils/construction';
 import { UnitActionPanel } from '../Game/UnitActionPanel';
@@ -23,6 +24,7 @@ import {
 } from '../Map/mapThematicContext';
 import type { ThematicMapModel } from '../Map/thematicMapModel';
 import {
+  mapRegionReferenceLabel,
   operatingObjectForUnit,
   playerControlsUnit,
   type MapContextIndex,
@@ -86,12 +88,22 @@ function ownerName(region: Region, allRegions: Region[]): string {
   if (!region.owner || region.owner === 'neutral') return 'Neutrale';
   const representative = allRegions.find(item => item.owner === region.owner && item.polityName)
     ?? allRegions.find(item => item.id === region.owner || item.polityName === region.owner);
-  return representative?.polityName || representative?.name || region.owner;
+  const name = representative?.polityName || representative?.name || region.owner;
+  return representative?.polityName
+    ? displayPolityName(name, representative.owner)
+    : displayPlaceName(name, representative?.flag || region.owner);
 }
 function polityName(polityId: string, allRegions: Region[]): string {
   const representative = allRegions.find(region => region.owner === polityId && region.polityName)
     ?? allRegions.find(region => region.owner === polityId);
-  return representative?.polityName || representative?.name || polityId;
+  const name = representative?.polityName || representative?.name || polityId;
+  return representative?.polityName
+    ? displayPolityName(name, polityId)
+    : displayPlaceName(name, representative?.flag || polityId);
+}
+/** Stesso nome di presentazione ovunque l'ispettore mostri una provincia. */
+function regionDisplayName(region: Region): string {
+  return displayPlaceName(region.name, region.flag || region.owner);
 }
 
 function UnitSummary({ unit, allRegions, onSelect }: {
@@ -362,7 +374,7 @@ function RegionContext({ region, index, allRegions, playerPolityId, activeLayer,
 
     {tags.length > 0 && <div className="province-inspector-tags">{tags.map(tag => <span key={tag}>{tag}</span>)}</div>}
     <div className="province-inspector-borders"><dt>Confini ({region.borders?.length || 0})</dt><dd>
-      {region.borders?.map(border => { const neighbor = index.regionsById.get(border); return <span key={border} className="border-link" style={{ borderLeftColor: neighbor?.color }}>{neighbor?.name || border}</span>; })}
+      {region.borders?.map(border => { const neighbor = index.regionsById.get(border); return <span key={border} className="border-link" style={{ borderLeftColor: neighbor?.color }}>{neighbor ? regionDisplayName(neighbor) : border}</span>; })}
     </dd></div>
     {onOpenArmedForces && <div className="context-navigation"><button type="button" onClick={onOpenArmedForces}>Apri Forze armate</button></div>}
   </>;
@@ -377,6 +389,16 @@ function UnitContext({ unit, index, allRegions, playerPolityId, operatingPicture
 }) {
   const region = unit.regionId ? index.regionsById.get(unit.regionId) : null;
   const front = unit.frontId ? index.frontsById.get(unit.frontId) : null;
+  // Destinazione: nome della regione canonica (con il paese per gli alias),
+  // poi il nome dichiarato dal motore, infine l'ID. Mai il nome grezzo al
+  // posto della regione già nota sulla mappa.
+  const destination = unit.movement
+    ? mapRegionReferenceLabel(
+        index.regionsById.get(unit.movement.targetRegionId),
+        unit.movement.targetRegionName,
+        unit.movement.targetRegionId,
+      )
+    : null;
   const own = playerControlsUnit(unit, playerPolityId);
   const operatingObject = own ? operatingObjectForUnit(operatingPicture, unit.id) : null;
   const equipment = Object.entries(unit.equipment).filter(([, quantity]) => Number.isFinite(quantity) && quantity > 0)
@@ -385,14 +407,14 @@ function UnitContext({ unit, index, allRegions, playerPolityId, operatingPicture
 
   return <>
     <nav className="context-breadcrumb" aria-label="Navigazione del contesto">
-      {unit.regionId && <button type="button" onClick={() => onSelectRegion(unit.regionId as string)}>{region?.name || unit.regionName || unit.regionId}</button>}
+      {unit.regionId && <button type="button" onClick={() => onSelectRegion(unit.regionId as string)}>{region ? regionDisplayName(region) : unit.regionName || unit.regionId}</button>}
       {front && <><span aria-hidden="true">›</span><button type="button" onClick={() => onSelectFront(front.id)}>{front.name}</button></>}
       <span aria-hidden="true">›</span><strong>{unit.name}</strong>
     </nav>
     <dl className="province-inspector-meta context-meta-wide">
       <div><dt>Politia</dt><dd>{polityName(unit.polityId, allRegions)} ({unit.polityId})</dd></div>
       <div><dt>Armata</dt><dd>{unit.armyId}</dd></div>
-      <div><dt>Posizione</dt><dd>{region?.name || unit.regionName || unit.regionId || 'Non assegnata'}</dd></div>
+      <div><dt>Posizione</dt><dd>{region ? regionDisplayName(region) : unit.regionName || unit.regionId || 'Non assegnata'}</dd></div>
       <div><dt>Personale</dt><dd>{formatNumber(unit.personnel)}</dd></div>
       <div><dt>Prontezza</dt><dd>{Math.round(unit.readiness * 100)}%</dd></div>
       <div><dt>Stato</dt><dd>{STATUS_LABEL[unit.status] || unit.status}</dd></div>
@@ -412,9 +434,9 @@ function UnitContext({ unit, index, allRegions, playerPolityId, operatingPicture
 
     {unit.movement && <section className="map-context-section context-movement" data-movement-detail={unit.id}>
       <header><div><small>P6 · ROTTA DEL MOTORE</small><h3>In trasferimento</h3></div></header>
-      <p className="context-route" data-route-path={remainingPath.join(',')}>{remainingPath.map(id => index.regionsById.get(id)?.name || id).join(' → ')}</p>
+      <p className="context-route" data-route-path={remainingPath.join(',')}>{remainingPath.map(id => { const routeRegion = index.regionsById.get(id); return routeRegion ? regionDisplayName(routeRegion) : id; }).join(' → ')}</p>
       <dl className="context-inline-facts">
-        <div><dt>Destinazione</dt><dd>{unit.movement.targetRegionName || unit.movement.targetRegionId}</dd></div>
+        <div><dt>Destinazione</dt><dd>{destination}</dd></div>
         <div><dt>Tratte</dt><dd>{Math.min(unit.movement.pathIndex, unit.movement.totalHops)} / {unit.movement.totalHops}</dd></div>
         <div><dt>Prossimo hop</dt><dd>{unit.movement.remainingDaysToNextHop} giorni</dd></div>
         <div><dt>Durata tratta</dt><dd>{unit.movement.daysPerHop} giorni</dd></div>
@@ -456,17 +478,17 @@ function FrontContext({ front, index, allRegions, onSelectUnit, onSelectRegion, 
   const attackers = assigned.filter(unit => unit.polityId === front.attackerPolityId);
   const defenders = assigned.filter(unit => unit.polityId === front.defenderPolityId);
   const others = assigned.filter(unit => unit.polityId !== front.attackerPolityId && unit.polityId !== front.defenderPolityId);
-  const theatre = front.regionIds.map(id => index.regionsById.get(id)?.name || id);
+  const theatre = front.regionIds.map(id => { const theatreRegion = index.regionsById.get(id); return theatreRegion ? regionDisplayName(theatreRegion) : id; });
   return <>
     <nav className="context-breadcrumb" aria-label="Navigazione del contesto">
-      {front.objectiveRegionId && <button type="button" onClick={() => onSelectRegion(front.objectiveRegionId as string)}>{objective?.name || front.objectiveRegionId}</button>}
+      {front.objectiveRegionId && <button type="button" onClick={() => onSelectRegion(front.objectiveRegionId as string)}>{objective ? regionDisplayName(objective) : front.objectiveRegionId}</button>}
       <span aria-hidden="true">›</span><strong>{front.name}</strong>
     </nav>
     <dl className="province-inspector-meta context-meta-wide">
       <div><dt>Stato</dt><dd>{STATUS_LABEL[front.status] || front.status}</dd></div>
       <div><dt>Attaccante</dt><dd>{polityName(front.attackerPolityId, allRegions)} · {formatPressure(front.attackerPressure)}</dd></div>
       <div><dt>Difensore</dt><dd>{polityName(front.defenderPolityId, allRegions)} · {formatPressure(front.defenderPressure)}</dd></div>
-      <div><dt>Obiettivo</dt><dd>{objective?.name || front.objectiveRegionId || 'Nessuno'}</dd></div>
+      <div><dt>Obiettivo</dt><dd>{objective ? regionDisplayName(objective) : front.objectiveRegionId || 'Nessuno'}</dd></div>
       <div><dt>Iniziativa</dt><dd>{front.momentumPolityId ? polityName(front.momentumPolityId, allRegions) : 'Parità'}</dd></div>
       <div><dt>Aggiornato</dt><dd>{formatDate(front.updatedDate)}</dd></div>
     </dl>
@@ -509,7 +531,9 @@ export function ProvinceInspector({
 }: ProvinceInspectorProps) {
   const headingId = useId().replace(/:/g, '');
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const title = context?.kind === 'region' ? context.region.name : context?.kind === 'unit' ? context.unit.name : context?.kind === 'front' ? context.front.name : '';
+  const title = context?.kind === 'region'
+    ? regionDisplayName(context.region)
+    : context?.kind === 'unit' ? context.unit.name : context?.kind === 'front' ? context.front.name : '';
   const code = context?.kind === 'region' ? context.region.id : context?.kind === 'unit' ? context.unit.id : context?.kind === 'front' ? context.front.id : '';
   useEffect(() => { headingRef.current?.focus({ preventScroll: true }); }, [code]);
   useEffect(() => {

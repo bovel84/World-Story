@@ -59,7 +59,7 @@ describe('OrderRegister — prove tipizzate del Tesoro', () => {
 
   it('un atto applicato mostra la data della ricevuta e i movimenti reali', () => {
     const html = render([{ id: 'act-1', text: 'Il Tesoro rimborsa 1,00 miliardi.' }], [execution('applied')]);
-    expect(html).toContain('Applicato il 2 gennaio 1951');
+    expect(html).toContain('Applicato il 02/01/1951');
     expect(html).toContain('Cassa');
     expect(html).toContain('−1,00 mld');
     expect(html).toContain('21,92');
@@ -104,8 +104,8 @@ describe('OrderRegister — prove tipizzate del Tesoro', () => {
   it('la prova di un ordine ritirato non raddoppia la riga e non inventa uno stato', () => {
     const html = render([], [execution('applied')]);
     expect(html).toContain('Prove degli atti del Tesoro');
-    expect(html).toContain('Applicato il 2 gennaio 1951');
-    expect(html.split('Applicato il 2 gennaio 1951').length - 1).toBe(1);
+    expect(html).toContain('Applicato il 02/01/1951');
+    expect(html.split('Applicato il 02/01/1951').length - 1).toBe(1);
   });
 
   it('le azioni ordinarie restano nel registro con il loro ritiro', () => {

@@ -47,7 +47,7 @@
      prima, invariato). */
   font-size: max(9px, calc(9px / var(--front-glyph-scale, 1)));
 }
-.military-front-visual > small { width: 46px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 8px/1.2 system-ui, sans-serif; }
+.military-front-visual > small { width: auto; min-width: 46px; max-width: 72px; overflow: visible; text-overflow: clip; white-space: normal; text-align: center; font: 600 8px/1.15 system-ui, sans-serif; }
 .military-front-visual > i { position: absolute; right: -7px; top: -9px; width: 17px; height: 17px; display: grid; place-items: center; border-radius: 50%; background: #7d321f; color: #fff0d0; font-style: normal; }
 /* A vista mondo il nome esteso non compete con il glifo: resta nell'aria-label
    del bottone e nel dettaglio aperto al clic. */

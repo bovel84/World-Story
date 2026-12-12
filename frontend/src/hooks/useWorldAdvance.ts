@@ -35,6 +35,7 @@ import {
   type AdvanceFailureKind,
   type PendingAdvance,
 } from './advanceAttempt';
+import { restoreCheckpointBranch } from './restoreCheckpoint';
 
 export interface UseWorldAdvanceOptions {
   publishEventDetails: (details: any[]) => void;
@@ -541,65 +542,79 @@ export function useWorldAdvance({
   // Ripristino esplicito del checkpoint che ha prodotto un evento timeline.
   const handleRestoreCheckpoint = async (simulationId: string) => {
     if (!currentGame || loading) return;
+    const game = currentGame;
     setLoading(true);
     try {
-      const restored = await gameApi.restoreSimulationCheckpoint(currentGame.id, simulationId);
-      const updatedGame = await gameApi.get(currentGame.id);
-      setCurrentGame(updatedGame);
-      // Il ripristino sostituisce la fotografia del mondo: le proposte del
-      // ramo abbandonato non descrivono più nulla.
-      clearSuggestions();
-      // F06 µ2: il restore apre un ramo nuovo — reset canonico del client con
-      // il suo anchor, e invalidazione di TUTTI i comandi in volo (chat,
-      // advisor, coda, preflight — non soltanto il polling della cronaca).
-      const rawRegions = Array.isArray(updatedGame.world.regions)
-        ? updatedGame.world.regions
-        : Object.values(updatedGame.world.regions || {});
-      useSimulationStore.getState().branchReplace({
-        gameId: currentGame.id,
-        branchId: restored.branchId || 'unknown',
-        anchor: restored.anchor
-          ? { checkpointId: restored.anchor.checkpointId, revision: restored.anchor.revision }
-          : { revision: restored.revision },
-        snapshot: {
-          date: restored.newDate,
-          mapRegions: Object.fromEntries((rawRegions as any[]).map((region: any) => [region.id, { owner: region.owner, color: region.color, objects: region.objects || [] }])),
-          pendingActions: [],
-          history: [],
-          news: [],
-          chats: [],
+      // A5: l'ordine vive in `restoreCheckpointBranch` — commit del ramo, poi
+      // reset completo della cronaca (anteprime e bollettino compresi) e solo
+      // dopo la ricarica. Su un fallimento la cronaca corrente resta intatta.
+      const outcome = await restoreCheckpointBranch({
+        restore: () => gameApi.restoreSimulationCheckpoint(game.id, simulationId),
+        loadCanonical: () => gameApi.get(game.id),
+        commitCanonical: (updatedGame, restored) => {
+          setCurrentGame(updatedGame);
+          // Il ripristino sostituisce la fotografia del mondo: le proposte del
+          // ramo abbandonato non descrivono più nulla.
+          clearSuggestions();
+          // F06 µ2: il restore apre un ramo nuovo — reset canonico del client con
+          // il suo anchor, e invalidazione di TUTTI i comandi in volo (chat,
+          // advisor, coda, preflight — non soltanto il polling della cronaca).
+          const rawRegions = Array.isArray(updatedGame.world.regions)
+            ? updatedGame.world.regions
+            : Object.values(updatedGame.world.regions || {});
+          useSimulationStore.getState().branchReplace({
+            gameId: game.id,
+            branchId: restored.branchId || 'unknown',
+            anchor: restored.anchor
+              ? { checkpointId: restored.anchor.checkpointId, revision: restored.anchor.revision }
+              : { revision: restored.revision },
+            snapshot: {
+              date: restored.newDate,
+              mapRegions: Object.fromEntries((rawRegions as any[]).map((region: any) => [region.id, { owner: region.owner, color: region.color, objects: region.objects || [] }])),
+              pendingActions: [],
+              history: [],
+              news: [],
+              chats: [],
+            },
+          });
+          useSimulationStore.getState().invalidateCommand();
         },
+        // Lo stesso reset del rewind: righe, anteprime, coda del bollettino e
+        // archivio caldo non devono appartenere al ramo abbandonato.
+        resetFeed: resetForRewind,
+        warmBranch: async (updatedGame) => {
+          // §9.3: il checkpoint ripristinato può appartenere a un run in pausa.
+          await restorePausedReader(updatedGame);
+          if (updatedGame.world && currentWorld) {
+            const regions = { ...currentWorld.regions };
+            const serverRegions = Array.isArray(updatedGame.world.regions)
+              ? updatedGame.world.regions
+              : Object.values(updatedGame.world.regions);
+            for (const region of serverRegions as any[]) {
+              if (regions[region.id]) regions[region.id] = {
+                ...regions[region.id],
+                owner: region.owner,
+                color: region.color,
+                population: region.population,
+                militaryPower: region.militaryPower,
+                gdp: region.gdp,
+                objects: region.objects ?? regions[region.id].objects,
+              };
+            }
+            setCurrentWorld({ ...currentWorld, regions });
+          }
+        },
+        reloadArchive: () => handleTimelineOpen(),
+        recordHistory: (restored) => addHistory({
+          turn: restored.newTurn,
+          action: '⏪ Ripristino checkpoint',
+          result: `Ripristinato checkpoint ${restored.checkpointId} del run ${restored.simulationId}.`,
+          periodEnd: restored.newDate,
+        }),
       });
-      useSimulationStore.getState().invalidateCommand();
-      // §9.3: il checkpoint ripristinato può appartenere a un run in pausa.
-      await restorePausedReader(updatedGame);
-      if (updatedGame.world && currentWorld) {
-        const regions = { ...currentWorld.regions };
-        const serverRegions = Array.isArray(updatedGame.world.regions)
-          ? updatedGame.world.regions
-          : Object.values(updatedGame.world.regions);
-        for (const region of serverRegions as any[]) {
-          if (regions[region.id]) regions[region.id] = {
-            ...regions[region.id],
-            owner: region.owner,
-            color: region.color,
-            population: region.population,
-            militaryPower: region.militaryPower,
-            gdp: region.gdp,
-            objects: region.objects ?? regions[region.id].objects,
-          };
-        }
-        setCurrentWorld({ ...currentWorld, regions });
+      if (outcome.status === 'failed') {
+        console.error('Checkpoint restore failed:', outcome.error);
       }
-      await handleTimelineOpen();
-      addHistory({
-        turn: restored.newTurn,
-        action: '⏪ Ripristino checkpoint',
-        result: `Ripristinato checkpoint ${restored.checkpointId} del run ${restored.simulationId}.`,
-        periodEnd: restored.newDate,
-      });
-    } catch (error) {
-      console.error('Checkpoint restore failed:', error);
     } finally {
       setLoading(false);
     }

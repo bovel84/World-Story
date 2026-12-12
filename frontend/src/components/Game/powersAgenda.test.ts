@@ -87,6 +87,35 @@ describe('GAMEPLAY-LONG — strategie delle potenze', () => {
     expect(mostUrgentAgenda(null)).toBeNull();
   });
 
+  it('con il vincolo di pertinenza non apre la strategia con un obiettivo di un terzo', () => {
+    const powers = [power('Francia', [
+      objective({ id: 'FRA:1', priority: 3, description: 'Estendere l’influenza nella penisola.', reason: 'prestigio' }),
+      objective({ id: 'FRA:2', priority: 3, description: 'Contenere l’Italia nel Mediterraneo.', reason: 'interesse dichiarato' }),
+    ])];
+    const urgent = mostUrgentAgenda({ powers }, 'ITA', { requirePlayerLink: true, playerPolityName: 'Italia' });
+    expect(urgent?.name).toBe('Francia');
+    // La riga mostrata è la stessa che ha superato il filtro: mai un terzo
+    // obiettivo che apre la strategia al posto di quello pertinente.
+    expect(agendaBriefingDetail(urgent!)).toContain('Contenere l’Italia nel Mediterraneo.');
+    expect(agendaBriefingDetail(urgent!)).not.toContain('Estendere l’influenza');
+  });
+
+  it('salta la potenza quando il nesso col giocatore non è decisivo', () => {
+    const powers = [
+      power('Francia', [
+        objective({ priority: 3, description: 'Estendere l’influenza nella penisola.' }),
+        objective({ priority: 2, description: 'Contenere l’Italia nel Mediterraneo.' }),
+      ]),
+      power('Spagna', [objective({ priority: 3, description: 'Difendere il confine con l’Italia.' })]),
+    ];
+    const urgent = mostUrgentAgenda({ powers }, 'ITA', { requirePlayerLink: true, playerPolityName: 'Italia' });
+    expect(urgent?.name).toBe('Spagna');
+    expect(mostUrgentAgenda({ powers: [powers[0]] }, 'ITA', {
+      requirePlayerLink: true,
+      playerPolityName: 'Italia',
+    })).toBeNull();
+  });
+
   it('la riga del briefing prende l’obiettivo più decisivo', () => {
     const line = agendaBriefingLine(power('Francia', [
       objective({ priority: 1, description: 'Ottenere accesso commerciale.' }),

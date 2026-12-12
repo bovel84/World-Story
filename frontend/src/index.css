@@ -341,14 +341,19 @@
 
 /* ===== Riduzione testo: etichette mappa più compatte ===== */
 @media (max-width: 720px) {
-  /* Nome paese: più piccolo, troncato, meno ingombrante */
+  /* Nome paese: più piccolo e compatto. Va a capo tra le parole, mai
+     troncato a metà parola: il testo resta intero e leggibile. */
   .openpax-map-label {
     font-size: 11px !important;
     letter-spacing: 0.8px !important;
-    max-width: 88px !important;
-    overflow: hidden !important;
-    text-overflow: ellipsis !important;
-    white-space: nowrap !important;
+    max-width: min(112px, 32vw) !important;
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    text-align: center !important;
+    line-height: 1.2 !important;
+    overflow-wrap: normal !important;
+    word-break: normal !important;
   }
   /* Etichette città: più discrete */
   .openpax-object-label { font-size: 9px !important; letter-spacing: 0.2px !important; }
@@ -1466,7 +1471,8 @@
   box-shadow: 10px 13px 0 rgba(0, 0, 0, .35), 0 30px 80px rgba(0, 0, 0, .55) !important;
 }
 .article-overlay .newspaper-article-header { border-bottom: 3px double #252c35 !important; background: #eee6d6 !important; }
-.article-overlay .newspaper-article :is(.newspaper-masthead, .newspaper-masthead *, .newspaper-article-meta, .newspaper-article-meta span) { color: #202832 !important; }
+.article-overlay .newspaper-article :is(.newspaper-masthead, .newspaper-masthead *, .newspaper-article-meta) { color: #202832 !important; }
+.article-overlay .newspaper-article-meta > span:not(.feed-item-badge) { color: #202832 !important; }
 .article-overlay .newspaper-masthead { font-family: Georgia, 'Times New Roman', serif !important; }
 .article-overlay .newspaper-article-close { border-color: #263544 !important; border-radius: 1px !important; background: #fdf9ef !important; color: #202832 !important; }
 .article-overlay .newspaper-article-close:hover { background: #202c3c !important; color: #fff !important; }
@@ -1867,6 +1873,112 @@ html, body { margin: 0; }
   color: #1a1408;
   font: 800 9px/1 system-ui, sans-serif;
   letter-spacing: .08em;
+}
+
+/* A2 — Cronaca: la riga è una griglia editoriale di due piani. La riga
+   metadati (data completa + badge) sta sopra, il titolo serif va a capo
+   sotto e non viene mai troncato. Le varianti distinte dello stesso titolo
+   restano leggibili con la propria data e il proprio corpo. */
+.world-news-panel .event-feed-item {
+  grid-template-columns: minmax(0, 1fr) !important;
+  align-content: start;
+  row-gap: 5px;
+}
+.world-news-panel .feed-item-meta {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  /* Spazio per l'indicatore «NUOVO», così non copre data né badge. */
+  padding-right: 58px;
+}
+.world-news-panel .event-feed-item .feed-item-text {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.world-news-panel .event-feed-group { display: flex; flex: none; flex-direction: column; }
+.world-news-panel .event-feed-group-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+  padding: 2px 2px 4px;
+}
+.world-news-panel .event-feed-group-heading .feed-item-text {
+  min-width: 0;
+  color: #e3ebf7 !important;
+  font: 650 13px/1.4 system-ui, sans-serif !important;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.world-news-panel .event-feed-group-status {
+  flex: none;
+  color: #ad9bf1;
+  font: 700 10px/1.3 system-ui, sans-serif;
+  letter-spacing: .04em;
+}
+.world-news-panel .feed-item-source-dates {
+  color: #9fb1ca;
+  font: 600 10px/1.3 system-ui, sans-serif;
+}
+.world-news-panel .event-feed-variants {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+  padding-left: 10px;
+  border-left: 2px solid #3a506d;
+}
+.world-news-panel .event-feed-variant {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  width: 100%;
+  padding: 8px 58px 8px 10px;
+  border: 1px solid #344b68;
+  border-left: 3px solid #5d7894;
+  border-radius: 8px;
+  background: #141f31;
+  color: #dbe5f3;
+  text-align: left;
+  font: 500 12px/1.4 system-ui, sans-serif;
+  cursor: pointer;
+}
+.world-news-panel .event-feed-variant:hover { background: #1b2d49; border-color: #9b86ef; }
+.world-news-panel .event-feed-variant.unread { border-left-color: #edc36c; }
+.world-news-panel .event-feed-variant .feed-item-new {
+  position: absolute;
+  top: 8px;
+  right: 9px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: #edc36c;
+  color: #1a1408;
+  font: 800 9px/1 system-ui, sans-serif;
+  letter-spacing: .08em;
+}
+.world-news-panel .event-feed-variant .feed-item-variant-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+.world-news-panel .event-feed-variant:focus-visible { outline: 3px solid #a98cff; outline-offset: 2px; }
+.world-news-panel .event-feed-variant .feed-item-variant-date {
+  color: #ad9bf1;
+  font: 700 10px/1.3 system-ui, sans-serif;
+  letter-spacing: .05em;
+}
+.world-news-panel .event-feed-variant .feed-item-variant-text {
+  color: #dbe5f3;
+  font: 400 12px/1.45 Georgia, 'Times New Roman', serif;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 @media (max-width: 720px) {
@@ -3064,7 +3176,16 @@ html, body { margin: 0; }
   .hud-world-name { display: none !important; }
   .hud-turn-badge { display: grid !important; min-width: 52px; height: 32px; place-items: center; padding: 0 4px !important; font-size: 10px !important; white-space: nowrap; box-sizing: border-box; }
   .hud-right { grid-column: 3; display: flex !important; align-items: center; min-width: 0; margin: 0 !important; gap: 4px !important; }
-  .hud-advance-btn { flex: 0 0 68px; min-width: 68px !important; min-height: 34px !important; padding: 0 6px !important; font-size: 11px !important; justify-content: center; }
+  /* P2 layout — la larghezza era fissa (68/64px): con lo spinner e «Genera…»
+     il contenuto del pulsante non ci stava e veniva tagliato, mentre la data
+     accanto perdeva spazio fino a tagliarsi a sua volta. La larghezza ora
+     segue il contenuto entro un tetto: badge e data restano nella stessa riga
+     e nessun controllo esce dalla barra. */
+  .game-shell-hud .hud-bar .hud-advance-btn { flex: 0 0 auto; min-width: 68px !important; max-width: 96px; min-height: 34px !important; padding: 0 8px !important; font-size: 11px !important; justify-content: center; white-space: nowrap; }
+  /* Lo spinner dell'attesa è decorativo (`aria-hidden`): a 390/360 il suo
+     spazio più il testo «Genera…» allargava il pulsante fino a tagliare la
+     data accanto. Restano l'etichetta, `aria-busy` e il banner di attesa. */
+  .hud-bar .hud-advance-btn--busy .hud-advance-spinner { display: none !important; }
   .hud-date-pill { display: flex !important; flex: 1 1 auto; min-width: 0; max-width: none !important; height: 34px; padding: 2px !important; box-sizing: border-box; }
   .hud-date-nav { width: 24px !important; height: 30px !important; min-width: 24px !important; }
   .hud-date-display { display: grid !important; flex: 1 1 auto; min-width: 0; padding: 0 2px !important; place-items: center; font-size: 10px !important; overflow: hidden !important; text-overflow: ellipsis; white-space: nowrap; }
@@ -3083,7 +3204,7 @@ html, body { margin: 0; }
   /* Spazio minimo: si rinuncia al solo toggle dispacci dell'HUD (resta nella
      rail moduli in basso), così menu e impostazioni restano nella colonna. */
   .hud-dispatch-toggle { display: none !important; }
-  .hud-advance-btn { flex-basis: 64px; min-width: 64px !important; }
+  .hud-advance-btn { flex-basis: auto; min-width: 68px !important; }
 }
 
 /* Categorie dei dispacci: rendono immediatamente riconoscibili scontri,

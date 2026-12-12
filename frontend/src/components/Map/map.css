@@ -230,6 +230,22 @@
   outline: 2px solid #ffd479;
   outline-offset: 1px;
 }
+.static-geo-map-label {
+  pointer-events: none;
+  user-select: none;
+  fill: #ffffff;
+  font: 700 11px/1 system-ui, -apple-system, 'Segoe UI', sans-serif;
+  letter-spacing: 0.03em;
+  paint-order: stroke;
+  stroke: #0a0a0f;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+/* Il viewBox resta 1000×600: su un telefono il testo in unità SVG sarebbe
+   troppo piccolo. Aumenta solo l'unità del testo, non la mappa. */
+@media (max-width: 720px) {
+  .static-geo-map-label { font-size: 26px; stroke-width: 4px; }
+}
 .static-geo-map-skipped {
   margin: 0;
   padding: 6px 12px;

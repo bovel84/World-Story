@@ -2,6 +2,7 @@ import type { GeoJSONSourceDiff } from 'maplibre-gl';
 import type { Region, MapObject } from '../../types';
 import citiesRegistry from '../../data/cities.json';
 import capitalsRegistry from '../../data/capitals.json';
+import { displayPlaceName, displayPolityName } from '../../utils/displayNames';
 
 /**
  * Viste tematiche della mappa. Ogni layer risponde a una domanda diversa ma
@@ -347,7 +348,10 @@ export const normalizeMapSearch = (text: string): string => text.normalize('NFD'
 export interface MapSearchEntry {
   id: string;
   regionId: string;
+  /** Etichetta da mostrare (può essere localizzata). */
   name: string;
+  /** Nome del dataset, usato solo per ordinare la ricerca: non è un'identità. */
+  rawName?: string;
   context: string;
   search: string;
   point?: [number, number];
@@ -356,12 +360,16 @@ export interface MapSearchEntry {
 export function buildMapSearchIndex(regions: Region[]): MapSearchEntry[] {
   return regions.flatMap(region => {
     if (!parseRegionGeometry(region.geojson)) return [];
-    const context = region.polityName || region.owner || 'Territorio';
-    const entries: MapSearchEntry[] = [{
-      id: region.id, regionId: region.id, name: region.name, context,
-      search: normalizeMapSearch(`${region.name} ${context} ${region.id}`),
-    }];
     const regionCountry = String(region.flag || region.owner || '').toUpperCase();
+    const rawContext = region.polityName || region.owner || 'Territorio';
+    // La ricerca mostra il nome italiano ma continua a indicizzare quello grezzo
+    // e l'ID: nessuna identità o coordinata viene riscritta.
+    const regionName = displayPlaceName(region.name, regionCountry);
+    const context = displayPolityName(rawContext, region.owner);
+    const entries: MapSearchEntry[] = [{
+      id: region.id, regionId: region.id, name: regionName, rawName: region.name, context,
+      search: normalizeMapSearch(`${region.name} ${regionName} ${context} ${region.id}`),
+    }];
     for (const object of region.objects || []) {
       // Renderer e ricerca condividono la stessa authority: il registro
       // canonico precede sempre eventuali coordinate persistite stale.
@@ -370,10 +378,11 @@ export function buildMapSearchIndex(regions: Region[]): MapSearchEntry[] {
         lng: object.lng, lat: object.lat,
       });
       if (!point) continue;
+      const objectName = displayPlaceName(object.name, regionCountry);
       entries.push({
-        id: `${region.id}:${object.id}`, regionId: region.id, name: object.name,
-        context: `${region.name} · ${context}${object.type === 'mobilization' ? ' · In formazione' : object.type === 'construction_site' ? ' · Cantiere' : ''}`, point,
-        search: normalizeMapSearch(`${object.name} ${region.name} ${context}`),
+        id: `${region.id}:${object.id}`, regionId: region.id, name: objectName, rawName: object.name,
+        context: `${regionName} · ${context}${object.type === 'mobilization' ? ' · In formazione' : object.type === 'construction_site' ? ' · Cantiere' : ''}`, point,
+        search: normalizeMapSearch(`${object.name} ${objectName} ${region.name} ${regionName} ${context}`),
       });
     }
     return entries;
@@ -384,6 +393,9 @@ export function searchMap(index: MapSearchEntry[], query: string, limit = 12): M
   const term = normalizeMapSearch(query);
   if (!term) return [];
   return index.filter(entry => entry.search.includes(term))
-    .sort((a, b) => Number(normalizeMapSearch(b.name).startsWith(term)) - Number(normalizeMapSearch(a.name).startsWith(term)))
+    // Il nome grezzo vince a parità di corrispondenza: cercando «Roma» si apre
+    // la città omonima, non la capitale inglese «Rome» solo perché aliasata.
+    .sort((a, b) => Number(normalizeMapSearch(b.rawName ?? b.name).startsWith(term))
+      - Number(normalizeMapSearch(a.rawName ?? a.name).startsWith(term)))
     .slice(0, limit);
 }

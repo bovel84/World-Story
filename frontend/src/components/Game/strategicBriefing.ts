@@ -17,6 +17,7 @@ import type { NationAccount, NationResources } from './NationDock/types';
 import { councilPresence, resentfulFactions } from './governmentDossier';
 import { pressureWindowText, splitPressuresByAttention } from './pressureWindow';
 import { agendaBriefingDetail, mostUrgentAgenda } from './powersAgenda';
+import { hasPlayerContext, isPlayerRelevantWorldFact } from './playerRelevance';
 import { commitmentBriefingLine, commitmentStatusLabel, commitmentTypeLabel } from './commitments';
 
 /** Gravità di una voce del briefing. */
@@ -70,7 +71,10 @@ export interface BriefingMaintenance {
 }
 
 /** Fatto del mondo già derivato (LW05) — stessa forma di una voce. */
-export type BriefingWorldFact = Pick<BriefingItem, 'id' | 'severity' | 'label' | 'detail'>;
+export type BriefingWorldFact = Pick<BriefingItem, 'id' | 'severity' | 'label' | 'detail'> & {
+  /** Prova esplicita già verificata da `worldPresence` (regione del giocatore o suo ordine). */
+  playerRelated?: boolean;
+};
 
 export interface StrategicBriefingInput {
   account?: NationAccount | null;
@@ -89,6 +93,8 @@ export interface StrategicBriefingInput {
   /** GAMEPLAY-LONG: strategie in corso delle potenze del teatro. */
   strategicAgenda?: { powers?: PowerAgenda[] | null } | null;
   playerPolityId?: string | null;
+  /** Nome mostrato del paese: serve solo a riconoscere un nesso esplicito. */
+  playerPolityName?: string | null;
   /** GAMEPLAY-LONG: registro degli impegni (solo quelli che stringono). */
   commitments?: { commitments?: Commitment[] | null; attention?: Commitment[] | null } | null;
   /** Data del mondo: serve a leggere le scadenze, non a inventarle. */
@@ -131,6 +137,16 @@ function mld(value: number): string {
   return `${value >= 0 ? '+' : ''}${value.toFixed(2)} mld`;
 }
 
+/** L'etichetta del rischio non ripete la parola già presente nel titolo del motore. */
+function riskLabel(level: 'watch' | 'critical' | string, title: string): string {
+  const text = String(title ?? '').trim();
+  const alreadyRisk = /^rischio\b/i.test(text);
+  if (level === 'critical') {
+    return alreadyRisk ? text.replace(/^rischio(?:\s+di)?\s*/i, 'Crisi: ') : `Crisi: ${text}`;
+  }
+  return alreadyRisk ? text : `Rischio: ${text}`;
+}
+
 /**
  * Costruisce il briefing. Deterministica e senza effetti collaterali: lo stesso
  * input produce lo stesso output, nell'ordine di gravità.
@@ -147,7 +163,7 @@ export function deriveStrategicBriefing(input: StrategicBriefingInput): Strategi
       id: `crisis-${risk.dimension}`,
       severity: risk.level === 'critical' ? 'critical' : 'warning',
       icon: risk.level === 'critical' ? ICON.critical : ICON.warning,
-      label: risk.level === 'critical' ? `Crisi: ${risk.title}` : `Rischio: ${risk.title}`,
+      label: riskLabel(risk.level, risk.title),
       detail: `${risk.score}/100 · ${risk.detail}`,
     });
   }
@@ -203,7 +219,10 @@ export function deriveStrategicBriefing(input: StrategicBriefingInput): Strategi
   // --- 2c. Che cosa inseguono le potenze (una sola riga, P2) ---------------
   // Il briefing non è un secondo dossier: qui entra solo la strategia più
   // urgente fra quelle del motore, e solo se è davvero decisiva.
-  const urgentAgenda = mostUrgentAgenda(input.strategicAgenda, input.playerPolityId);
+  const urgentAgenda = mostUrgentAgenda(input.strategicAgenda, input.playerPolityId, {
+    requirePlayerLink: true,
+    playerPolityName: input.playerPolityName,
+  });
   if (urgentAgenda) {
     items.push({
       id: `agenda-${urgentAgenda.polityId}`,
@@ -347,7 +366,15 @@ export function deriveStrategicBriefing(input: StrategicBriefingInput): Strategi
   }
 
   // --- 9. Mondo (LW05) -----------------------------------------------------
-  for (const fact of input.worldFacts ?? []) {
+  // Il briefing non è un feed: uno sviluppo estero entra solo con un nesso
+  // esplicito. La prova può essere nel testo (bilateralità reale) oppure già
+  // verificata da `worldPresence` (regione del giocatore o suo ordine); l'ID
+  // tecnico non è una prova. La Cronaca e la Diplomazia restano intere.
+  const playerContext = { playerPolityId: input.playerPolityId, playerPolityName: input.playerPolityName };
+  const relevantWorldFacts = hasPlayerContext(playerContext)
+    ? (input.worldFacts ?? []).filter(fact => isPlayerRelevantWorldFact(fact, playerContext))
+    : (input.worldFacts ?? []);
+  for (const fact of relevantWorldFacts) {
     items.push({ id: fact.id, severity: fact.severity, icon: ICON[fact.severity], label: fact.label, detail: fact.detail });
   }
 

@@ -1,5 +1,6 @@
 import type { MilitaryUnitPayload, OperatingObjectPayload, OperatingPicturePayload, WarFrontPayload } from '../../services/api';
 import type { Region } from '../../types';
+import { displayPlaceName } from '../../utils/displayNames';
 
 /**
  * MAP P4 — la selezione della mappa conserva soltanto identità canoniche.
@@ -81,6 +82,21 @@ export function mapContextRegionId(context: ResolvedMapContext | null): string |
   if (context.kind === 'region') return context.region.id;
   if (context.kind === 'unit') return context.unit.regionId;
   return context.front.objectiveRegionId || context.front.regionIds[0] || null;
+}
+
+/**
+ * Nome mostrato per una località della mappa: la regione canonica dello
+ * snapshot ha la precedenza (con il suo paese per gli alias), altrimenti si
+ * conserva il nome dichiarato dal motore e infine l'ID. Solo presentazione:
+ * l'ID e il proprietario non cambiano mai.
+ */
+export function mapRegionReferenceLabel(
+  region: Region | undefined,
+  fallbackName: string | null | undefined,
+  fallbackId: string | null | undefined,
+): string {
+  if (region) return displayPlaceName(region.name, region.flag || region.owner);
+  return fallbackName || fallbackId || '—';
 }
 
 /** L'authority del reparto è sempre la sua polity, mai il proprietario del suolo. */

@@ -4,6 +4,7 @@ import type { Region } from '../../types';
 import {
   buildMapContextIndex,
   mapContextRegionId,
+  mapRegionReferenceLabel,
   operatingObjectForUnit,
   playerControlsUnit,
   resolveMapContext,
@@ -54,8 +55,7 @@ describe('MAP P4 — ID-only map context selection', () => {
   });
 });
 
-describe('MAP P4 — unit ownership and engine action join', () => {
-  it('makes player units actionable and NPC units read-only by unit.polityId', () => {
+describe('MAP P4 — unit ownership and engine action join', () => {  it('makes player units actionable and NPC units read-only by unit.polityId', () => {
     expect(playerControlsUnit(index.unitsById.get('ita-1')!, 'ITA')).toBe(true);
     expect(playerControlsUnit(index.unitsById.get('aut-1')!, 'ITA')).toBe(false);
   });
@@ -77,5 +77,17 @@ describe('MAP P4 — unit ownership and engine action join', () => {
     expect(operatingObjectForUnit(picture, 'ita-1')?.kind).toBe('unit');
     expect(operatingObjectForUnit(picture, 'aut-1')).toBeNull();
     expect(operatingObjectForUnit(null, 'ita-1')).toBeNull();
+  });
+});
+
+describe('MAP — riferimento a una località della mappa', () => {
+  it('usa la regione canonica e il suo paese per il nome mostrato', () => {
+    const rome = { ...region('ROM'), name: 'Rome', flag: 'ITA', owner: 'ITA' };
+    expect(mapRegionReferenceLabel(rome, 'Rome', 'ROM')).toBe('Roma');
+  });
+
+  it('senza regione canonica conserva il nome del motore e poi l’ID', () => {
+    expect(mapRegionReferenceLabel(undefined, 'Vienna', 'R2')).toBe('Vienna');
+    expect(mapRegionReferenceLabel(undefined, null, 'R2')).toBe('R2');
   });
 });

@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import type { Region } from '../../types';
 import { DEFAULT_MAP_FILTERS, MAP_LAYERS, mapLayerDefinition, type MapFilters, type MapLayer } from '../Map/mapModel';
+import { displayPlaceName, displayPolityName } from '../../utils/displayNames';
 import {
   DIPLOMACY_LABELS,
   ECONOMY_COLORS,
@@ -56,6 +57,8 @@ export function MapLegend({
   const bodyId = useId();
   const layerGroup = useId();
   const selected = regions.find(region => region.id === selectedRegionId);
+  const selectedName = selected ? displayPlaceName(selected.name, selected.flag || selected.owner) : '';
+  const selectedPolity = selected ? displayPolityName(selected.polityName || selected.owner, selected.owner) : '';
   const definition = mapLayerDefinition(activeLayer);
   const unitsVisible = filters?.showUnits ?? DEFAULT_MAP_FILTERS.showUnits;
   const economyRanges = thematic ? economyLegendRanges(thematic.economy) : [];
@@ -131,7 +134,7 @@ export function MapLegend({
                   {unitsVisible && <span><i className="map-key-battle" /> Scontro segnalato nei dispacci</span>}
                 </div>}
         {selected && <p className="map-legend-selection"><span style={{ background: selected.color }} />
-          {selected.name} · {selected.polityName || selected.owner}
+          {selectedName} · {selectedPolity}
         </p>}
         <p className="map-legend-explanation">Trascina per spostarti, usa la rotella o due dita per lo zoom. Con il focus sulla mappa: frecce, + / − e 0.</p>
       </div>

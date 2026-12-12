@@ -4,13 +4,13 @@
  * Difende: il prompt reale (fonti del preset, mappa, cronaca, allerte gravi,
  * briefing precedente, baseline solo all'apertura), il parser tollerante
  * (fence `pax_briefing`, fence json, JSON nudo), il filtro cifre sulle mosse
- * (anni ammessi), la memoria compatta e il tetto tecnico di 12 situazioni.
+ * (anni ammessi), la memoria compatta e il tetto tecnico unico di nove situazioni.
  */
 import { describe, expect, it } from 'vitest';
 import { buildVerifiedWorldSnapshot, type VerifiedWorldSnapshot } from '../src/core/government/VerifiedWorldSnapshot';
 import type { PromptVariables } from '../src/prompts/types';
 import {
-  advisorBriefingEngine, buildPaxBriefingPrompt, hasForbiddenDigits, mergePaxBriefingMemory,
+  advisorBriefingEngine, buildPaxBriefingPrompt, hasForbiddenDigits, MAX_PAX_SITUATIONS, mergePaxBriefingMemory,
   parsePaxBriefing, PaxBriefingParseError, paxBriefingMemory,
 } from '../src/core/government/PaxBriefing';
 import { CABINET_SEATS } from '../src/core/government/Cabinet';
@@ -139,8 +139,58 @@ describe('PaxBriefing — prompt in stile Pax', () => {
   it('il prompt contiene tutte le fonti e la procedura di Pax', () => {
     const p = buildPaxBriefingPrompt({ vars, snapshot: world(), opening: false, previous: { date: '2000-05-01', turn: 3, situations: [{ title: 'Fronda a Kampala', description: 'd', optionTitles: ['Stanarli'] }] } });
     for (const s of ['MAPPA-XYZ', 'CRONACA-XYZ', 'CHAT-XYZ', 'PRESET-XYZ', 'STATO-XYZ', 'AZIONI-XYZ', 'Fronda a Kampala', '[Allerte del motore]', '```pax_briefing']) expect(p).toContain(s);
-    expect(p).toMatch(/da sei a nove/i);
+    expect(p).toMatch(/fino a nove/i);
+    expect(p).not.toMatch(/da sei a nove/i);
     expect(p).not.toContain('VERIFIED FACT');
+  });
+
+  it('lega le questioni al paese giocato e a una selezione finita (Task D)', () => {
+    const p = buildPaxBriefingPrompt({ vars, snapshot: world(), opening: false });
+    expect(p).toContain('Ogni questione deve riguardare Uganda');
+    expect(p).toContain('un nesso esplicito con Uganda');
+    expect(p).toMatch(/non superare le nove situazioni/i);
+    expect(p).toContain('proponi meno situazioni');
+  });
+
+  it('i filoni entrano solo se includono la polity del giocatore (Task D)', () => {
+    const snapshot = world({
+      storylines: [
+        {
+          id: 'difesa-kampala', title: 'La difesa di Kampala', domain: 'interno', parties: ['UGA'],
+          state: 'aperto', pressure: 2, summary: 'I quadri dell’esercito cercano sostegno nelle province.',
+        },
+        {
+          id: 'statuto-gerusalemme', title: 'Lo statuto di Gerusalemme', domain: 'esteri', parties: ['ISR', 'SAU'],
+          state: 'aperto', pressure: 3, summary: 'La sovranità sulla città è contesa e simbolica.',
+        },
+      ],
+    });
+    const p = buildPaxBriefingPrompt({ vars, snapshot, opening: false });
+    expect(p).toContain('La difesa di Kampala');
+    expect(p).not.toContain('Lo statuto di Gerusalemme');
+  });
+
+  it('D2: lo snapshot è già scoped; parties è un metadato opzionale, non una condizione di ingresso', () => {
+    const snapshot = world({
+      storylines: [
+        {
+          id: 'scoped-senza-parti', title: 'Il nodo scoped', domain: 'interno',
+          state: 'aperto', pressure: 2, summary: 'Un nodo già proiettato per il giocatore.',
+        },
+        {
+          id: 'parti-vuote', title: 'Senza parti', domain: 'interno', parties: [],
+          state: 'aperto', pressure: 2, summary: 'Un metadato assente non è un’estraneità.',
+        },
+        {
+          id: 'altrove', title: 'Il nodo altrove', domain: 'esteri', parties: ['KEN'],
+          state: 'aperto', pressure: 3, summary: 'Questo filone appartiene esplicitamente a un altro paese.',
+        },
+      ],
+    });
+    const p = buildPaxBriefingPrompt({ vars, snapshot, opening: false });
+    expect(p).toContain('Il nodo scoped');
+    expect(p).toContain('Senza parti');
+    expect(p).not.toContain('Il nodo altrove');
   });
 
   it('la baseline storica entra solo all\'apertura', () => {
@@ -328,7 +378,7 @@ describe('PaxBriefing — parser', () => {
     expect(r.issues).toHaveLength(1);
   });
 
-  it('ministri invalidi → interno; oltre 12 situazioni → 12; zero → PaxBriefingParseError', () => {
+  it('ministri invalidi → interno; tetto tecnico retrocompatibile; zero → PaxBriefingParseError', () => {
     const invalid = {
       intro,
       situations: [{ ...sample.situations[0], ministers: ['mago', 'nessuno'] }],
@@ -337,9 +387,11 @@ describe('PaxBriefing — parser', () => {
     expect(one.issues[0].suggestedMinisters).toEqual(['interno']);
     expect(one.situations[0].basis).toBe('story');
 
+    expect(MAX_PAX_SITUATIONS).toBe(12);
     const many = { intro, situations: Array.from({ length: 13 }, (_, index) => situation(index)) };
     expect(parsePaxBriefing(world(), JSON.stringify(many)).situations).toHaveLength(12);
 
+    // Zero situazioni non è un briefing: il chiamante ha il fallback deterministico.
     expect(() => parsePaxBriefing(world(), '```pax_briefing\n{"intro":"x","situations":[]}\n```')).toThrow(PaxBriefingParseError);
     expect(() => parsePaxBriefing(world(), 'Nessun blocco, solo prosa.')).toThrow(PaxBriefingParseError);
   });
@@ -360,7 +412,7 @@ describe('PaxBriefing — parser', () => {
     expect(r.issues).toHaveLength(0);
   });
 
-  it('memoria: titoli, descrizioni e titoli delle mosse; merge con tetto 12', () => {
+  it('memoria: titoli, descrizioni e titoli delle mosse; merge con tetto dodici', () => {
     const snapshot = world({ turn: 5 });
     const result = parsePaxBriefing(snapshot, block(sample));
     const memory = paxBriefingMemory(snapshot, result);
@@ -378,7 +430,7 @@ describe('PaxBriefing — parser', () => {
       situations: Array.from({ length: 11 }, (_, index) => ({ title: `Vecchia ${index}`, description: 'd', optionTitles: [] })),
     };
     const merged = mergePaxBriefingMemory(current, memory);
-    // Tetto 12 sulle più recenti: cade la situazione più vecchia, non la nuova.
+    // Tetto dodici sulle più recenti: cadono le situazioni più vecchie, non le nuove.
     expect(merged.situations).toHaveLength(12);
     expect(merged.date).toBe(memory.date);
     expect(merged.turn).toBe(memory.turn);
