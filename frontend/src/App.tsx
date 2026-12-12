@@ -178,7 +178,7 @@ function App() {
     setNationalResources,
     setGovernmentVoices,
     setGovernmentVoicesError,
-    setFeedItems,
+    resetFeed: resetForRewind,
     setEditingActionId,
     setEditingActionText,
     scarTimersRef,

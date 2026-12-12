@@ -5,7 +5,7 @@
  */
 import { Router } from 'express';
 import { shortId } from '../../utils/short-id';
-import { gameRepository } from '../../repositories';
+import { gameRepository, worldRepository } from '../../repositories';
 import { countryRepository } from '../../repositories/country.repository';
 import { getSessionRegistry } from '../../session-registry';
 import { readGovernmentAgenda, readCabinetSession } from '../../game/GovernmentReadings';
@@ -20,6 +20,9 @@ import { addSSEClient, removeSSEClient, broadcastToGame, hasClients } from '../.
 import { LLMError } from '../../llm';
 import path from 'path';
 import { loadSimulationCatalog } from '../../scenario/loader';
+import { listPlayablePresets, loadPreset } from '../../utils/preset-loader';
+import { resolveLegacyPresetName, worldDisplayName } from '../../utils/world-name';
+
 import { loadWorldMapAssets } from '../../game/WorldMapAssets';
 import type { SimulationCatalog } from '../../scenario/types';
 import { normalizeOrderIntent } from '../../core/feasibility/intent';
@@ -43,6 +46,28 @@ import {
 import { validateBody } from '../validation';
 import { createGameSchema } from './schemas';
 import { CountryInitialProfileError } from '../../core/simulation/CountryInitialProfile';
+// Il titolo del preset non cambia a runtime: una lettura per processo, non a
+// ogni GET dello stato (la route è chiamata di frequente dal client).
+const presetTitleByTemplate = new Map<string, string | null>();
+function presetTitle(templateId: string): string | null {
+  if (!presetTitleByTemplate.has(templateId)) {
+    presetTitleByTemplate.set(templateId, loadPreset(templateId)?.name ?? null);
+  }
+  return presetTitleByTemplate.get(templateId) ?? null;
+}
+
+// I mondi legacy possono non avere `template_id`. Non si indovina dal nome:
+// si consulta il catalogo built-in e si accetta solo una corrispondenza unica
+// al nome generato (preset + suffisso data). Senza prova unica si restituisce
+// null e `worldDisplayName` lascia intatto il nome persistito.
+let catalogPresetNames: string[] | null = null;
+function legacyPresetTitle(name: string): string | null {
+  if (!catalogPresetNames) {
+    catalogPresetNames = listPlayablePresets().map(preset => preset.name).filter(Boolean);
+  }
+  return resolveLegacyPresetName(name, catalogPresetNames);
+}
+
 
 export function registerStateRoutes(router: Router): void {
 router.post('/', async (req, res) => {
@@ -140,6 +165,10 @@ router.get('/:id', (req, res) => {
     pausedSimulation = session?.getPausedRunInfo?.() || null;
   } catch { /* sessione non in memoria: nessun playback attivo */ }
 
+  const templateId = worldRepository.getTemplateId(game.world.id);
+  const presetName = templateId ? presetTitle(templateId) : legacyPresetTitle(game.world.name);
+  const displayName = worldDisplayName(game.world.name, presetName);
+
   res.json({
     id: game.id,
     currentTurn: game.current_turn,
@@ -155,6 +184,9 @@ router.get('/:id', (req, res) => {
     world: {
       id: game.world.id,
       name: game.world.name,
+      // Task D — l'etichetta non include la data di generazione dei salvataggi
+      // legacy; `name` resta l'identità persistita del salvataggio.
+      displayName,
       // Contratto canonico: i campi del preset persistito attraversano la GET
       // con il camelCase del frontend, così il fallback locale non nasce vuoto.
       basePrompt: game.world.base_prompt ?? null,

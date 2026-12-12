@@ -66,7 +66,12 @@ export interface UseResumeSaveOptions {
   setGovernmentVoices: React.Dispatch<React.SetStateAction<any>>;
   setGovernmentVoicesError: React.Dispatch<React.SetStateAction<string | null>>;
   // feed
-  setFeedItems: React.Dispatch<React.SetStateAction<any[]>>;
+  /**
+   * Reset completo della cronaca (annunci, idratazione, coda del bollettino e
+   * GET in volo) e rilettura canonica. Non un semplice `setFeedItems([])`:
+   * lo stesso gioco conserva il `gameId`, quindi serve il reset di scope.
+   */
+  resetFeed: () => void;
   // coda ordini
   setEditingActionId: React.Dispatch<React.SetStateAction<string | null>>;
   setEditingActionText: React.Dispatch<React.SetStateAction<string>>;
@@ -124,7 +129,7 @@ export function useResumeSave(options: UseResumeSaveOptions): ResumeSave {
       options.setNationalResources(published.resources);
       options.setGovernmentVoices(null);
       options.setGovernmentVoicesError(null);
-      options.setFeedItems([]);
+      options.resetFeed();
       clearOrderDraft();
       clearSuggestions();
       options.setEditingActionId(null);

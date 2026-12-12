@@ -53,6 +53,17 @@ describe('WS-GAME-OPENING — GameOpeningBriefing', () => {
     expect(render(1)).not.toContain('WORLD STORY');
   });
 
+  it('se manca la data lunga mostra GG/MM/AAAA, mai l’ISO grezzo (Task D)', () => {
+    const html = renderToStaticMarkup(
+      <OpeningPanelContent
+        briefing={{ ...opening, world: { ...opening.world, date: '2000-01-01', dateLabel: '' } }}
+        onFinish={() => {}} onSkip={() => {}} initialPage={0}
+      />,
+    );
+    expect(html).toContain('01/01/2000');
+    expect(html).not.toContain('2000-01-01');
+  });
+
   it('l’ultima pagina offre le tre porte e l’ingresso diretto', () => {
     const html = render(4);
     expect(html).toContain('Governo');

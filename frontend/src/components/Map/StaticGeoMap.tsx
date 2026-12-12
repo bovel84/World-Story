@@ -20,6 +20,9 @@ import { webglUnavailableNotice, type WebGLSupport } from './webglSupport';
 import { eventCameraViewBox, regionIdsForFocus, type MapRegionFocusRequest } from './mapFocus';
 import { focusViewBox } from '../Game/regionFocus';
 
+/** A vista ampia la mappa statica resta leggibile: poche etichette, non un muro. */
+const STATIC_LABEL_LIMIT = 24;
+
 export interface StaticGeoMapProps {
   regions: readonly Region[];
   selectedRegionId?: string;
@@ -55,6 +58,12 @@ export const StaticGeoMap: React.FC<StaticGeoMapProps> = ({
   const changed = useMemo(() => new Set(changedRegionIds ?? []), [changedRegionIds]);
   const focus = useMemo(() => regionIdsForFocus(focusRegionRequest, new Map(model.paths.map(path => [path.id, path]))), [focusRegionRequest, model]);
   const focused = useMemo(() => new Set(focus), [focus]);
+  // A vista ampia il tetto vale anche per il focus: una sola etichetta, quella
+  // della selezione reale o — se non c'è — la prima provincia messa a fuoco.
+  // L'evidenziazione dei percorsi resta su tutto il focus.
+  const focusLabelId = useMemo(() => focus.length
+    ? model.paths.find(path => focused.has(path.id) && path.labelPoint)?.id ?? null
+    : null, [focus, focused, model]);
   const viewBox = useMemo(() => focus.length ? eventCameraViewBox(focusViewBox(model.paths.map(path => ({ id: path.id, svgPath: path.path })), focus, 20), focusRegionRequest) : `0 0 ${model.width} ${model.height}`, [focus, model, focusRegionRequest]);
 
   if (model.paths.length === 0) {
@@ -90,7 +99,7 @@ export const StaticGeoMap: React.FC<StaticGeoMapProps> = ({
               strokeWidth={isSelected ? 2 : isChanged ? 1.2 : 0.5}
               tabIndex={onRegionClick ? 0 : -1}
               role={onRegionClick ? 'button' : undefined}
-              aria-label={`${entry.name} — ${entry.owner}`}
+              aria-label={`${entry.displayName} — ${entry.owner}`}
               onMouseEnter={() => setHovered(entry.id)}
               onMouseLeave={() => setHovered(null)}
               onClick={() => onRegionClick?.(entry.id)}
@@ -101,8 +110,28 @@ export const StaticGeoMap: React.FC<StaticGeoMapProps> = ({
                 }
               }}
             >
-              <title>{`${entry.name} — ${entry.owner}`}</title>
+              <title>{`${entry.displayName} — ${entry.owner}`}</title>
             </path>
+          );
+        })}
+        {model.paths.map(entry => {
+          const selected = entry.id === selectedRegionId;
+          // La soglia vale per le etichette ordinarie. Oltre il tetto resta la
+          // selezione reale; senza selezione, al massimo una provincia a fuoco.
+          const show = model.paths.length <= STATIC_LABEL_LIMIT
+            || selected
+            || (!selectedRegionId && entry.id === focusLabelId);
+          if (!show || !entry.labelPoint) return null;
+          return (
+            <text
+              key={`label:${entry.id}`}
+              className="static-geo-map-label"
+              data-static-region-label={entry.id}
+              x={entry.labelPoint[0]}
+              y={entry.labelPoint[1]}
+              textAnchor="middle"
+              aria-hidden="true"
+            >{entry.displayName}</text>
           );
         })}
       </svg>

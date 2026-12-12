@@ -115,4 +115,48 @@ describe('LW05 — deriveWorldPresence', () => {
     expect(fact?.label).toContain('Turchia');
     expect(fact?.detail).toContain('tur');
   });
+
+  /**
+   * Task D2 — La pertinenza del fatto si prova qui, dove esistono le regioni.
+   * Una notizia che tocca una regione del giocatore è sua anche se il testo non
+   * nomina il paese; l'ID tecnico non è una prova e l'assenza di dati non
+   * autorizza a inventare una partecipazione.
+   */
+  it('conserva un fatto che tocca una regione del giocatore (regionIds→owner)', () => {
+    const presence = deriveWorldPresence({
+      regions,
+      changedRegionIds: [],
+      playerPolityId: 'ITA',
+      feedItems: [{ id: 'own-region', text: 'Battaglia nelle campagne del nord', regionIds: ['ita'] }],
+    });
+    expect(presence.facts.find(f => f.id === 'world-feed-own-region')?.playerRelated).toBe(true);
+  });
+
+  it('accetta come prova esplicita l’ordine del giocatore che ha originato il dispaccio', () => {
+    const fromActionId = deriveWorldPresence({
+      regions,
+      changedRegionIds: [],
+      playerPolityId: 'ITA',
+      feedItems: [{ id: 'order-id', text: 'Offensiva sul fronte orientale', sourceActionIds: ['a-1'] }],
+    });
+    expect(fromActionId.facts.find(f => f.id === 'world-feed-order-id')?.playerRelated).toBe(true);
+
+    const fromActionText = deriveWorldPresence({
+      regions,
+      changedRegionIds: [],
+      playerPolityId: 'ITA',
+      feedItems: [{ id: 'order-text', text: 'Offensiva sul fronte orientale', actionText: 'Spostiamo il corpo di spedizione.' }],
+    });
+    expect(fromActionText.facts.find(f => f.id === 'world-feed-order-text')?.playerRelated).toBe(true);
+  });
+
+  it('non inventa la partecipazione quando manca una prova esplicita', () => {
+    const presence = deriveWorldPresence({
+      regions,
+      changedRegionIds: [],
+      playerPolityId: 'ITA',
+      feedItems: [{ id: 'foreign', text: 'Battaglia tra due paesi terzi' }],
+    });
+    expect(presence.facts.find(f => f.id === 'world-feed-foreign')?.playerRelated).toBeUndefined();
+  });
 });

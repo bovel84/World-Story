@@ -45,7 +45,7 @@ const PATTERNS: Array<{ key: DispatchCategory; pattern: RegExp }> = [
   },
   {
     key: 'war',
-    pattern: /\b(guerra|battaglia|scontro|combattiment|offensiv|contrattacc|invas|occupat|assed|bombard|artiglier|fronte|truppe|unità|mobilitazion|militar|esercit|flotta|marina|aviazione|difesa|attacc|conquist|ritirat|armistizio|tregua|cessate il fuoco|prigionier|perdit|cadut|ferit|blocco navale|missil)\w*/i,
+    pattern: /\b(guerra|battaglia|scontro|combattiment|offensiv|contrattacc|invas|occupat|assed|bombard|artiglier|fronte|truppe|unità|mobilitazion|militar|esercit|flotta|marina|aviazione|difesa|attacc|conquist|ritirat|armistizio|tregua|cessate il fuoco|prigionier|perdit|cadut|ferit|vittim|blocco navale|missil)\w*/i,
   },
   {
     key: 'diplomacy',
@@ -65,16 +65,96 @@ const PATTERNS: Array<{ key: DispatchCategory; pattern: RegExp }> = [
   },
 ];
 
+/**
+ * Un titolo di bilancio parla di conti (disavanzo/avanzo/entrate/uscite…).
+ * Il corpo può nominare guerra o truppe: la categoria resta Economia.
+ *
+ * «Bilancio delle vittime» è invece un resoconto di scontri: il sostantivo
+ * «bilancio» non basta a farne una notizia economica.
+ */
+const BUDGET_HEADLINE = /\b(bilancio|quadro dei conti|conti del periodo|disavanzo|avanzo|deficit|surplus)\b/i;
+const BUDGET_CONTEXT = /\b(disavanzo|avanzo|deficit|surplus|entrate|uscite|spesa|spese|consuntivo|previsione|statale|pubblico|erario|finanziari|economi|conti|debito)\b/i;
+const CASUALTY_BALANCE = /\b(?:bilancio|conto|resoconto|bollettino|rapporto)\s+(?:delle?|dei|degli|di)\s+(?:vittime|caduti|morti|feriti|perdite)\b/i;
+const CASUALTY_WORDS = /\b(vittime|caduti|morti|feriti|perdite)\b/i;
+/** Il rifinanziamento del Tesoro è una notizia di servizio, non un bilancio. */
+const TREASURY_SERVICE = /\b(rifinanzia|rifinanziament|scadenza del debito|debito ereditato)\b/i;
+/**
+ * Perdita **fiscale**: il gettito che manca, non le persone. Senza questa
+ * distinzione «Bilancio in disavanzo: perdite di gettito» finiva in Scontri
+ * perché la parola «perdite» è anche lessico di vittime.
+ */
+const FISCAL_LOSS = /\b(?:perdite?|calo|contrazione|riduzione)\s+(?:di\s+|d['’]\s*)?(?:gettito|entrate|ricavi|incassi|introiti|tributi|imposte)\b/i;
+
+function isBudgetHeadline(title: string): boolean {
+  if (!title || CASUALTY_BALANCE.test(title)) return false;
+  return BUDGET_HEADLINE.test(title) && BUDGET_CONTEXT.test(title);
+}
+
+function isTreasuryServiceHeadline(title: string): boolean {
+  return TREASURY_SERVICE.test(title);
+}
+
+/**
+ * Un resoconto di vittime con un titolo di «bilancio/conto» è Scontri anche
+ * quando il corpo parla di spese: il sostantivo contabile non basta. Un calo
+ * di gettito però non è un resoconto di vittime: «perdite» da sola è
+ * ambigua e non deve classificare la notizia.
+ */
+function isCasualtyHeadline(title: string): boolean {
+  if (CASUALTY_BALANCE.test(title)) return true;
+  if (FISCAL_LOSS.test(title)) return false;
+  return CASUALTY_WORDS.test(title) && /\b(bilancio|conto|resoconto|bollettino|rapporto)\b/i.test(title);
+}
+
+/**
+ * Un titolo che parla di gettito mancante è Economia anche senza il sostantivo
+ * «bilancio» e anche se il lessico di scontri compare altrove.
+ */
+function isFiscalLossHeadline(title: string): boolean {
+  if (!title || CASUALTY_BALANCE.test(title)) return false;
+  return FISCAL_LOSS.test(title);
+}
+
 /** Classifica un dispaccio; testo vuoto → categoria politica generica. */
 export function classifyDispatch(text: string | undefined, detail?: string): DispatchCategoryInfo {
-  const haystack = `${text || ''} ${detail || ''}`.trim();
+  const headline = String(text || '').trim();
+  const haystack = `${headline} ${detail || ''}`.trim();
   if (!haystack) return CATEGORIES.politics;
+
+  // Il rifinanziamento del Tesoro resta Amministrazione anche quando il
+  // titolo o il corpo nominano il bilancio/il debito.
+  if (isTreasuryServiceHeadline(headline)) return CATEGORIES.administration;
+  // Un puro resoconto di vittime resta Scontri, con o senza lessico di battaglia.
+  if (isCasualtyHeadline(headline)) return CATEGORIES.war;
+  // Il titolo di bilancio vince sulle parole secondarie del corpo (guerra,
+  // truppe): la notizia è economica, non uno scontro. Include il bollettino
+  // canonico «Il quadro dei conti del periodo».
+  if (isBudgetHeadline(headline)) return CATEGORIES.economy;
+  // Entrate mancanti: un fatto fiscale, non una battaglia (nessun conflitto
+  // con il resoconto di vittime, che è già uscito sopra).
+  if (isFiscalLossHeadline(headline)) return CATEGORIES.economy;
+
   for (const { key, pattern } of PATTERNS) {
-    if (pattern.test(haystack)) return CATEGORIES[key];
+    if (!pattern.test(haystack)) continue;
+    // Un «bilancio delle vittime» senza un vero contesto di conti non è
+    // Economia: meglio la categoria successiva o il fallback generico.
+    if (key === 'economy' && CASUALTY_BALANCE.test(haystack) && !BUDGET_CONTEXT.test(haystack)) continue;
+    return CATEGORIES[key];
   }
   return CATEGORIES.politics;
 }
 
 export function dispatchCategoryLabel(key: DispatchCategory): string {
   return CATEGORIES[key].label;
+}
+
+/**
+ * Evidenza unica di lista e articolo: titolo e corpo dello **stesso** record.
+ * Usare questa funzione in entrambe le superfici evita che una riga mostri una
+ * categoria e l'articolo aperto ne mostri un'altra.
+ */
+export function classifyFeedDispatch(
+  item: { text?: string; detail?: string },
+): DispatchCategoryInfo {
+  return classifyDispatch(item.text, item.detail);
 }

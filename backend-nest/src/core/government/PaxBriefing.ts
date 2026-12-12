@@ -33,7 +33,7 @@ export function advisorBriefingEngine(env: NodeJS.ProcessEnv = process.env): Adv
   return String(env.ADVISOR_BRIEFING_ENGINE ?? '').trim().toLocaleLowerCase('it') === 'legacy' ? 'legacy' : 'pax';
 }
 
-/** Tetto tecnico di sicurezza del parser, non una quota da riempire. */
+/** Tetto del parser e della memoria per risposte legacy o sopra il limite del prompt (nove). */
 export const MAX_PAX_SITUATIONS = 12;
 
 /** Riassunto compatto del briefing, persistito sul gioco (§5.4). */
@@ -93,9 +93,35 @@ function section(title: string, body: string | null | undefined): string {
   return content ? `[${title}]\n${content}` : '';
 }
 
+/**
+ * Un filone è estraneo solo quando `parties` lo dichiara **esplicitamente** e
+ * la polity del giocatore non è tra le parti. `snapshot.storylines` è già la
+ * proiezione scoped del giocatore: `parties` è un metadato opzionale, e la sua
+ * assenza non è una prova di estraneità.
+ */
+function explicitlyUnrelatedStoryline(storyline: { parties?: readonly string[] }, polityId: string): boolean {
+  return Array.isArray(storyline.parties)
+    && storyline.parties.length > 0
+    && !storyline.parties.includes(polityId);
+}
+
+/** I filoni dello snapshot che non sono esplicitamente di un altro paese. */
+function playerStorylines(snapshot: VerifiedWorldSnapshot) {
+  return (snapshot.storylines ?? []).filter(storyline => !explicitlyUnrelatedStoryline(storyline, snapshot.polityId));
+}
+
 /** Solo gli allarmi che meritano una vicenda: importanza ≥ 2, mai le decisioni. */
 export function paxBriefingAlerts(snapshot: VerifiedWorldSnapshot): string[] {
+  const unrelatedStorylineIds = new Set((snapshot.storylines ?? [])
+    .filter(storyline => explicitlyUnrelatedStoryline(storyline, snapshot.polityId))
+    .map(storyline => storyline.id));
   return buildRealitySignals(snapshot)
+    .filter(signal => {
+      // Un filone esplicitamente di un paese terzo non è un'allerta del
+      // giocatore: resta nel mondo e nella Cronaca, ma non apre una questione.
+      const storylineRefs = signal.sourceRefs.filter(ref => ref.startsWith('storylines.'));
+      return !storylineRefs.some(ref => unrelatedStorylineIds.has(ref.slice('storylines.'.length)));
+    })
     .filter(signal => signal.importance >= 2 && signal.domain !== 'decision')
     .map(signal => `- ${signal.title ?? signal.subject ?? signal.domain}: ${signal.reason}`);
 }
@@ -111,7 +137,12 @@ function withoutHeader(rendered: string | undefined): string | undefined {
  * vecchio percorso, che D1 esclude dal briefing `pax`.
  */
 function storylineLines(snapshot: VerifiedWorldSnapshot): string | undefined {
-  const rendered = withoutHeader(renderPlayerStorylines(snapshot));
+  // `snapshot.storylines` è già la proiezione H07 dei filoni del giocatore.
+  // Non si richiede `parties` (metadato opzionale): si esclude solo un filone
+  // che dichiara esplicitamente altre parti e non il giocatore.
+  const storylines = playerStorylines(snapshot);
+  if (!storylines.length) return undefined;
+  const rendered = withoutHeader(renderPlayerStorylines({ ...snapshot, storylines }));
   if (!rendered) return undefined;
   const lines = rendered.split('\n').filter(line => /^\s*(?:-|Direzione:)/.test(line))
     .map(line => line.replace(/^-\s*\[storyline:[^\]]+\]\s*/, '- '));
@@ -143,12 +174,14 @@ export function buildPaxBriefingPrompt(input: PaxBriefingInput): string {
     section('Il tuo ruolo', `Il tuo compito è offrire un ventaglio ampio di mosse da considerare, e magari intraprendere, che aiutino il capo di Stato e la sua politia nei loro obiettivi, nelle campagne in corso e nelle preoccupazioni immediate.
 Parla come un uomo di Stato al suo sovrano: concreto, immerso nel mondo, mai generico. Ogni riferimento a luoghi, regioni, politie e forze usa i nomi della mappa e dello stato del paese qui sotto.`),
 
-    section('Procedura', `1. Individua da sei a nove «questioni da sorvegliare» che il capo di Stato deve tenere d'occhio e controllare: una ribellione che monta e va sedata o schiacciata, una questione economica, i rapporti o il conflitto con altre politie, gli affari interni, qualunque cosa conti davvero per lui.
-2. Alcune riguardano gli obiettivi che il capo di Stato persegue: li ricavi dalle sue azioni e dagli atti che ha già firmato.
-3. La maggior parte nasce dalla cronologia e dalla storia della partita. All'inizio della partita (primo turno, nessun evento alle spalle) la fonte principale è la premessa del preset: racconta quel punto di partenza, non un passato inventato.
-4. Continuità: se qui sotto trovi le situazioni del briefing precedente, prosegui, aggiorna o chiudi quei filoni alla luce di ciò che è successo. Non riproporre identica una situazione che gli eventi hanno superato e non riproporre come da decidere un atto già firmato.
-5. Ogni questione diventa una situazione con da due a cinque mosse concrete tra cui il capo di Stato può scegliere. Il clic su una mossa la prepara, non la esegue: scrivi l'ordine, non l'esito.
-6. Gli allarmi gravi del motore non sono un elenco tecnico: ogni allerta grave deve diventare una delle situazioni, raccontata come vicenda politica con i suoi luoghi e i suoi attori.`),
+    section('Procedura', `1. Individua fino a nove «questioni da sorvegliare» che il capo di Stato deve tenere d'occhio e controllare: una ribellione che monta e va sedata o schiacciata, una questione economica, i rapporti o il conflitto con altre politie, gli affari interni, qualunque cosa conti davvero per lui.
+2. Ogni questione deve riguardare ${polity}, la politia che il capo di Stato guida: i suoi interessi, le sue forze, le sue decisioni, le sue regioni. Uno sviluppo estero entra solo se ha un nesso esplicito con ${polity} — la nomina, un suo confine, un alleato o un nemico dichiarato, una sua azione — e non perché compare nella cronaca del mondo. Non aprire questioni su paesi terzi privi di quel nesso.
+3. Alcune riguardano gli obiettivi che il capo di Stato persegue: li ricavi dalle sue azioni e dagli atti che ha già firmato.
+4. La maggior parte nasce dalla cronologia e dalla storia della partita. All'inizio della partita (primo turno, nessun evento alle spalle) la fonte principale è la premessa del preset: racconta quel punto di partenza, non un passato inventato.
+5. Continuità: se qui sotto trovi le situazioni del briefing precedente, prosegui, aggiorna o chiudi quei filoni alla luce di ciò che è successo. Non riproporre identica una situazione che gli eventi hanno superato e non riproporre come da decidere un atto già firmato.
+6. Ogni questione diventa una situazione con da due a cinque mosse concrete tra cui il capo di Stato può scegliere. Il clic su una mossa la prepara, non la esegue: scrivi l'ordine, non l'esito.
+7. Gli allarmi gravi del motore non sono un elenco tecnico: ogni allerta grave deve diventare una delle situazioni, raccontata come vicenda politica con i suoi luoghi e i suoi attori.
+8. La selezione è finita: non superare le nove situazioni. Se i fatti pertinenti sono meno, proponi meno situazioni invece di riempire con paesi terzi o con questioni inventate; il numero delle questioni non è una quota da raggiungere.`),
 
     section('Forma', `- Titolo della situazione: una frase o meno, concreta («Prevenire un colpo di Stato», «Una minaccia che sale a est»).
 - Descrizione: 2–3 frasi, 15–25 parole, che spiegano la causa e il contesto. **Il limite di 25 parole è importante: non superarlo.**

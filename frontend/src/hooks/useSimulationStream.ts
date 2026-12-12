@@ -16,15 +16,16 @@
  * Feed, playback e timeline sono hook con stato proprio: qui ricevono i loro
  * valori dall'unica istanza creata in `App`, mai da una seconda chiamata.
  */
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { chatsApi, gameApi } from '../services/api';
 import type { GameEnding } from '../services/api';
 import { normalizeWorldEventPayload } from '../services/dispatches';
-import { useSSE } from '../services/sse';
+import { useSSE, type SSEScope } from '../services/sse';
 import { useChatStore, useGameStore } from '../stores';
 import { useSimulationStore } from '../stores/simulationRuntime';
 import { useToast } from '../components/ui/ToastProvider';
 import { clearPausedRun, isClosedSimulationRunStatus } from './pausedSimulation';
+import { mergeConfirmedFeed, normalizeDispatchHeadline, stableDispatchId, streamEventPosition } from './feedIntegration';
 
 /** GET di riconciliazione per una pausa senza lettore né turno SSE noto: il
  *  fallback c'è, ma non diventa un polling senza fine. */
@@ -85,6 +86,15 @@ export function useSimulationStream({
   const activeSimulationIdRef = useRef<string | undefined>();
   const streamedEventCountRef = useRef(0);
   const hiddenPauseProbeRef = useRef<{ runId: string; attempts: number } | null>(null);
+
+  // Identità del ramo corrente: un restore cambia ramo senza cambiare gioco.
+  // La sottoscrizione si rilega al nuovo ramo e gli handler della vecchia
+  // EventSource non pubblicano più nulla (review A).
+  const liveBranchId = useSimulationStore(state => state.state?.branchId ?? null);
+  const currentSseScope = useCallback((): SSEScope | null => {
+    const live = useSimulationStore.getState().state;
+    return live ? { gameId: live.gameId, branchId: live.branchId } : null;
+  }, []);
 
   useSSE(gameId, {
     onTurnStart: (data) => {
@@ -312,24 +322,37 @@ export function useSimulationStream({
         pushFeed('Nessun ulteriore sviluppo viene confermato nel periodo. Avanza di nuovo per proseguire la cronaca.', 'world', data.newDate);
       }
 
-      // Il feed: gli eventi «live» di questo turno diventano eventi definitivi
+      // Il feed: gli eventi «live» di questo turno diventano eventi definitivi.
+      // Stesso scrittore della proiezione: le anteprime sono sostituite, gli ID
+      // canonici non si duplicano e un contenuto equivalente già letto resta
+      // letto (nessun nuovo avviso, nessun riavvolgimento).
+      // A5: senza ID canonico il ripiego usa la posizione stabile del turno
+      // **solo quando manca il corpo**. Stesso titolo, stesso mese e nessun
+      // dettaglio rendono due resoconti identici al contenuto: senza posizione
+      // il secondo veniva scartato come copia del primo. Col corpo l'ID resta
+      // quello di sempre (autorità della timeline invariata), e un replay dello
+      // stesso turno riproduce comunque la stessa posizione.
       setFeedItems(prev => {
-        const keep = prev.filter(i => i.kind !== 'live');
-        const next = [...keep];
-        for (const [index, ev] of (data?.events || []).entries()) {
-          const eventId = data?.eventDetails?.[index]?.id;
-          const id = eventId ? `tl-${eventId}` : `tc-${Date.now()}-${index}`;
-          if (next.some(item => item.id === id)) continue;
-          next.push({
-            id,
-            date: data?.eventDetails?.[index]?.date || data?.newDate,
-            text: ev,
-            detail: data?.eventDetails?.[index]?.detail || data?.narration,
-            kind: 'world',
-            actionText: actionTextFor(data?.eventDetails?.[index]?.sourceActionIds),
-          });
-        }
-        return next.length > 120 ? next.slice(next.length - 120) : next;
+        const confirmed = (data?.events || []).map((ev: string, index: number) => {
+          const detail = data?.eventDetails?.[index];
+          const text = normalizeDispatchHeadline(ev);
+          const date = detail?.date || data?.newDate;
+          const body = detail?.detail || data?.narration;
+          return {
+            id: detail?.id
+              ? `tl-${detail.id}`
+              : stableDispatchId(
+                { id: '', text, detail: body, date },
+                body ? '' : streamEventPosition(data?.turn ?? data?.newTurn, index),
+              ),
+            date,
+            text,
+            detail: body,
+            kind: 'world' as const,
+            actionText: actionTextFor(detail?.sourceActionIds),
+          };
+        });
+        return mergeConfirmedFeed(prev, confirmed);
       });
 
       // Add to history
@@ -377,7 +400,7 @@ export function useSimulationStream({
       // Il job HTTP asincrono resta autorevole anche se il proxy interrompe
       // temporaneamente SSE: non nascondere il progresso né sbloccare Avanza.
     },
-  });
+  }, { branchId: liveBranchId, currentScope: currentSseScope });
 
   // F06 passo 6: se SSE cade, il polling del run recupera i checkpoint già
   // commessi: gli eventi vanno allo stesso reducer (la dedup per eventId rende

@@ -54,6 +54,19 @@ describe('WS-GAME-OPENING — deriveGameOpening', () => {
     expect(opening.entryPoints.map(point => point.id)).toEqual(['orders', 'map', 'advisor']);
   });
 
+  it('preferisce il nome di presentazione senza la data di generazione (Task D)', () => {
+    const opening = deriveGameOpening({
+      ...input,
+      world: {
+        name: 'Millennium Dawn — 2000 - 12/11/2026',
+        displayName: 'Millennium Dawn — 2000',
+        basePrompt: 'PRESET_MARKER_WORLD.',
+      },
+    });
+    expect(opening.world.name).toBe('Millennium Dawn — 2000');
+    expect(opening.world.name).not.toContain('12/11/2026');
+  });
+
   it('il mondo viene dal preset, non da conoscenza generica: nessun testo se il preset manca', () => {
     const opening = deriveGameOpening({ ...input, world: { name: 'X', basePrompt: '' } });
     expect(opening.world.narrative.worldOrder).toBe('');
@@ -174,6 +187,16 @@ describe('WS-GAME-OPENING — deriveGameOpening', () => {
     expect(rankWorldFacts(facts, 3)).toEqual(cards);
     const twenty = Array.from({ length: 20 }, (_, i) => ({ id: `x${i}`, severity: 'info', label: `n${i}` })) as never;
     expect(rankWorldFacts(twenty, 3)).toHaveLength(3);
+  });
+
+  it('Task D2: conserva i fatti del giocatore e ignora l’ID tecnico come nesso', () => {
+    const facts = [
+      { id: 'world-feed-ITA', severity: 'warning', label: 'Lo statuto di Gerusalemme', detail: 'Diplomazia' },
+      { id: 'world-feed-own', severity: 'critical', label: 'Rivolta nelle campagne del nord', playerRelated: true },
+      { id: 'world-feed-fra', severity: 'info', label: 'La Francia mobilita truppe al confine con l’Italia', detail: 'Scontri' },
+    ] as never;
+    const cards = rankWorldFacts(facts, 3, { playerPolityId: 'ITA', playerPolityName: 'Italia' });
+    expect(cards.map(card => card.id)).toEqual(['world-feed-own', 'world-feed-fra']);
   });
 
   it('I5: OpeningSituationCard cambia solo la forma, severity e ordine invariati', () => {

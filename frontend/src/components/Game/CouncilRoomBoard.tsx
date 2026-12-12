@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from 'react';
 import { councilOpenQuestions, councilMeasureValue, type CouncilPosition, type CouncilRoomState } from './councilRoom';
 import { seatSpeaker } from './councilMeeting';
+import { formatDateNumeric } from '../../utils/format';
 import {
   activeProposal, MEASURE_SOURCE_LABEL, MEASURE_STATUS_LABEL, type DecisionMeasure,
 } from './decisionWorkspace';
@@ -121,7 +122,7 @@ export function CouncilRoomBoard({
         <section className="council-board-section council-board-follow-up" aria-label="RAPPORTO" data-pressure-id={room.sourceFollowUp.pressureId}>
           <h3>RAPPORTO</h3>
           <p className="council-board-situation-title">{room.sourceFollowUp.label}</p>
-          <p className="council-board-situation-meta">Relatore: {seatSpeaker(room.sourceFollowUp.owner)} · previsto per {room.sourceFollowUp.dueDate}</p>
+          <p className="council-board-situation-meta">Relatore: {seatSpeaker(room.sourceFollowUp.owner)} · previsto per {formatDateNumeric(room.sourceFollowUp.dueDate) || room.sourceFollowUp.dueDate}</p>
           {room.sourceFollowUp.outcome.length > 0 && (
             <ul className="council-board-situation-facts">
               {room.sourceFollowUp.outcome.map(fact => <li key={fact}>{fact}</li>)}
@@ -174,7 +175,7 @@ export function CouncilRoomBoard({
       <section className="council-board-section council-board-question" aria-label="QUESTIONE" data-issue-id={room.sourceIssue?.id} data-origin={room.sourceIssue?.origin}>
         <h3>QUESTIONE</h3>
         <p>{room.sourceIssue?.title || room.topic || room.sharedBoard.objective || room.sharedBoard.problem || 'Questione da definire con il Presidente.'}</p>
-        {room.sourceIssue && <p className="council-board-provenance">Origine: {({ advisor: 'Primo Consulente', president: 'Presidente', minister: 'Ministro', event: 'Evento', 'follow-up': 'Rapporto' })[room.sourceIssue.origin]} · {room.sourceIssue.createdDate}</p>}
+        {room.sourceIssue && <p className="council-board-provenance">Origine: {({ advisor: 'Primo Consulente', president: 'Presidente', minister: 'Ministro', event: 'Evento', 'follow-up': 'Rapporto' })[room.sourceIssue.origin]} · {formatDateNumeric(room.sourceIssue.createdDate) || room.sourceIssue.createdDate}</p>}
       </section>
       {room.sourceIssue && <>
         <section className="council-board-section council-board-verified-facts" aria-label="FATTI VERIFICATI">

@@ -17,6 +17,8 @@ export interface WorldFact {
   severity: WorldSeverity;
   label: string;
   detail?: string;
+  /** Prova esplicita che il fatto tocca il giocatore: regione posseduta o ordine suo. */
+  playerRelated?: boolean;
 }
 
 export interface WorldPresenceInput {
@@ -26,8 +28,17 @@ export interface WorldPresenceInput {
   playerPolityId: string;
   /** Matrice relazioni `da → verso → tipo`, se già disponibile. */
   relationships?: Record<string, Record<string, string>> | null;
-  /** Dispacci recenti: testo e regioni toccate. */
-  feedItems?: ReadonlyArray<{ id: string; text: string; detail?: string; regionIds?: string[] }>;
+  /** Dispacci recenti: testo, regioni toccate e ordine del giocatore da cui nascono. */
+  feedItems?: ReadonlyArray<{
+    id: string;
+    text: string;
+    detail?: string;
+    regionIds?: string[];
+    /** ID degli ordini del giocatore collegati dal motore: prova esplicita. */
+    sourceActionIds?: readonly string[];
+    /** Testo già risolto dello stesso ordine, quando gli ID non sono più in coda. */
+    actionText?: string;
+  }>;
   /** Quanti dispacci considerare (i più recenti). */
   limit?: number;
 }
@@ -71,11 +82,19 @@ export function deriveWorldPresence(input: WorldPresenceInput): WorldPresence {
   for (const item of newest) {
     const category = classifyDispatch(item.text, item.detail);
     if (category.key !== 'war' && category.key !== 'diplomacy') continue;
+    // La pertinenza si prova qui, dove esistono le regioni del mondo:
+    //  - una regione toccata è del giocatore (regionIds → owner);
+    //  - oppure il dispaccio nasce da un suo ordine (sourceActionId/testo già risolto).
+    // Senza una di queste prove non si inventa una partecipazione.
+    const playerRelated = (item.regionIds ?? []).some(id => byId.get(id)?.owner === input.playerPolityId)
+      || (item.sourceActionIds?.length ?? 0) > 0
+      || Boolean(item.actionText?.trim());
     const fact: WorldFact = {
       id: `world-feed-${item.id}`,
       severity: category.key === 'war' ? 'warning' : 'info',
       label: item.text,
       detail: category.label,
+      ...(playerRelated ? { playerRelated: true } : {}),
     };
     if (category.key === 'war') warFacts.push(fact);
     else diplomacyFacts.push(fact);

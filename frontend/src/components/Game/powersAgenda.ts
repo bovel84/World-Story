@@ -6,6 +6,7 @@
  * solo le parole e i toni: nessuna stima, nessuna strategia inventata dal client.
  */
 import type { PowerAgenda, StrategicObjective } from '../../services/api';
+import { playerLinkedText } from './playerRelevance';
 
 export type AgendaTone = 'critical' | 'warning' | 'neutral' | 'positive';
 
@@ -88,13 +89,36 @@ export function agendaBriefingDetail(power: PowerAgenda): string {
   return `${top.description} · ${objectiveSummary(top)} · motivo: ${top.reason}`;
 }
 
+export interface AgendaSelectionOptions {
+  /** Nel briefing entra solo un'agenda che nomina il paese giocato. */
+  requirePlayerLink?: boolean;
+  /** Nome mostrato del paese, per riconoscere il nesso esplicito. */
+  playerPolityName?: string | null;
+}
+
 /** La potenza con la strategia più urgente, se ne ha una decisiva. */
 export function mostUrgentAgenda(
   agenda: { powers?: PowerAgenda[] | null } | null | undefined,
   playerPolityId?: string | null,
+  options: AgendaSelectionOptions = {},
 ): PowerAgenda | null {
+  const playerContext = { playerPolityId, playerPolityName: options.playerPolityName };
+  const linked = (objective: StrategicObjective): boolean =>
+    playerLinkedText(`${objective.description} ${objective.reason}`, playerContext);
   const scored = agendasWithObjectives(agenda, playerPolityId)
-    .map(power => ({ power, top: Math.max(0, ...power.objectives.map(item => item.priority)) }))
+    .map(power => {
+      // Con `requirePlayerLink` la riga deve mostrare lo STESSO obiettivo che ha
+      // superato il filtro: si restringe la potenza ai soli obiettivi pertinenti,
+      // così selezione e dettaglio non divergono. Senza un nesso decisivo la
+      // potenza non apre la riga con un terzo obiettivo estraneo.
+      const objectives = options.requirePlayerLink ? power.objectives.filter(linked) : power.objectives;
+      if (objectives.length === 0) return null;
+      return {
+        power: objectives === power.objectives ? power : { ...power, objectives },
+        top: Math.max(0, ...objectives.map(item => item.priority)),
+      };
+    })
+    .filter((entry): entry is { power: PowerAgenda; top: number } => entry !== null)
     .filter(entry => entry.top >= 3)
     .sort((a, b) => b.top - a.top || a.power.name.localeCompare(b.power.name));
   return scored[0]?.power ?? null;

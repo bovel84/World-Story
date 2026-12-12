@@ -161,6 +161,76 @@ describe('LW01 — deriveStrategicBriefing', () => {
   });
 });
 
+describe('Task D — pertinenza al paese giocato', () => {
+  const agenda = (name: string, polityId: string, description: string) => ({
+    powers: [{
+      polityId,
+      name,
+      objectives: [{
+        id: `${polityId}:1`, description, type: 'x', priority: 3, progress: 20,
+        since: '2000-01-01', reviewDate: '2000-06-01', reason: 'interesse dichiarato',
+      }],
+    }],
+  });
+
+  it('non duplica il prefisso «Rischio» della crisi', () => {
+    const b = deriveStrategicBriefing({ crisis: crisis('watch') });
+    const risk = b.items.find(item => item.id === 'crisis-revolt');
+    expect(risk?.label).toBe('Rischio di rivolta');
+    expect(risk?.label).not.toMatch(/Rischio: Rischio/i);
+  });
+
+  it('tiene l’agenda estera solo se un obiettivo nomina il paese giocato', () => {
+    const foreign = deriveStrategicBriefing({
+      strategicAgenda: agenda('Arabia Saudita', 'SAU', 'Estendere l’influenza nella penisola'),
+      playerPolityId: 'ITA',
+      playerPolityName: 'Italia',
+    });
+    expect(foreign.items.map(item => item.id)).not.toContain('agenda-SAU');
+
+    const relevant = deriveStrategicBriefing({
+      strategicAgenda: agenda('Francia', 'FRA', 'Contenere l’Italia nel Mediterraneo'),
+      playerPolityId: 'ITA',
+      playerPolityName: 'Italia',
+    });
+    expect(relevant.items.map(item => item.id)).toContain('agenda-FRA');
+  });
+
+  it('tiene i fatti del mondo solo con un nesso esplicito al paese giocato', () => {
+    const foreign = deriveStrategicBriefing({
+      worldFacts: [{ id: 'world-feed-gerusalemme', severity: 'info', label: 'Lo statuto di Gerusalemme', detail: 'Diplomazia' }],
+      playerPolityId: 'ITA',
+      playerPolityName: 'Italia',
+    });
+    expect(foreign.items.map(item => item.id)).not.toContain('world-feed-gerusalemme');
+
+    const relevant = deriveStrategicBriefing({
+      worldFacts: [{ id: 'world-feed-confine', severity: 'warning', label: 'La Francia mobilita truppe al confine con l’Italia', detail: 'Scontri' }],
+      playerPolityId: 'ITA',
+      playerPolityName: 'Italia',
+    });
+    expect(relevant.items.map(item => item.id)).toContain('world-feed-confine');
+  });
+
+  it('conserva i fatti del proprio paese e non usa l’ID tecnico come prova', () => {
+    const own = deriveStrategicBriefing({
+      worldFacts: [{ id: 'world-feed-own', severity: 'warning', label: 'Rivolta nelle campagne del nord', playerRelated: true }],
+      playerPolityId: 'ITA',
+      playerPolityName: 'Italia',
+    });
+    expect(own.items.map(item => item.id)).toContain('world-feed-own');
+
+    // L'ID è un identificatore tecnico: da solo non rende pertinente un fatto
+    // di un paese terzo (il testo non nomina l'Italia).
+    const technicalOnly = deriveStrategicBriefing({
+      worldFacts: [{ id: 'world-feed-ITA', severity: 'info', label: 'Lo statuto di Gerusalemme', detail: 'Diplomazia' }],
+      playerPolityId: 'ITA',
+      playerPolityName: 'Italia',
+    });
+    expect(technicalOnly.items.map(item => item.id)).not.toContain('world-feed-ITA');
+  });
+});
+
 describe('LW06.1 — compactBriefing (MIGLIORIA 1)', () => {
   it('mostra solo le voci azionabili e rispetta il limite', () => {
     const briefing = deriveStrategicBriefing({

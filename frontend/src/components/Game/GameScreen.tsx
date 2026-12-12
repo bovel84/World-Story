@@ -392,13 +392,14 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
     // GAMEPLAY-LONG: una riga sulla strategia più urgente fra le potenze.
     strategicAgenda: nation.strategicAgenda,
     playerPolityId,
+    playerPolityName: nationalName,
     commitments: nation.commitments,
     today: currentGame?.currentDate || '',
   }), [
     nationalAccount, nation.nationalResources, nation.nationalCrisis, nation.nationalPressures,
     timeline.ongoingProcesses, nation.mandateDecisions, nation.maintenanceObligations,
     nation.nationalGovernment, nation.nationalFiscalPolicy, worldFacts,
-    nation.strategicAgenda, playerPolityId, nation.commitments, currentGame?.currentDate,
+    nation.strategicAgenda, playerPolityId, nationalName, nation.commitments, currentGame?.currentDate,
   ]);
 
   // WS-GAME-OPENING — la narrativa del server (prologo + voci del consiglio),
@@ -410,6 +411,7 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
     world: currentWorld
       ? {
           name: currentWorld.name,
+          displayName: currentWorld.displayName ?? null,
           basePrompt: currentWorld.basePrompt ?? null,
           simulationRules: currentWorld.simulationRules ?? null,
         }
@@ -432,7 +434,7 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
     cabinetAddresses: cabinet?.addresses ?? null,
     items: briefing.items,
   }, { compact: openingCompact }), [
-    currentWorld?.name, currentWorld?.basePrompt, currentWorld?.simulationRules, currentGame?.currentDate, nationalName, nationalAccount,
+    currentWorld?.name, currentWorld?.displayName, currentWorld?.basePrompt, currentWorld?.simulationRules, currentGame?.currentDate, nationalName, nationalAccount,
     nation.nationalCrisis, nation.nationalGovernment, nation.relationships, nation.relationshipNames,
     nation.strategicAgenda, worldFacts, nation.nationalResources, playerPolityId,
     openingNarrative?.council, openingNarrative?.world?.narrative, openingNarrative?.nation?.framing, openingNarrative?.nation?.questions,
@@ -555,7 +557,7 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
       hud={
         <>
           <HudBar
-            worldName={currentWorld?.name || ''}
+            worldName={currentWorld?.displayName || currentWorld?.name || ''}
             turn={currentGame?.currentTurn || 1}
             // N08: la HUD non inventa una data. Il fallback era «1951-01-01», e
             // in uno scenario del 1815 o del 2026 mostrava per un istante il
@@ -618,6 +620,7 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
                 feed.dismissNews(false);
                 openModule('news');
               }}
+              onRead={feed.markFeedRead}
               playerPolityName={nationalName}
               locationLabel={eventLocation?.label}
             />
@@ -765,6 +768,7 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
             maintenanceObligations={nation.maintenanceObligations}
             onAcknowledgeMandateDecision={nation.acknowledgeMandateDecision}
             feedItems={feed.feedItems}
+            unreadFeedCount={feed.unreadFeedCount}
             onFocusRegion={(regionId) => {
               // G4-C / MAP P4: selezione e inspector condividono lo stesso ID.
               selectRegionContext(regionId);

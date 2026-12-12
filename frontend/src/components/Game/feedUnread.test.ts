@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countUnread, markAllRead, markItemRead } from './feedUnread';
+import { countUnread, markAllRead, markItemRead, reconcileFeedReads } from './feedUnread';
 
 describe('feedUnread — dispacci nuovi vs letti', () => {
   const items = [
@@ -29,5 +29,97 @@ describe('feedUnread — dispacci nuovi vs letti', () => {
     expect(next).not.toBe(items);
     // Già tutti letti: stessa referenza, nessun aggiornamento.
     expect(markAllRead(next)).toBe(next);
+  });
+});
+
+describe('feedUnread — copie equivalenti, varianti e idratazione', () => {
+  const copiesAndVariant = [
+    { id: 'a', text: 'Titolo', detail: 'Corpo', date: '2000-01-11' },
+    { id: 'b', text: 'TITOLO!', detail: 'corpo', date: '2000-01-12' },
+    { id: 'c', text: 'Titolo', detail: 'Altro corpo', date: '2000-01-12' },
+  ];
+
+  it('aprendo un contenuto segna lette tutte le copie equivalenti, non le varianti distinte', () => {
+    const next = markItemRead(copiesAndVariant, 'a');
+    expect(next.map(i => i.read)).toEqual([true, true, undefined]);
+    // Una sola voce visiva resta da leggere: la variante distinta.
+    expect(countUnread(next)).toBe(1);
+  });
+
+  it('conta una copia equivalente una volta sola e ogni variante distinta come voce', () => {
+    const groupsCopiesOnly = copiesAndVariant.slice(0, 2);
+    expect(countUnread(groupsCopiesOnly)).toBe(1);
+    // Due varianti distinte ancora da leggere sono due voci visibili, non una.
+    expect(countUnread(copiesAndVariant)).toBe(2);
+    expect(countUnread([])).toBe(0);
+  });
+
+  it('aprendo una variante resta da leggere solo l’altra', () => {
+    const next = markItemRead(copiesAndVariant, 'c');
+    expect(next.map(i => i.read)).toEqual([undefined, undefined, true]);
+    expect(countUnread(next)).toBe(1);
+  });
+
+  it('due record con corpo vuoto non si marcano letti insieme senza prova di copia', () => {
+    const emptyBodies = [
+      { id: 'a', text: 'Titolo', detail: '', date: '2000-01-11' },
+      { id: 'b', text: 'Titolo', detail: '', date: '2000-01-11' },
+    ];
+    const next = markItemRead(emptyBodies, 'a');
+    expect(next.map(i => i.read)).toEqual([true, undefined]);
+    expect(countUnread(next)).toBe(1);
+  });
+
+  it('«Segna tutti» è un atto esplicito e marca anche le varianti distinte', () => {
+    const next = markAllRead(copiesAndVariant);
+    expect(next.map(i => i.read)).toEqual([true, true, true]);
+    expect(countUnread(next)).toBe(0);
+  });
+
+  it('idrata la timeline preservando letture e alias senza riattivare copie note', () => {
+    const previous = [
+      {
+        id: 'tl-1',
+        text: 'Bilancio 2000 in disavanzo',
+        detail: 'Il Tesoro copre il disavanzo.',
+        date: '2000-01-11',
+        read: true,
+      },
+    ];
+    const incoming = [
+      {
+        id: 'tl-1',
+        text: 'Bilancio 2000 in disavanzo',
+        detail: 'Il Tesoro copre il disavanzo.',
+        date: '2000-01-11',
+        read: false,
+      },
+      {
+        id: 'tl-2',
+        text: 'BILANCIO 2000 IN DISAVANZO!',
+        detail: 'Il Tesoro copre il disavanzo.',
+        date: '2000-01-12',
+        read: false,
+      },
+      {
+        id: 'tl-3',
+        text: 'Bilancio 2000 in disavanzo',
+        detail: 'Una variante sostanziale con nuovi dati.',
+        date: '2000-01-18',
+        read: false,
+      },
+    ];
+
+    const next = reconcileFeedReads(previous, incoming);
+    expect(next.map(i => i.read)).toEqual([true, true, false]);
+    // La nuova variante distinta non viene dedotta letta.
+    expect(countUnread(next)).toBe(1);
+  });
+
+  it('idrata senza cambiare la referenza quando non c’è nulla da preservare', () => {
+    const incoming = [
+      { id: 'x', text: 'Titolo', detail: 'Corpo', date: '2000-01-11', read: false },
+    ];
+    expect(reconcileFeedReads([], incoming)).toBe(incoming);
   });
 });

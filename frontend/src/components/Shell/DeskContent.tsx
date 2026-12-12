@@ -87,6 +87,8 @@ interface DeskContentProps {
   maintenanceObligations: Array<{ facilityId: string; typeId: string; typeName: string; regionId: string; operational: boolean; resourceId: string; baseUnits: string; periodDays: number; available: string; sufficient: boolean; shortfall: string }>;
   onAcknowledgeMandateDecision: (mandateId: string, kind: string) => Promise<void>;
   feedItems: any[];
+  /** Conteggio da leggere derivato da `useFeed`: stessa fonte di HUD e rail. */
+  unreadFeedCount?: number;
   /** G4-C: seleziona una regione sulla mappa (da «Mostra sulla mappa»). */
   onFocusRegion: (regionId: string) => void;
   /** Segna un dispaccio come letto all'apertura dell'articolo. */
@@ -147,6 +149,7 @@ export function DeskContent({
   maintenanceObligations,
   onAcknowledgeMandateDecision,
   feedItems,
+  unreadFeedCount,
   onFocusRegion,
   onMarkFeedRead,
   onMarkAllFeedRead,
@@ -181,6 +184,7 @@ export function DeskContent({
         <button type="button" className="desk-close-x" onClick={closeModule} aria-label="Chiudi notizie" title="Chiudi">✕</button>
         <EventFeed
           items={feedItems}
+          unreadCount={unreadFeedCount}
           processing={isProcessingTurn}
           focusedRegionName={currentRegion?.name}
           onFocusRegion={onFocusRegion}

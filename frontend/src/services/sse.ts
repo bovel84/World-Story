@@ -7,6 +7,9 @@
 import { useEffect, useRef, useCallback } from 'react';
 import type { WorldEventPayload } from './dispatches';
 import { withOwnerToken } from './ownerToken';
+import { sseScopeAllows, type SSEScope } from './sseScope';
+
+export type { SSEScope } from './sseScope';
 
 export interface SSEEvent {
   type: string;
@@ -76,11 +79,21 @@ interface UseSSEOptions {
   onGameOver?: (data: { ending: any; turn?: number; date?: string }) => void;
 }
 
-export function useSSE(gameId: string | null, options: UseSSEOptions) {
+export interface SSEScopeBinding {
+  /** Ramo a cui questa connessione è legata; `null` finché non è noto. */
+  branchId?: string | null;
+  /** Proprietario vivo dell'interfaccia; `null` finché lo store non è pronto. */
+  currentScope: () => SSEScope | null;
+}
+
+export function useSSE(gameId: string | null, options: UseSSEOptions, binding?: SSEScopeBinding) {
   const eventSourceRef = useRef<EventSource | null>(null);
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const optionsRef = useRef(options);
   optionsRef.current = options;
+  const bindingRef = useRef(binding);
+  bindingRef.current = binding;
+  const boundBranchId = binding?.branchId ?? null;
 
   const connect = useCallback(() => {
     if (!gameId) return;
@@ -98,20 +111,41 @@ export function useSSE(gameId: string | null, options: UseSSEOptions) {
     const eventSource = new EventSource(url);
     eventSourceRef.current = eventSource;
 
+    // Il gioco e il ramo sono congelati alla connessione: un evento che arriva
+    // dopo un restore (ramo nuovo) appartiene a un mondo abbandonato e non
+    // può pubblicare notizie, lettori o pause. Vale anche per la vecchia
+    // EventSource già chiusa: solo quella corrente pubblica.
+    const boundScope: SSEScope = { gameId, branchId: boundBranchId };
+    const canPublish = (): boolean => eventSourceRef.current === eventSource
+      && (!bindingRef.current || sseScopeAllows(boundScope, bindingRef.current.currentScope()));
+    const publish = (name: keyof UseSSEOptions, ...args: any[]): void => {
+      if (!canPublish()) return;
+      const handler = optionsRef.current[name] as ((...values: any[]) => void) | undefined;
+      handler?.(...args);
+    };
+
     eventSource.onopen = () => {
+      if (!canPublish()) return;
       console.log('[SSE] Connected to game:', gameId);
-      optionsRef.current.onConnected?.();
+      publish('onConnected');
     };
 
     eventSource.onerror = (error) => {
+      if (eventSourceRef.current !== eventSource) return;
+      if (bindingRef.current && !sseScopeAllows(boundScope, bindingRef.current.currentScope())) {
+        eventSource.close();
+        return;
+      }
       console.error('[SSE] Error:', error);
-      optionsRef.current.onError?.(error);
+      publish('onError', error);
 
       // Reconnect after 5 seconds
       if (reconnectTimeoutRef.current) {
         clearTimeout(reconnectTimeoutRef.current);
       }
       reconnectTimeoutRef.current = setTimeout(() => {
+        // Una connessione sostituita o un ramo cambiato non riaprono nulla.
+        if (eventSourceRef.current !== eventSource) return;
         console.log('[SSE] Reconnecting...');
         connect();
       }, 5000);
@@ -126,7 +160,7 @@ export function useSSE(gameId: string | null, options: UseSSEOptions) {
       console.log('[SSE] Turn start:', e.data);
       try {
         const data = JSON.parse(e.data);
-        optionsRef.current.onTurnStart?.(data);
+        publish('onTurnStart', data);
       } catch (err) {
         console.error('[SSE] Failed to parse turn_start:', err);
       }
@@ -136,7 +170,7 @@ export function useSSE(gameId: string | null, options: UseSSEOptions) {
       console.log('[SSE] Turn complete:', e.data);
       try {
         const data = JSON.parse(e.data);
-        optionsRef.current.onTurnComplete?.(data);
+        publish('onTurnComplete', data);
       } catch (err) {
         console.error('[SSE] Failed to parse turn_complete:', err);
       }
@@ -145,7 +179,7 @@ export function useSSE(gameId: string | null, options: UseSSEOptions) {
     eventSource.addEventListener('world_event', (e) => {
       try {
         const data = JSON.parse(e.data);
-        optionsRef.current.onWorldEvent?.(data);
+        publish('onWorldEvent', data);
       } catch (err) {
         console.error('[SSE] Failed to parse world_event:', err);
       }
@@ -153,7 +187,7 @@ export function useSSE(gameId: string | null, options: UseSSEOptions) {
 
     eventSource.addEventListener('generating_narration', (e) => {
       console.log('[SSE] Generating narration:', e.data);
-      optionsRef.current.onGeneratingNarration?.({});
+      publish('onGeneratingNarration', {});
     });
 
     eventSource.addEventListener('processing_npcs_complete', (e) => {
@@ -167,7 +201,7 @@ export function useSSE(gameId: string | null, options: UseSSEOptions) {
     eventSource.addEventListener('llm_progress', (e) => {
       try {
         const data = JSON.parse(e.data);
-        optionsRef.current.onLLMProgress?.(data);
+        publish('onLLMProgress', data);
       } catch (err) {
         console.error('[SSE] Failed to parse llm_progress:', err);
       }
@@ -176,7 +210,7 @@ export function useSSE(gameId: string | null, options: UseSSEOptions) {
     eventSource.addEventListener('jump_event', (e) => {
       try {
         const data = JSON.parse(e.data);
-        optionsRef.current.onJumpEvent?.(data);
+        publish('onJumpEvent', data);
       } catch (err) {
         console.error('[SSE] Failed to parse jump_event:', err);
       }
@@ -185,7 +219,7 @@ export function useSSE(gameId: string | null, options: UseSSEOptions) {
     eventSource.addEventListener('action_voided', (e) => {
       try {
         const data = JSON.parse(e.data);
-        optionsRef.current.onActionVoided?.(data);
+        publish('onActionVoided', data);
       } catch (err) {
         console.error('[SSE] Failed to parse action_voided:', err);
       }
@@ -199,7 +233,7 @@ export function useSSE(gameId: string | null, options: UseSSEOptions) {
     eventSource.addEventListener('chat_message', (e) => {
       try {
         const data = JSON.parse(e.data);
-        optionsRef.current.onChatMessage?.(data);
+        publish('onChatMessage', data);
       } catch (err) {
         console.error('[SSE] Failed to parse chat_message:', err);
       }
@@ -208,7 +242,7 @@ export function useSSE(gameId: string | null, options: UseSSEOptions) {
     eventSource.addEventListener('advisor_proactive', (e) => {
       try {
         const data = JSON.parse(e.data);
-        optionsRef.current.onAdvisorProactive?.(data);
+        publish('onAdvisorProactive', data);
       } catch (err) {
         console.error('[SSE] Failed to parse advisor_proactive:', err);
       }
@@ -217,13 +251,13 @@ export function useSSE(gameId: string | null, options: UseSSEOptions) {
     eventSource.addEventListener('game_over', (e) => {
       try {
         const data = JSON.parse(e.data);
-        optionsRef.current.onGameOver?.(data);
+        publish('onGameOver', data);
       } catch (err) {
         console.error('[SSE] Failed to parse game_over:', err);
       }
     });
 
-  }, [gameId]);
+  }, [gameId, boundBranchId]);
 
   useEffect(() => {
     connect();

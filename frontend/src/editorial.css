@@ -1681,6 +1681,7 @@ button:disabled { cursor: not-allowed; opacity: .5; }
   text-align: right;
 }
 .order-register-signature-state { font: 400 12px/1.45 system-ui, sans-serif; color: #a8bdd8; }
+.order-register-signature-nation { font-weight: 700; }
 .order-register-signature-office { font: 700 13px/1.4 Georgia, serif; color: #f2f6ff; }
 .order-register-signature-date { font: 400 11px/1.4 ui-monospace, monospace; color: #7d8ea8; }
 

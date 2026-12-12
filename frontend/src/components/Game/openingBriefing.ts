@@ -15,6 +15,7 @@
 import type { CrisisSnapshot, GovernmentSnapshot, PowerAgenda } from '../../services/api';
 import type { NationResources } from './NationDock/types';
 import type { WorldFact } from './worldPresence';
+import { hasPlayerContext, isPlayerRelevantWorldFact, type PlayerRelevanceContext } from './playerRelevance';
 
 /** Simbolo del quadro: problema, opportunità o neutro (§26). */
 export type OpeningSymbol = 'problem' | 'opportunity' | 'neutral';
@@ -112,7 +113,7 @@ export interface GameOpeningBriefing {
 }
 
 export interface OpeningBriefingInput {
-  world: { name?: string | null; basePrompt?: string | null; simulationRules?: string | null } | null | undefined;
+  world: { name?: string | null; displayName?: string | null; basePrompt?: string | null; simulationRules?: string | null } | null | undefined;
   currentDate?: string | null;
   nationalName: string;
   nationalAccount: Record<string, any> | null | undefined;
@@ -378,8 +379,12 @@ const FACT_SEVERITY_RANK: Record<string, number> = {
 export function rankWorldFacts(
   facts: readonly WorldFact[] | null | undefined,
   max = 3,
+  player?: PlayerRelevanceContext,
 ): OpeningSituationCard[] {
-  return [...(facts ?? [])]
+  const pool = player && hasPlayerContext(player)
+    ? (facts ?? []).filter(fact => isPlayerRelevantWorldFact(fact, player))
+    : (facts ?? []);
+  return [...pool]
     .map((fact, index) => ({ fact, index, rank: FACT_SEVERITY_RANK[fact.severity] ?? 5 }))
     .sort((a, b) => a.rank - b.rank || a.index - b.index)
     .slice(0, Math.max(0, max))
@@ -426,7 +431,7 @@ export function deriveGameOpening(input: OpeningBriefingInput, options: { compac
 
   return {
     world: {
-      name: String(input.world?.name ?? '').trim(),
+      name: String(input.world?.displayName || input.world?.name || '').trim(),
       date: String(input.currentDate ?? '').trim(),
       dateLabel: formatOpeningDate(input.currentDate),
       premise,
@@ -444,7 +449,7 @@ export function deriveGameOpening(input: OpeningBriefingInput, options: { compac
     },
     inheritedSituation: firstQuestions.map(item => ({ ...item })),
     worldAroundYou: neighbors,
-    worldFactCards: rankWorldFacts(input.worldFacts),
+    worldFactCards: rankWorldFacts(input.worldFacts, 3, { playerPolityId: input.playerPolityId, playerPolityName: input.nationalName }),
     situationCards: toOpeningSituationCards(input.items),
     firstQuestions,
     council: deriveCouncil(input),

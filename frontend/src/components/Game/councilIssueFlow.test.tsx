@@ -114,7 +114,7 @@ describe('Issue-aware council surfaces', () => {
   it('shows title, verified facts and their provenance, question, date, origin and suggested ministers on the board', () => {
     const onConvene = vi.fn();
     const html = renderToStaticMarkup(<CouncilRoomBoard room={create()} onConvene={onConvene} />);
-    for (const text of [issue.title, issue.question, 'FATTI VERIFICATI', 'Copertura alimentare', '0,8 mesi', '120 milioni', 'national_economy', 'economy:UGA:food', '1951-03-01', 'Ministro del Tesoro', 'Ministro dei Lavori']) expect(html).toContain(text);
+    for (const text of [issue.title, issue.question, 'FATTI VERIFICATI', 'Copertura alimentare', '0,8 mesi', '120 milioni', 'national_economy', 'economy:UGA:food', '01/03/1951', 'Ministro del Tesoro', 'Ministro dei Lavori']) expect(html).toContain(text);
     expect(html).toContain('data-origin="advisor"');
     expect(html).not.toContain('Corsi d’azione conosciuti dal motore');
     expect(onConvene).not.toHaveBeenCalled();

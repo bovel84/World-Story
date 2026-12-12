@@ -137,6 +137,54 @@ describe('modello della mappa', () => {
     expect(model.bounds).toBeNull();
   });
 
+  it('espone un nome localizzato e un punto etichetta, senza toccare il nome grezzo', () => {
+    const model = buildStaticMap([
+      region({ id: 'gnb', name: 'Guinea Bissue', flag: 'GNB', geojson: square(0, 10) }),
+      region({ id: 'ita', name: 'Toscana', flag: 'ITA', geojson: square(5, 40) }),
+    ]);
+    const gnb = model.paths.find(path => path.id === 'gnb')!;
+    expect(gnb.name).toBe('Guinea Bissue');
+    expect(gnb.displayName).toBe('Guinea-Bissau');
+    expect(gnb.labelPoint).not.toBeNull();
+    expect(gnb.labelPoint![0]).toBeGreaterThanOrEqual(0);
+    expect(gnb.labelPoint![0]).toBeLessThanOrEqual(model.width);
+    expect(gnb.labelPoint![1]).toBeGreaterThanOrEqual(0);
+    expect(gnb.labelPoint![1]).toBeLessThanOrEqual(model.height);
+    expect(model.paths.find(path => path.id === 'ita')!.displayName).toBe('Toscana');
+  });
+
+  it('omette l’etichetta quando il centroide cade fuori dal poligono (nessun punto inventato)', () => {
+    // C rovesciata: la media dei vertici e il centro del riquadro cadono nella
+    // rientranza, cioè fuori dal territorio. Meglio nessuna etichetta che un
+    // nome disegnato sul vicino.
+    const concave = JSON.stringify({
+      type: 'Feature',
+      geometry: {
+        type: 'Polygon',
+        coordinates: [[[0, 0], [10, 0], [10, 2], [2, 2], [2, 8], [10, 8], [10, 10], [0, 10], [0, 0]]],
+      },
+    });
+    const model = buildStaticMap([region({ id: 'concava', geojson: concave })]);
+    expect(model.paths).toHaveLength(1);
+    expect(model.paths[0].labelPoint).toBeNull();
+  });
+
+  it('non mette il nome nel buco di un poligono (centroide non interno)', () => {
+    const withHole = JSON.stringify({
+      type: 'Feature',
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0]],
+          [[4, 4], [6, 4], [6, 6], [4, 6], [4, 4]],
+        ],
+      },
+    });
+    const model = buildStaticMap([region({ id: 'anello', geojson: withHole })]);
+    expect(model.paths).toHaveLength(1);
+    expect(model.paths[0].labelPoint).toBeNull();
+  });
+
   it('usa un grigio neutro se il motore non ha dato un colore', () => {
     const model = buildStaticMap([region({ id: 'r1', color: '', geojson: square(0, 40) })]);
     expect(model.paths[0].color).toBe('#3a3f4b');

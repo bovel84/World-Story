@@ -13,6 +13,7 @@
  */
 
 import type { Region } from '../../types';
+import { displayPlaceName, displayPolityName } from '../../utils/displayNames';
 
 export interface DiplomacyEntry {
   id: string;
@@ -41,14 +42,15 @@ function polityDisplayName(
   names?: Record<string, string> | null,
 ): string {
   const authoritative = names?.[polityId];
-  if (authoritative && authoritative.trim()) return authoritative;
+  if (authoritative && authoritative.trim()) return displayPolityName(authoritative, polityId);
   const owned = regions.filter(region => region.owner === polityId);
   const capital = owned.find(region => (region.metadata as Record<string, unknown> | undefined)?.isCapitalProvince);
   // Il nome della provincia resta solo come indizio estremo, e mai al posto di
   // un codice valido: `ITA` è più onesto di «Aosta».
   const provinceName = (capital || owned[0])?.name;
+  const country = (capital || owned[0])?.flag || (capital || owned[0])?.owner || polityId;
   return provinceName && provinceName.trim().length > 0 && /[a-z]/.test(provinceName)
-    ? provinceName
+    ? displayPlaceName(provinceName, country)
     : polityId;
 }
 

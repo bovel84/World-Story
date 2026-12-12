@@ -8,15 +8,27 @@
  *  - gli eventi con ID canonico del server non vengono duplicati (replay SSE,
  *    riconnessioni e refetch restano innocui);
  *  - il feed conserva gli ultimi 120 eventi;
- *  - solo il flusso annunciato mette la notizia in primo piano: l'archivio
- *    ricaricato dalla timeline non riapre vecchi dispacci;
+ *  - solo il flusso annunciato mette la notizia in primo piano: replay e copie
+ *    equivalenti (anche con ID diverso) non riaprono il bollettino;
+ *  - i poll della timeline non marcano né riavvolgono le letture: il primo
+ *    caricamento considera letto l'archivio storico, poi solo le letture già
+ *    fatte si conservano e gli eventi nuovi restano da leggere;
  *  - al cambio partita feed, coda e memo degli annunci ripartono puliti.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { gameApi, type TimelineEntry } from '../services/api';
 import type { FeedItem } from '../components/Game/EventFeed';
-import { countUnread, markItemRead, markAllRead } from '../components/Game/feedUnread';
+import { countUnread, markAllRead } from '../components/Game/feedUnread';
+import { dismissTeaser, readTeaser } from '../components/Game/newsFlashReads';
 import { useGameStore } from '../stores/gameStore';
+import {
+  MAX_FEED_ITEMS,
+  mergeCanonicalTimeline,
+  mergeTimelineEntries,
+  normalizeDispatchHeadline,
+  recentTimelineWindow,
+  rememberAnnouncement,
+} from './feedIntegration';
 
 export interface UseFeedOptions {
   gameId: string | null;
@@ -56,10 +68,21 @@ export function useFeed({ gameId, setTimeline }: UseFeedOptions): Feed {
   /** Dispacci arrivati ora: mostrati uno per volta, mai dalla timeline storica. */
   const [newsQueue, setNewsQueue] = useState<FeedItem[]>([]);
   const [newsOpen, setNewsOpen] = useState(false);
-  const announcedNewsIdsRef = useRef(new Set<string>());
+  /** ID e contenuti già annunciati: una copia equivalente non riapre il bollettino. */
+  const announcedNewsRef = useRef(new Set<string>());
+  /** Il primo caricamento riuscito della timeline segna letto l'archivio storico. */
+  const archiveLoadedRef = useRef(false);
+  /** Fence di sequenza: una risposta partita prima di un reset non pubblica. */
+  const timelineRequestRef = useRef(0);
+  /** Un solo GET della cronaca alla volta: i tick lenti si coalescono. */
+  const timelineInFlightRef = useRef(false);
   const [feedRevision, setFeedRevision] = useState(0);
   const resetForRewind = useCallback(() => {
-    announcedNewsIdsRef.current.clear();
+    // Invalida la GET in volo e riapre la corsa alla prossima fotografia.
+    timelineRequestRef.current += 1;
+    timelineInFlightRef.current = false;
+    announcedNewsRef.current.clear();
+    archiveLoadedRef.current = false;
     setNewsQueue([]);
     setNewsOpen(false);
     setFeedItems([]);
@@ -103,83 +126,117 @@ export function useFeed({ gameId, setTimeline }: UseFeedOptions): Feed {
     // innocui replay SSE, riconnessioni e refetch della cronaca.
     const item: FeedItem = {
       id: eventId ? `tl-${eventId}` : `f${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      text,
+      // L'anteprima live porta «Evento N:»: la Cronaca mostra il titolo, così
+      // anteprima e conferma sono la stessa voce (e la stessa lettura).
+      text: normalizeDispatchHeadline(text),
       kind,
       date,
       detail,
       regionIds: regionIds?.length ? regionIds : undefined,
       actionText: actionText?.trim() ? actionText : undefined,
+      sourceActionIds: sourceActionIds?.length ? sourceActionIds : undefined,
       // Ogni nuovo dispaccio arriva da leggere; l'archivio viene marcato letto
-      // al pre-caricamento della timeline.
+      // al primo pre-caricamento della timeline.
       read: false,
     };
     setFeedItems(prev => {
       if (eventId && prev.some(existing => existing.id === item.id)) return prev;
       const next = [...prev, item];
       // Cap: tieni gli ultimi 120 eventi
-      return next.length > 120 ? next.slice(next.length - 120) : next;
+      return next.length > MAX_FEED_ITEMS ? next.slice(next.length - MAX_FEED_ITEMS) : next;
     });
     // Solo il flusso live/SSE mette la notizia in primo piano. La timeline
-    // ricaricata è archivio e non deve riaprire vecchie notizie.
-    if (announce && !announcedNewsIdsRef.current.has(item.id)) {
-      announcedNewsIdsRef.current.add(item.id);
+    // ricaricata è archivio e non deve riaprire vecchie notizie. L'avviso è
+    // deduplicato per ID **e** contenuto equivalente: una copia o un replay
+    // non riaprono il bollettino.
+    if (announce && rememberAnnouncement(announcedNewsRef.current, item)) {
       setNewsQueue(prev => [...prev, item]);
       setNewsOpen(true);
     }
   }, [actionTextFor]);
 
   useEffect(() => {
-    announcedNewsIdsRef.current.clear();
+    // Cambio partita: invalida anche la GET della partita precedente.
+    timelineRequestRef.current += 1;
+    timelineInFlightRef.current = false;
+    announcedNewsRef.current.clear();
+    archiveLoadedRef.current = false;
     setNewsQueue([]);
     setNewsOpen(false);
     setFeedItems([]); // la cronaca riparte dalla timeline della nuova partita
   }, [gameId]);
 
-  // Al cambio partita: prediscarica la cronaca storica dalla timeline e la
+  // Al cambio partita: prediscarica la finestra recente della timeline e la
   // tiene allineata ogni 15s (recupero affidabile quando lo stream SSE viene
   // chiuso dal proxy; i dispacci già presenti conservano lo stato di lettura).
+  //
+  // Il turno canonico evita di chiedere sempre i primi 50 turni: con molti
+  // turni la pagina sarebbe vecchia e la fusione cancellerebbe gli eventi
+  // confermati più recenti. Una sola richiesta per poll, sequenza fenced e
+  // senza sovrascrivere la cronaca paginata dalla scrivania.
   useEffect(() => {
     if (!gameId) return;
     let cancelled = false;
-    const refreshTimeline = () => gameApi.timeline(gameId)
-      .then(data => {
-        if (cancelled) return;
+    // Ogni generazione dell'effetto invalida le risposte precedenti.
+    timelineRequestRef.current += 1;
+    timelineInFlightRef.current = false;
+    const refreshTimeline = async () => {
+      if (cancelled || timelineInFlightRef.current) return;
+      timelineInFlightRef.current = true;
+      const requestId = ++timelineRequestRef.current;
+      try {
+        const currentTurn = useGameStore.getState().currentGame?.currentTurn;
+        const data = await gameApi.timeline(gameId, recentTimelineWindow(currentTurn));
+        if (cancelled || requestId !== timelineRequestRef.current) return;
+        // Un load della stessa partita può aver già pubblicato un'altra
+        // fotografia: la risposta vecchia non appartiene più a questa corsa.
+        if (useGameStore.getState().currentGame?.id !== gameId) return;
         const items: FeedItem[] = [];
         for (const entry of data.timeline || []) {
           for (const ev of entry.events || []) {
             items.push({
               id: `tl-${ev.id}`,
               date: ev.date,
-              text: ev.headline,
+              // Stessa forma del feed live: niente prefisso «Evento N:».
+              text: normalizeDispatchHeadline(ev.headline),
               detail: ev.detail || entry.narration,
               kind: 'timeline',
-              read: true,
+              // Il primo caricamento marca letto l'archivio; i poll successivi
+              // non marcano nulla in silenzio (vedi mergeCanonicalTimeline).
+              read: false,
               // Il collegamento all'ordine viaggia anche nell'archivio: la
               // Timeline espone `sourceActionIds` per evento.
               actionText: actionTextFor(ev.sourceActionIds),
+              sourceActionIds: ev.sourceActionIds?.length ? ev.sourceActionIds : undefined,
             });
           }
         }
-        setTimeline(data.timeline || []);
-        setFeedItems(prev => {
-          // La cronaca HTTP canonica è autoritativa: un evento sparito dopo
-          // rewind o restore NON può sopravvivere nel feed locale all'infinito.
-          // Conserva soltanto anteprime live ancora in corso e lo stato letto
-          // dei dispacci confermati che hanno davvero un ID in archivio.
-          const old = new Map(prev.map(item => [item.id, item]));
-          const live = prev.filter(item => item.kind === 'live');
-          const canonical = items.map(item => ({
-            ...item,
-            read: old.get(item.id)?.read ?? true,
-          }));
-          return [...live, ...canonical].slice(-120);
-        });
-      })
-      .catch(e => console.warn('[App] Feed: impossibile aggiornare la timeline:', e));
+        const firstLoad = !archiveLoadedRef.current;
+        archiveLoadedRef.current = true;
+        // Il feed chiede solo la finestra recente: unirlo alla cronaca della
+        // scrivania non perde i turni già paginati né azzera la cronaca.
+        setTimeline(prev => mergeTimelineEntries(prev, data.timeline || []));
+        // La cronaca HTTP canonica è autoritativa per la pagina ricevuta; le
+        // voci confermate fuori pagina restano nello stesso snapshot. Le
+        // anteprime live ancora in corso restano; le letture si conservano per
+        // ID e per contenuto equivalente; un evento confermato nuovo resta da
+        // leggere.
+        setFeedItems(prev => mergeCanonicalTimeline(prev, items, firstLoad));
+      } catch (e) {
+        console.warn('[App] Feed: impossibile aggiornare la timeline:', e);
+      } finally {
+        if (requestId === timelineRequestRef.current) timelineInFlightRef.current = false;
+      }
+    };
     void refreshTimeline();
     const timer = window.setInterval(() => void refreshTimeline(), 15_000);
-    return () => { cancelled = true; window.clearInterval(timer); };
-  }, [gameId, setTimeline, feedRevision]);
+    return () => {
+      cancelled = true;
+      timelineInFlightRef.current = false;
+      timelineRequestRef.current += 1;
+      window.clearInterval(timer);
+    };
+  }, [gameId, setTimeline, feedRevision, actionTextFor]);
 
   /** Riconcilia i dettagli restituiti via HTTP con lo stesso feed dell'SSE.
    * Gli ID canonici rendono innocui ordine di arrivo e duplicati per azione. */
@@ -195,9 +252,9 @@ export function useFeed({ gameId, setTimeline }: UseFeedOptions): Feed {
     }
   }, [pushFeed]);
 
-  /** Segna un dispaccio come letto (apertura articolo o dismissione notizia). */
+  /** Lettura esplicita: apertura articolo o «Leggi tutto» del bollettino. */
   const markFeedRead = useCallback((id: string) => {
-    setFeedItems(prev => markItemRead(prev, id));
+    setFeedItems(prev => readTeaser(prev, id));
   }, []);
 
   /** «Segna tutti come letti» dal pannello Dispacci. */
@@ -206,11 +263,12 @@ export function useFeed({ gameId, setTimeline }: UseFeedOptions): Feed {
   }, []);
 
   const dismissNews = (showNext: boolean) => {
-    const current = newsQueue[0];
-    if (current) markFeedRead(current.id);
-    const hasNext = newsQueue.length > 1;
-    setNewsQueue(prev => prev.slice(1));
-    setNewsOpen(showNext && hasNext);
+    // Chiudere o saltare un avviso automatico non è leggere: la coda avanza,
+    // la lista dei dispacci resta intatta (nessun `read`, pallini invariati).
+    const next = dismissTeaser(feedItems, newsQueue, showNext);
+    setFeedItems(next.items);
+    setNewsQueue(next.queue);
+    setNewsOpen(next.open);
   };
 
   /** Dispacci ancora da leggere: il badge della HUD mostra questo, non il totale. */

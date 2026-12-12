@@ -25,6 +25,7 @@ import { publicNarrativeText } from '../../services/publicNarrative';
 import { impactsByTurn, type HistoryPointLike } from './checkpointImpact';
 import { DecisionImpactBlock } from './DecisionImpactBlock';
 import type { HistoryItem } from '../../stores';
+import { formatDateNumeric } from '../../utils/format';
 
 // ============================================================================
 // Tipi
@@ -159,9 +160,7 @@ export function formatDateIt(dateISO: string): string {
 
 /** Formato numerico compatto: evita che la data sparisca nella HUD mobile. */
 export function formatDateCompact(dateISO: string): string {
-  const d = parseISODate(dateISO);
-  if (!d) return NO_WORLD_DATE;
-  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
+  return formatDateNumeric(dateISO, NO_WORLD_DATE);
 }
 
 // ============================================================================

@@ -6,7 +6,7 @@
  * "undefined".
  */
 import { describe, it, expect } from 'vitest';
-import { formatNumber, formatMoney, formatPercent, formatDate, formatPeriod, decimalsForUnit, formatDecimal, formatFigureValue, formatNarratedDecimals } from './format';
+import { formatNumber, formatMoney, formatPercent, formatDate, formatDateNumeric, formatPeriod, decimalsForUnit, formatDecimal, formatFigureValue, formatNarratedDecimals } from './format';
 
 describe('format (U03 µ1)', () => {
   describe('formatNumber', () => {
@@ -71,6 +71,44 @@ describe('format (U03 µ1)', () => {
     it('gestisce periodi con un solo estremo o assenti', () => {
       expect(formatPeriod('1951-01-01', null)).toBe('1 gen 1951');
       expect(formatPeriod(null, null)).toBe('—');
+    });
+  });
+
+  /**
+   * Task D2 — La data civile non si ricava da una sottostringa.
+   *
+   * `formatDateNumeric` tocca solo l'ISO autonomo (`YYYY-MM-DD`): un timestamp,
+   * un ID composito o una data dentro la prosa non diventano GG/MM/AAAA. E la
+   * data deve esistere davvero: il 31 aprile o il 29 febbraio 1900 non sono
+   * giorni civili e tornano al fallback dichiarato dal chiamante.
+   */
+  describe('formatDateNumeric — ISO autonomo e data civile valida', () => {
+    it('formatta solo una data ISO completa e autonoma', () => {
+      expect(formatDateNumeric('2000-01-01')).toBe('01/01/2000');
+      expect(formatDateNumeric('1951-12-31')).toBe('31/12/1951');
+      expect(formatDateNumeric('2000-02-29')).toBe('29/02/2000');
+      // Non è una data "autonoma": timestamp, ID composito, prosa, spazi, forma corta.
+      expect(formatDateNumeric('2000-01-01T10:00:00Z')).toBe('');
+      expect(formatDateNumeric('evento-2000-01-01')).toBe('');
+      expect(formatDateNumeric('Il 2000-01-01 resta')).toBe('');
+      expect(formatDateNumeric('2000-01-01 ')).toBe('');
+      expect(formatDateNumeric('2000-1-1')).toBe('');
+    });
+
+    it('rifiuta mesi e giorni che non esistono nel calendario civile', () => {
+      expect(formatDateNumeric('2000-13-01')).toBe('');
+      expect(formatDateNumeric('2000-00-10')).toBe('');
+      expect(formatDateNumeric('2000-01-00')).toBe('');
+      expect(formatDateNumeric('2000-04-31')).toBe('');
+      expect(formatDateNumeric('2000-02-30')).toBe('');
+      expect(formatDateNumeric('1900-02-29')).toBe('');
+      expect(formatDateNumeric('0000-01-01')).toBe('');
+    });
+
+    it('mantiene il fallback dichiarato dal chiamante', () => {
+      expect(formatDateNumeric('non una data')).toBe('');
+      expect(formatDateNumeric('non una data', 'nessuna data')).toBe('nessuna data');
+      expect(formatDateNumeric('', '—')).toBe('—');
     });
   });
 

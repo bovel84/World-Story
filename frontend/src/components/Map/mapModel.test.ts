@@ -251,6 +251,31 @@ describe('MAP P1 — integrità geografica, ricerca e gerarchia visiva', () => {
     })).toBeNull();
   });
 
+  it('mostra i nomi localizzati ma conserva ricerca, click e coordinate canoniche', () => {
+    const index = buildMapSearchIndex([region('ita', {
+      flag: 'ITA', owner: 'ITA', objects: [
+        { id: 'cap', type: 'capital', name: 'Rome' },
+        { id: 'city', type: 'city', name: 'Florence', lng: 11.26, lat: 43.77 },
+      ],
+    })]);
+    // L'etichetta è italiana, l'identità e il punto restano quelli del registro.
+    expect(searchMap(index, 'florence')[0]).toMatchObject({
+      id: 'ita:city', regionId: 'ita', name: 'Firenze', point: [11.26, 43.77],
+    });
+    expect(searchMap(index, 'firenze')[0]).toMatchObject({ id: 'ita:city', point: [11.26, 43.77] });
+    expect(searchMap(index, 'rome')[0]).toMatchObject({ id: 'ita:cap', name: 'Roma', point: [12.48, 41.9] });
+    // Le chiavi del registro non sono cambiate: l'alias non riscrive il dataset.
+    expect(fixedCityCoordinate('city', 'ITA', 'Florence')).toBeNull();
+    expect(fixedCityCoordinate('city', 'ITA', 'Firenze')).toEqual([11.26, 43.77]);
+  });
+
+  it('non italianizza una città omonima di un altro paese', () => {
+    const index = buildMapSearchIndex([region('usa', {
+      flag: 'USA', owner: 'USA', objects: [{ id: 'rome', type: 'city', name: 'Rome', lng: -85.16, lat: 34.26 }],
+    })]);
+    expect(searchMap(index, 'rome')[0]).toMatchObject({ id: 'usa:rome', name: 'Rome', point: [-85.16, 34.26] });
+  });
+
   it('normalizza accenti e maiuscole nella ricerca', () => {
     const index = buildMapSearchIndex([region('n', { name: 'Île du Nord', polityName: 'Repubblica Alfa' })]);
     expect(searchMap(index, 'ile')[0].regionId).toBe('n');

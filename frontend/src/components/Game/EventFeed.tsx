@@ -5,13 +5,29 @@
  * accumula gli eventi di tutti i turni (azione del giocatore + simulazione
  * live del mondo) ed evidenzia quelli della nazione in focus.
  * Collapsabile in una linguetta per non ostacolare la vista.
+ *
+ * A2 — la lista è la proiezione di lettura (`feedProjection.ts`, A1), non un
+ * `map` sulle righe grezze:
+ *  - una sola riga per ID, una voce per contenuto equivalente (copie con ID
+ *    diverso non si ripetono), varianti distinte dello stesso titolo/mese
+ *    leggibili con la propria data e il proprio corpo;
+ *  - titolo completo (niente `compactEventText`/ellissi) e riga metadati con
+ *    data GG/MM/AAAA e badge categoria;
+ *  - indicatore «NUOVO» e contatore derivano dallo stesso modello della HUD e
+ *    del rail: a zero non c'è né badge né pallino.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AccessibleDialog } from '../ui/AccessibleDialog';
 import { publicNarrativeText } from '../../services/publicNarrative';
-import { classifyDispatch } from './dispatchCategory';
-import { compactEventText } from './compactEventText';
+import { classifyFeedDispatch } from './dispatchCategory';
+import {
+  parseDispatchDate,
+  projectFeed,
+  type FeedVariant,
+} from './feedProjection';
+import { countUnread } from './feedUnread';
+import { normalizeDispatchHeadline } from '../../hooks/feedIntegration';
 
 export interface FeedItem {
   id: string;
@@ -31,6 +47,8 @@ export interface FeedItem {
    * dispaccio un ordine che non gli appartiene.
    */
   actionText?: string;
+  /** ID canonici degli ordini del giocatore collegati dal motore (prova esplicita). */
+  sourceActionIds?: string[];
 }
 
 const ARTICLE_SECTION: Record<FeedItem['kind'], string> = {
@@ -39,11 +57,21 @@ const ARTICLE_SECTION: Record<FeedItem['kind'], string> = {
   live: 'Ultima ora',
 };
 
+/**
+ * Data completa GG/MM/AAAA (la stessa forma civile della partita). Solo date
+ * gregoriane valide: una data ignota o impossibile resta dichiarata «Archivio»
+ * e non diventa gennaio.
+ */
 function formatFeedDate(value?: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value || '');
-  if (!match) return value || 'Archivio';
-  const months = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
-  return `${Number(match[3])} ${months[Number(match[2]) - 1]} ${match[1]}`;
+  const date = parseDispatchDate(value);
+  if (!date) return 'Archivio';
+  return `${String(date.day).padStart(2, '0')}/${String(date.month).padStart(2, '0')}/${date.year}`;
+}
+
+/** Date sorgente aggiuntive delle copie equivalenti, senza ripetere quella principale. */
+function extraSourceDates(variant: FeedVariant<FeedItem>): string[] {
+  const main = parseDispatchDate(variant.item.date)?.iso;
+  return variant.sourceDates.filter(date => date !== main);
 }
 
 interface EventFeedProps {
@@ -58,6 +86,11 @@ interface EventFeedProps {
   onMarkAllRead?: () => void;
   /** La persona al comando compare sempre come la nazione governata. */
   playerPolityName?: string;
+  /**
+   * Conteggio da leggere già derivato da `useFeed` (stessa fonte di HUD e
+   * rail). Se assente, il pannello usa lo stesso modello puro della cronaca.
+   */
+  unreadCount?: number;
 }
 
 export function EventFeed({
@@ -68,16 +101,42 @@ export function EventFeed({
   onMarkRead,
   onMarkAllRead,
   playerPolityName,
+  unreadCount,
 }: EventFeedProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const stickBottomRef = useRef(true);
   const closeArticleRef = useRef<HTMLButtonElement>(null);
-  const [openArticle, setOpenArticle] = useState<FeedItem | null>(null);
-  const unreadCount = items.reduce((total, item) => total + (item.read ? 0 : 1), 0);
+  const [openArticleRef, setOpenArticleRef] = useState<{ id: string; key: string } | null>(null);
+  // Stessa forma del feed live: il prefisso «Evento N:» non crea una seconda
+  // voce accanto alla conferma canonica.
+  const projected = useMemo(
+    () => items.map(item => ({ ...item, text: normalizeDispatchHeadline(item.text) })),
+    [items],
+  );
+  const groups = useMemo(() => projectFeed(projected), [projected]);
+  // Stesso conteggio di HUD/rail: `useFeed` passa il proprio `unreadFeedCount`;
+  // senza prop, si applica la stessa funzione pura alla stessa lista.
+  const unreadTotal = unreadCount ?? countUnread(projected);
+  // L'articolo si risolve sempre dalla variante corrente della proiezione:
+  // lista e articolo classificano la stessa evidenza e conservano i metadati
+  // arricchiti (regione, ordine), anche se un poll ha aggiornato il corpo.
+  const openArticle = useMemo(() => {
+    if (!openArticleRef) return null;
+    for (const group of groups) {
+      const variant = group.variants.find(candidate => candidate.key === openArticleRef.key);
+      if (variant) return variant.item;
+    }
+    return projected.find(item => item.id === openArticleRef.id) ?? null;
+  }, [openArticleRef, groups, projected]);
 
-  const openItem = (item: FeedItem) => {
-    setOpenArticle(item);
-    if (!item.read) onMarkRead?.(item.id);
+  /**
+   * Apertura di una voce della cronaca: marca tutte le copie equivalenti
+   * (stesso contenuto, ID alias) e **non** le varianti distinte con lo stesso
+   * titolo — quelle restano da leggere.
+   */
+  const openVariant = (variant: FeedVariant<FeedItem>) => {
+    setOpenArticleRef({ id: variant.item.id, key: variant.key });
+    for (const id of variant.sourceIds) onMarkRead?.(id);
   };
 
   // Auto-scroll: resta in coda (ultimi eventi in basso) solo se l'utente
@@ -110,17 +169,17 @@ export function EventFeed({
         </span>
       </div>
 
-      {(unreadCount > 0 || items.length > 0) && (
+      {(unreadTotal > 0 || groups.length > 0) && (
         <div className="event-feed-unread-bar">
-          {unreadCount > 0 ? (
+          {unreadTotal > 0 ? (
             <span className="event-feed-unread-count" role="status">
               <span className="event-feed-unread-dot" aria-hidden="true" />
-              {unreadCount === 1 ? '1 dispaccio da leggere' : `${unreadCount} dispacci da leggere`}
+              {unreadTotal === 1 ? '1 dispaccio da leggere' : `${unreadTotal} dispacci da leggere`}
             </span>
           ) : (
-            <span className="event-feed-unread-count read-all">Tutti i dispacci letti</span>
+            <span className="event-feed-unread-count read-all" role="status">Tutti i dispacci letti</span>
           )}
-          {unreadCount > 0 && onMarkAllRead && (
+          {unreadTotal > 0 && onMarkAllRead && (
             <button type="button" className="event-feed-mark-all" onClick={onMarkAllRead}>
               Segna tutti come letti
             </button>
@@ -134,43 +193,108 @@ In evidenza: <b>{focusedRegionName}</b>
         </div>
       )}
 
-      <div className="event-feed-list" ref={listRef} onScroll={handleScroll}>
-        {items.length === 0 ? (
+      <div className="event-feed-list" role="list" ref={listRef} onScroll={handleScroll}>
+        {groups.length === 0 ? (
           <div className="event-feed-empty">
 In attesa del prossimo dispaccio. Invia un ordine per registrare le sue conseguenze nel mondo.
           </div>
         ) : (
-          items.map((item) => {
-            const publicHeadline = publicNarrativeText(item.text, playerPolityName);
-            const category = classifyDispatch(item.text, item.detail);
-            const isFocus = !!focusedRegionName && publicHeadline.includes(focusedRegionName);
-            const unread = !item.read;
+          groups.map((group) => {
+            const headline = publicNarrativeText(group.title, playerPolityName) || 'Dispaccio senza titolo';
+            const isFocus = !!focusedRegionName && headline.includes(focusedRegionName);
+
+            // Un solo contenuto: la riga è l'articolo che si apre, con la sua
+            // data e il suo corpo. Niente data massima del gruppo.
+            if (group.variants.length === 1) {
+              const variant = group.variants[0];
+              const category = classifyFeedDispatch(variant.item);
+              const title = publicNarrativeText(variant.item.text, playerPolityName)
+                || 'Dispaccio senza titolo';
+              const otherDates = extraSourceDates(variant);
+              return (
+                <div key={group.key} className="event-feed-group" role="listitem">
+                  <button
+                    type="button"
+                    className={`event-feed-item kind-${variant.item.kind} cat-${category.key}${isFocus ? ' focused' : ''}${variant.unread ? ' unread' : ''}`}
+                    onClick={() => openVariant(variant)}
+                    aria-label={`${variant.unread ? 'Non letto. ' : ''}[${category.label}] Apri il dispaccio: ${title}`}
+                  >
+                    <span className="feed-item-meta">
+                      <span className="feed-item-date">{formatFeedDate(variant.item.date)}</span>
+                      <span className={`feed-item-badge cat-${category.key}`}>{category.label}</span>
+                      {otherDates.length > 0 && (
+                        <span className="feed-item-source-dates">
+                          anche {otherDates.map(formatFeedDate).join(' · ')}
+                        </span>
+                      )}
+                    </span>
+                    <span className="feed-item-text">{title}</span>
+                    {variant.unread && <span className="feed-item-new" title="Da leggere">NUOVO</span>}
+                  </button>
+                </div>
+              );
+            }
+
+            // Più edizioni dello stesso titolo: l'intestazione è solo lo stato
+            // aggregato (niente pallino proprio); ogni edizione ha la sua riga,
+            // la sua data e il suo indicatore.
+            const unreadVariants = group.variants.filter(variant => variant.unread).length;
             return (
-              <button
-                key={item.id}
-                type="button"
-                className={`event-feed-item kind-${item.kind} cat-${category.key}${isFocus ? ' focused' : ''}${unread ? ' unread' : ''}`}
-                onClick={() => openItem(item)}
-                aria-label={`${unread ? 'Non letto. ' : ''}[${category.label}] Apri il dispaccio: ${publicHeadline}`}
-              >
-                <span className="feed-item-date">{formatFeedDate(item.date)}</span>
-                <span className="feed-item-text">
-                  <span className={`feed-item-badge cat-${category.key}`}>{category.label}</span>
-                  {compactEventText(publicHeadline, 105).text}
-                </span>
-                {unread && <span className="feed-item-new" title="Da leggere">NUOVO</span>}
-              </button>
+              <div key={group.key} className="event-feed-group" role="listitem">
+                <div className="event-feed-group-heading">
+                  <span className="feed-item-text">{headline}</span>
+                  <span className="event-feed-group-status">
+                    {group.variants.length} edizioni · {unreadVariants > 0 ? `${unreadVariants} da leggere` : 'tutte lette'}
+                  </span>
+                </div>
+                <div
+                  className="event-feed-variants"
+                  role="group"
+                  aria-label={`Edizioni dello stesso titolo: ${headline}`}
+                >
+                  {group.variants.map((variant) => {
+                    const category = classifyFeedDispatch(variant.item);
+                    const body = publicNarrativeText(
+                      variant.item.detail || variant.item.text,
+                      playerPolityName,
+                    );
+                    const dateLabel = formatFeedDate(variant.item.date);
+                    const otherDates = extraSourceDates(variant);
+                    return (
+                      <button
+                        key={variant.key}
+                        type="button"
+                        className={`event-feed-variant cat-${category.key}${variant.unread ? ' unread' : ''}`}
+                        onClick={() => openVariant(variant)}
+                        aria-label={`${variant.unread ? 'Non letto. ' : ''}[${category.label}] Apri l'edizione del ${dateLabel}: ${body}`}
+                      >
+                        <span className="feed-item-variant-meta">
+                          <span className="feed-item-variant-date">{dateLabel}</span>
+                          <span className={`feed-item-badge cat-${category.key}`}>{category.label}</span>
+                          {otherDates.length > 0 && (
+                            <span className="feed-item-source-dates">
+                              anche {otherDates.map(formatFeedDate).join(' · ')}
+                            </span>
+                          )}
+                        </span>
+                        <span className="feed-item-variant-text">{body}</span>
+                        {variant.unread && <span className="feed-item-new" title="Da leggere">NUOVO</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             );
           })
         )}
       </div>
 
       {openArticle && (() => {
-        const articleCategory = classifyDispatch(openArticle.text, openArticle.detail);
+        const articleCategory = classifyFeedDispatch(openArticle);
         return (
         <AccessibleDialog
           open={true}
-          onClose={() => setOpenArticle(null)}
+          onClose={() => setOpenArticleRef(null)}
           overlayClassName="article-overlay"
           className="newspaper-article"
           ariaLabelledBy="article-headline"
@@ -185,13 +309,13 @@ In attesa del prossimo dispaccio. Invia un ordine per registrare le sue consegue
                 </span>
                 <span>{formatFeedDate(openArticle.date)}</span>
               </div>
-              <button ref={closeArticleRef} type="button" className="newspaper-article-close" onClick={() => setOpenArticle(null)}>
+              <button ref={closeArticleRef} type="button" className="newspaper-article-close" onClick={() => setOpenArticleRef(null)}>
                 Chiudi
               </button>
             </header>
             <div className="newspaper-article-body">
               <p className="newspaper-article-kicker">Corrispondenza</p>
-              <h1 id="article-headline">{publicNarrativeText(openArticle.text.replace(/^Evento \d+:\s*/, ''), playerPolityName)}</h1>
+              <h1 id="article-headline">{publicNarrativeText(openArticle.text, playerPolityName)}</h1>
               <div className="newspaper-article-rule" />
               {openArticle.detail ? (
                 <p className="newspaper-article-why" role="note">
@@ -220,7 +344,7 @@ In attesa del prossimo dispaccio. Invia un ordine per registrare le sue consegue
                     className="btn-article-show-map"
                     onClick={() => {
                       onFocusRegion?.(openArticle.regionIds![0]);
-                      setOpenArticle(null);
+                      setOpenArticleRef(null);
                     }}
                   >
                     Mostra sulla mappa

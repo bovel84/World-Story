@@ -117,6 +117,8 @@ export interface Bloc {
 export interface World {
   id: string;
   name: string;
+  /** Etichetta di presentazione (senza la data di generazione nei salvataggi legacy). */
+  displayName?: string | null;
   description?: string | null;
   startDate?: string | null;
   /** Premessa canonica del preset persistito (`worlds.base_prompt`). */

@@ -51,4 +51,13 @@ describe('resumeNationalSnapshot', () => {
       expect(source, `il load deve chiamare options.${setter}`).toContain(`options.${setter}(`);
     }
   });
+
+  it('lo stesso salvataggio azzera la cronaca con il reset completo, non con un set vuoto', () => {
+    const source = fs.readFileSync(path.resolve(__dirname, 'useResumeSave.ts'), 'utf8');
+    // Il reset (`resetForRewind`) spegne anche annunci, idratazione e richieste
+    // in volo: un `setFeedItems([])` lasciava acceso il bollettino e la GET
+    // precedente poteva ripubblicare la cronaca vecchia dopo il load.
+    expect(source).toContain('options.resetFeed(');
+    expect(source).not.toContain('options.setFeedItems(');
+  });
 });

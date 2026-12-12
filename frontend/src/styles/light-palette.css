@@ -549,3 +549,277 @@ html, body, #root, .app {
   .country-selector .country-list { max-height: min(42dvh, 410px) !important; }
   .game-shell .compact-briefing { margin-inline: 8px; }
 }
+
+/* ==========================================================================
+   A2 — Cronaca nel tema chiaro dell'edizione
+   ==========================================================================
+   La palette chiara è caricata dopo `index.css`: senza queste regole la
+   generica `.world-news-panel .event-feed-item :is(strong, span, small)`
+   colorava di scuro il testo dei badge (pensati chiari su fondo scuro) e
+   lasciava il titolo chiaro sulla carta `#f8f8f1` (contrasto ~1:1). Qui ogni
+   superficie della riga ha testo e sfondo dichiarati insieme, con il badge
+   che conserva la propria tinta anche in Chrome (`-webkit-text-fill-color`).
+   Nessun redesign: carta, inchiostro e accento sono quelli dell'edizione. */
+.world-news-panel .event-feed-item {
+  background: #f8f8f1 !important;
+  border-color: #cad5c8 !important;
+  border-left-color: #629279 !important;
+  color: #26382f !important;
+}
+.world-news-panel .event-feed-item:hover {
+  background: #f1f3ea !important;
+  border-color: #8fa795 !important;
+}
+.world-news-panel .event-feed-item .feed-item-text {
+  color: #26382f !important;
+  -webkit-text-fill-color: #26382f !important;
+}
+.world-news-panel .event-feed-item .feed-item-date {
+  color: #7a231e !important;
+  -webkit-text-fill-color: #7a231e !important;
+  font: 800 11px/1.2 system-ui, sans-serif !important;
+  letter-spacing: .05em;
+}
+.world-news-panel .event-feed-item.unread {
+  background: #fdf6e3 !important;
+  border-left-color: #8a5a12 !important;
+}
+.world-news-panel .event-feed-item.unread .feed-item-text {
+  color: #26382f !important;
+  -webkit-text-fill-color: #26382f !important;
+  font-weight: 700 !important;
+}
+.world-news-panel .event-feed-item .feed-item-new {
+  background: #edc36c !important;
+  color: #3d2c05 !important;
+  -webkit-text-fill-color: #3d2c05 !important;
+}
+
+/* «Scontri» resta in prima pagina (bordo rosso) ma sulla carta dell'edizione:
+   la variante scura del tema notturno non lascia un blocco nero nella lista. */
+.world-news-panel .event-feed-item.cat-war {
+  background: #fbefec !important;
+  border-left-color: #a33230 !important;
+}
+.world-news-panel .event-feed-item.cat-war:hover {
+  background: #f6e4df !important;
+  border-color: #8fa795 !important;
+}
+.world-news-panel .event-feed-item.cat-war .feed-item-text {
+  color: #26382f !important;
+  -webkit-text-fill-color: #26382f !important;
+}
+/* Un dispaccio di guerra ancora da leggere conserva il segno dell'attesa. */
+.world-news-panel .event-feed-item.unread.cat-war {
+  background: #fdf6e3 !important;
+  border-left-color: #8a5a12 !important;
+}
+
+/* Badge categoria: sfondo chiaro tinto, testo scuro della stessa famiglia.
+   Tutte le coppie superano AA (verificato da `cronacaSurface.test.ts`). */
+.world-news-panel .event-feed-item .feed-item-badge {
+  background: #e8ede3 !important;
+  border-color: #9db3a2 !important;
+  color: #26382f !important;
+  -webkit-text-fill-color: #26382f !important;
+}
+.world-news-panel .event-feed-item .feed-item-badge.cat-war {
+  background: #f3dcd8 !important;
+  border-color: #c08a83 !important;
+  color: #7a231e !important;
+  -webkit-text-fill-color: #7a231e !important;
+}
+.world-news-panel .event-feed-item .feed-item-badge.cat-diplomacy {
+  background: #dbe7f3 !important;
+  border-color: #8faec7 !important;
+  color: #244a68 !important;
+  -webkit-text-fill-color: #244a68 !important;
+}
+.world-news-panel .event-feed-item .feed-item-badge.cat-economy {
+  background: #f5e6bb !important;
+  border-color: #c3a967 !important;
+  color: #5c430e !important;
+  -webkit-text-fill-color: #5c430e !important;
+}
+.world-news-panel .event-feed-item .feed-item-badge.cat-politics {
+  background: #e5dff2 !important;
+  border-color: #a99dc7 !important;
+  color: #3f3468 !important;
+  -webkit-text-fill-color: #3f3468 !important;
+}
+.world-news-panel .event-feed-item .feed-item-badge.cat-society {
+  background: #d8ebdf !important;
+  border-color: #94b8a2 !important;
+  color: #1f5138 !important;
+  -webkit-text-fill-color: #1f5138 !important;
+}
+.world-news-panel .event-feed-item .feed-item-badge.cat-administration {
+  background: #e2e6ea !important;
+  border-color: #a7b1bb !important;
+  color: #38434f !important;
+  -webkit-text-fill-color: #38434f !important;
+}
+
+/* Intestazione del gruppo a più edizioni: stato aggregato, non una riga da aprire. */
+.world-news-panel .event-feed-group-heading .feed-item-text {
+  color: #26382f !important;
+  -webkit-text-fill-color: #26382f !important;
+}
+.world-news-panel .event-feed-group-status {
+  color: #5c4632 !important;
+  -webkit-text-fill-color: #5c4632 !important;
+}
+.world-news-panel .feed-item-source-dates {
+  color: #5c4632 !important;
+  -webkit-text-fill-color: #5c4632 !important;
+}
+
+/* Varianti distinte dello stesso titolo: carta leggermente più scura. */
+.world-news-panel .event-feed-variants { border-left-color: #b9c7ba; }
+.world-news-panel .event-feed-variant {
+  background: #f2f2ea !important;
+  border-color: #cad5c8 !important;
+  border-left-color: #629279 !important;
+  color: #26382f !important;
+}
+.world-news-panel .event-feed-variant:hover {
+  background: #e9ede3 !important;
+  border-color: #8fa795 !important;
+}
+.world-news-panel .event-feed-variant.unread { border-left-color: #8a5a12 !important; }
+.world-news-panel .event-feed-variant .feed-item-variant-date {
+  color: #5c4632 !important;
+  -webkit-text-fill-color: #5c4632 !important;
+}
+.world-news-panel .event-feed-variant .feed-item-variant-text {
+  color: #26382f !important;
+  -webkit-text-fill-color: #26382f !important;
+}
+.world-news-panel .event-feed-variant .feed-item-variant-meta .feed-item-badge {
+  background: #e8ede3 !important;
+  border-color: #9db3a2 !important;
+  color: #26382f !important;
+  -webkit-text-fill-color: #26382f !important;
+}
+.world-news-panel .event-feed-variant .feed-item-variant-meta .feed-item-badge.cat-war {
+  background: #f3dcd8 !important;
+  border-color: #c08a83 !important;
+  color: #7a231e !important;
+  -webkit-text-fill-color: #7a231e !important;
+}
+.world-news-panel .event-feed-variant .feed-item-variant-meta .feed-item-badge.cat-diplomacy {
+  background: #dbe7f3 !important;
+  border-color: #8faec7 !important;
+  color: #244a68 !important;
+  -webkit-text-fill-color: #244a68 !important;
+}
+.world-news-panel .event-feed-variant .feed-item-variant-meta .feed-item-badge.cat-economy {
+  background: #f5e6bb !important;
+  border-color: #c3a967 !important;
+  color: #5c430e !important;
+  -webkit-text-fill-color: #5c430e !important;
+}
+.world-news-panel .event-feed-variant .feed-item-variant-meta .feed-item-badge.cat-politics {
+  background: #e5dff2 !important;
+  border-color: #a99dc7 !important;
+  color: #3f3468 !important;
+  -webkit-text-fill-color: #3f3468 !important;
+}
+.world-news-panel .event-feed-variant .feed-item-variant-meta .feed-item-badge.cat-society {
+  background: #d8ebdf !important;
+  border-color: #94b8a2 !important;
+  color: #1f5138 !important;
+  -webkit-text-fill-color: #1f5138 !important;
+}
+.world-news-panel .event-feed-variant .feed-item-variant-meta .feed-item-badge.cat-administration {
+  background: #e2e6ea !important;
+  border-color: #a7b1bb !important;
+  color: #38434f !important;
+  -webkit-text-fill-color: #38434f !important;
+}
+.world-news-panel .event-feed-variant .feed-item-new {
+  background: #edc36c !important;
+  color: #3d2c05 !important;
+  -webkit-text-fill-color: #3d2c05 !important;
+}
+
+/* Contatore e atto esplicito «Segna tutti». */
+.world-news-panel .event-feed-unread-bar {
+  background: #f3efe4 !important;
+  border-bottom-color: #cad5c8 !important;
+}
+.world-news-panel .event-feed-unread-count {
+  color: #6b4408 !important;
+  -webkit-text-fill-color: #6b4408 !important;
+}
+.world-news-panel .event-feed-unread-count.read-all {
+  color: #2f5d3f !important;
+  -webkit-text-fill-color: #2f5d3f !important;
+}
+.world-news-panel .event-feed-unread-dot {
+  background: #8a5a12;
+  box-shadow: 0 0 0 3px rgba(138, 90, 18, .18);
+}
+.world-news-panel .event-feed-mark-all {
+  background: #fffdf7 !important;
+  border-color: #8a9a8c !important;
+  color: #26382f !important;
+  -webkit-text-fill-color: #26382f !important;
+}
+
+/* Focus visibile: contorno scuro dell'inchiostro (≥ 3:1 sulla carta). */
+.world-news-panel .event-feed-item:focus-visible,
+.world-news-panel .event-feed-variant:focus-visible,
+.world-news-panel .event-feed-mark-all:focus-visible {
+  outline-style: solid;
+  outline-width: 3px;
+  outline-color: #2f5d3f;
+  outline-offset: 2px;
+}
+
+/* Badge categoria nell'articolo aperto: la regola generica dei metadati in
+   `index.css` non deve tingere di scuro il testo del badge (era scuro su
+   scuro). Stesse coppie carta/inchiostro della lista, con il fill esplicito
+   perché Chrome/WebKit usano `-webkit-text-fill-color`, non solo `color`. */
+.article-overlay .newspaper-article-meta .feed-item-badge {
+  background: #e8ede3 !important;
+  border-color: #9db3a2 !important;
+  color: #26382f !important;
+  -webkit-text-fill-color: #26382f !important;
+}
+.article-overlay .newspaper-article-meta .feed-item-badge.cat-war {
+  background: #f3dcd8 !important;
+  border-color: #c08a83 !important;
+  color: #7a231e !important;
+  -webkit-text-fill-color: #7a231e !important;
+}
+.article-overlay .newspaper-article-meta .feed-item-badge.cat-diplomacy {
+  background: #dbe7f3 !important;
+  border-color: #8faec7 !important;
+  color: #244a68 !important;
+  -webkit-text-fill-color: #244a68 !important;
+}
+.article-overlay .newspaper-article-meta .feed-item-badge.cat-economy {
+  background: #f5e6bb !important;
+  border-color: #c3a967 !important;
+  color: #5c430e !important;
+  -webkit-text-fill-color: #5c430e !important;
+}
+.article-overlay .newspaper-article-meta .feed-item-badge.cat-politics {
+  background: #e5dff2 !important;
+  border-color: #a99dc7 !important;
+  color: #3f3468 !important;
+  -webkit-text-fill-color: #3f3468 !important;
+}
+.article-overlay .newspaper-article-meta .feed-item-badge.cat-society {
+  background: #d8ebdf !important;
+  border-color: #94b8a2 !important;
+  color: #1f5138 !important;
+  -webkit-text-fill-color: #1f5138 !important;
+}
+.article-overlay .newspaper-article-meta .feed-item-badge.cat-administration {
+  background: #e2e6ea !important;
+  border-color: #a7b1bb !important;
+  color: #38434f !important;
+  -webkit-text-fill-color: #38434f !important;
+}

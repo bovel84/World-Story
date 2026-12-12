@@ -41,6 +41,25 @@ describe('LW06 — deriveDiplomacyPresence', () => {
     expect(presence.allies[0].name).toBe('Parigi');
   });
 
+  it('localizza il nome pubblico inglese con l’evidenza del codice polity', () => {
+    const presence = deriveDiplomacyPresence({
+      regionOwner: 'ITA', regions,
+      relationships: { ITA: { FRA: 'ally', USA: 'hostile' } },
+      names: { FRA: 'France', USA: 'United States of America' },
+    });
+    expect(presence.allies[0].name).toBe('Francia');
+    expect(presence.hostiles[0].name).toBe("Stati Uniti d'America");
+  });
+
+  it('non sovrascrive un nome storico curato dal motore', () => {
+    const presence = deriveDiplomacyPresence({
+      regionOwner: 'ITA', regions,
+      relationships: { ITA: { FRA: 'ally' } },
+      names: { FRA: 'Repubblica Francese' },
+    });
+    expect(presence.allies[0].name).toBe('Repubblica Francese');
+  });
+
   it('usa l’id quando non trova una regione', () => {
     const presence = deriveDiplomacyPresence({
       regionOwner: 'ITA', regions, relationships: { ITA: { XYZ: 'ally' } },

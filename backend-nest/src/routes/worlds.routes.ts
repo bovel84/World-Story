@@ -28,6 +28,7 @@ import { pointInGeometry } from '../utils/geo';
 import { paxSettlementObjectsForGeometry } from '../utils/pax-geography';
 import { loadNativeMap, resolveMapSource } from '../utils/native-maps';
 import { curatedPolityCodes, hasPolity, mapPolitiesFromFeatures, partitionMapFeatures } from '../utils/map-polities';
+import { generatedWorldName } from '../utils/world-name';
 
 export const worldsRouter = Router();
 
@@ -326,7 +327,10 @@ async function runWorldGeneration(
     const worldId = shortId();
     const worldData = {
       id: worldId,
-      name: `${preset.name} - ${new Date().toLocaleDateString()}`,
+      // Identità del salvataggio: titolo del preset + data di generazione, così
+      // due mondi dello stesso preset restano distinti. L'etichetta mostrata
+      // (senza data) è una proiezione di lettura, non questo record.
+      name: generatedWorldName(preset.name),
       description: preset.description || preset.base_prompt?.substring(0, 200) || '',
       startDate: worldState.date,
       // Лор пакета (lore.md) дополняет базовый промпт мира

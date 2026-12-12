@@ -13,6 +13,7 @@ import { inlineEvidenceCards, type EvidenceCardIndex, type InlineEvidenceCard } 
 import { isNearBottom } from './chatScroll';
 import { CABINET_SEATS, type CabinetSeat } from './seatDecisionBoards';
 import { WaitElapsed } from './WaitElapsed';
+import { formatDateNumeric } from '../../utils/format';
 
 export interface CouncilRoomViewProps {
   room: CouncilRoomState;
@@ -120,7 +121,7 @@ export function CouncilRoomView({ room, evidenceIndex, onFocusEvidence, national
           <p className="council-room-topic">{room.topic || 'Quale questione portiamo al Consiglio?'}</p>
           <p className="council-room-rapporteur">Relatore: {seatSpeaker(room.initiatorMinister)}</p>
         </div>
-        <div className="council-room-context"><span>{nationalName}</span>{currentDate && <span>{currentDate}</span>}</div>
+        <div className="council-room-context"><span>{nationalName}</span>{currentDate && <span>{formatDateNumeric(currentDate) || currentDate}</span>}</div>
         <button type="button" className="council-room-close" onClick={onClose} aria-label="Chiudi il Governo">✕</button>
       </header>
       <nav className="council-room-participants" aria-label="Partecipanti alla seduta">
