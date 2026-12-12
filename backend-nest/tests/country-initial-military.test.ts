@@ -83,7 +83,9 @@ describe('CountryInitialProfile military bootstrap', () => {
     const initial = f.store.snapshot();
     expect(initial.units.every((unit: any) => unit.establishmentPersonnel === 3_000)).toBe(true);
     for (const unit of initial.units) f.service.unitAction({ action: 'reequip', unitId: unit.id });
-    f.setDate('2026-02-01');
+    // La prontezza iniziale del paese converge in 24 mesi di gioco: dopo la
+    // finestra non è più un tetto e vale la prontezza derivata dai fatti.
+    f.setDate('2028-01-01');
     const loaded = f.reload();
     const unit = loaded.militaryUnits()[0];
     expect(unit.personnel).toBe(3_000);
@@ -232,12 +234,13 @@ describe('CountryInitialProfile military bootstrap', () => {
     // Before the units materialize the whole profile sits in the depot.
     expect(f.service.arsenalUnits('BBB')).toEqual({ fucili: 1_001, apc: 5 });
     const arsenal = f.service.getArsenal();
-    // The national total never changes: the profile's rifles are distributed to
-    // the initial units, the depot keeps only what was not required. Nothing is
-    // fabricated beyond the declared catalog entries.
+    // The national total never changes: the profile's rifles AND heavy
+    // equipment reach the initial units (forze reali del paese), the depot keeps
+    // only what was not required. Nothing is fabricated beyond the declared
+    // catalog entries.
     expect(arsenal.units).toEqual({ fucili: 1_001, apc: 5 });
-    expect(arsenal.stockpile).toEqual({ apc: 5 });
-    expect(arsenal.assigned.fucili).toBe(1_001);
+    expect(arsenal.stockpile).toEqual({});
+    expect(arsenal.assigned).toEqual({ fucili: 1_001, apc: 5 });
   });
 
   it('a deliberately empty profile arsenal stays empty; an absent profile retains doctrine fallback', () => {
@@ -289,6 +292,9 @@ describe('CountryInitialProfile military bootstrap', () => {
     const nationalRifles = (depot.fucili ?? 0) + assignedRifles;
     f.store.saveUnits(snapshot.units.map((unit: any) => ({
       ...unit, equipment: {}, status: 'forming', readiness: 0.25, legacyDerived: true, order: 'defend', frontId: null,
+      // Il bootstrap pre-#224 non aveva l'ancora di prontezza: l'impronta del
+      // vecchio salvataggio non ne porta traccia.
+      readinessAnchor: undefined, readinessAnchorDate: undefined,
     })));
     f.store.savePersonnel({ ...snapshot.personnel, initialReadinessSignature: undefined });
     f.service.saveArsenal('LEGACY', { ...depot, fucili: nationalRifles });

@@ -28,17 +28,33 @@
 .military-unit-counter,
 .military-unit-overflow { position: absolute; pointer-events: auto; transform: translate(-50%, -50%); cursor: pointer; }
 .military-front-badge {
-  width: 54px; min-height: 44px; padding: 4px 5px; display: grid; place-items: center;
+  width: 54px; height: 44px; padding: 0; display: grid; place-items: center;
+  border: 0; background: transparent; color: inherit;
+}
+/* Faccia dipinta del fronte: si riduce a vista mondo (scale), mentre il bottone
+   resta il bersaglio di tocco esistente (54×44, ≥44 px). */
+.military-front-visual {
+  position: relative; width: 54px; height: 44px; padding: 4px 5px; display: grid; place-items: center;
   border: 1px solid #ffd08a; border-top: 4px solid #ffd08a; border-radius: 3px;
   color: #ffe9c7; background: #2a211af2; box-shadow: 0 0 0 3px #07141db8, 0 5px 14px #0009;
   font: 800 9px/1 ui-monospace, monospace;
+  transform: scale(var(--front-glyph-scale, 1));
 }
-.military-front-badge > span { letter-spacing: 1.5px; }
-.military-front-badge > small { width: 46px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 8px/1.2 system-ui, sans-serif; }
-.military-front-badge > i { position: absolute; right: -7px; top: -9px; width: 17px; height: 17px; display: grid; place-items: center; border-radius: 50%; background: #7d321f; color: #fff0d0; font-style: normal; }
-.military-front-badge.status-stalemate { border-color: #bac2c8; border-top-color: #bac2c8; }
-.military-front-badge.status-breakthrough { border-color: #ff9b67; border-top-color: #ff9b67; }
-.military-front-badge.status-collapsed { opacity: .72; border-style: dashed; }
+.military-front-visual > span {
+  letter-spacing: 1.5px;
+  /* «FR» non è una decorazione: a vista mondo la faccia è al 50%, quindi il
+     font viene compensato per restare dipinto a 9 px (da zoom 5 è 9 px come
+     prima, invariato). */
+  font-size: max(9px, calc(9px / var(--front-glyph-scale, 1)));
+}
+.military-front-visual > small { width: 46px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 8px/1.2 system-ui, sans-serif; }
+.military-front-visual > i { position: absolute; right: -7px; top: -9px; width: 17px; height: 17px; display: grid; place-items: center; border-radius: 50%; background: #7d321f; color: #fff0d0; font-style: normal; }
+/* A vista mondo il nome esteso non compete con il glifo: resta nell'aria-label
+   del bottone e nel dettaglio aperto al clic. */
+.military-front-badge[data-marker-profile="compact"] .military-front-name { display: none; }
+.military-front-badge.status-stalemate .military-front-visual { border-color: #bac2c8; border-top-color: #bac2c8; }
+.military-front-badge.status-breakthrough .military-front-visual { border-color: #ff9b67; border-top-color: #ff9b67; }
+.military-front-badge.status-collapsed .military-front-visual { opacity: .72; border-style: dashed; }
 
 .military-unit-counter {
   width: 44px; height: 44px; border: 0; padding: 0; display: grid; place-items: center;
@@ -48,22 +64,42 @@
   position: relative; width: 31px; height: 23px; display: grid; place-items: center;
   border: 2px solid #f0f4f5; border-left: 6px solid var(--unit-color, #788797);
   border-radius: 2px; background: #172933; box-shadow: 0 0 0 2px #07141dcc, 0 3px 9px #000a;
+  /* Solo il glifo dipinto si riduce: il bottone resta 44×44. */
+  transform: scale(var(--unit-glyph-scale, 1));
 }
 .military-counter-symbol { width: 23px; height: 16px; display: grid; place-items: center; }
 .military-counter-symbol .openpax-unit-symbol { width: 22px; height: 15px; }
-.military-counter-visual > b { position: absolute; font: 800 11px/1 ui-monospace, monospace; }
-.military-counter-flag { position: absolute; top: 0; right: -2px; min-width: 18px; padding: 1px 2px; border: 1px solid #07141d; background: var(--unit-color, #788797); color: #fff; font: 800 7px/1 ui-monospace, monospace; text-shadow: 0 1px #000; }
-.military-counter-state { position: absolute; left: 1px; bottom: 1px; width: 15px; height: 15px; display: grid; place-items: center; border-radius: 50%; background: #172933; color: #ffd08a; font: 900 11px/1 system-ui, sans-serif; }
+.military-counter-visual > b {
+  position: absolute;
+  font: 800 11px/1 ui-monospace, monospace;
+  /* Il numero aggregato è il dato primario: la faccia può ridursi, il numero
+     dipinto resta >= 9 px. A scala 1 la regola vale 11 px come prima. */
+  font-size: max(11px, calc(9px / var(--unit-glyph-scale, 1)));
+  /* Un numero a tre cifre resta su una riga: il testo non va a capo nella
+     faccia ridotta. Il box del glifo non cambia, quindi il tocco è invariato. */
+  white-space: nowrap;
+}
+.military-counter-flag { position: absolute; top: -10px; right: -9px; min-width: 18px; padding: 1px 2px; border: 1px solid #07141d; background: var(--unit-color, #788797); color: #fff; font: 800 7px/1 ui-monospace, monospace; text-shadow: 0 1px #000; }
+/* A vista mondo la bandierina sarebbe 4–5 px: si omette solo in `compact`.
+   La nazionalità resta nel bordo colorato (`--unit-color`) e nell'aria-label;
+   da zoom 3 in poi la bandierina torna identica a prima. */
+.military-unit-counter[data-marker-profile="compact"] .military-counter-flag { display: none; }
+.military-counter-state { position: absolute; left: -6px; bottom: -10px; width: 15px; height: 15px; display: grid; place-items: center; border-radius: 50%; background: #172933; color: #ffd08a; font: 900 11px/1 system-ui, sans-serif; }
 .military-unit-counter.status-degraded .military-counter-visual { border-style: dashed; border-color: #f2b66f; }
-.military-unit-counter.status-retreating .military-counter-visual { border-color: #df8e73; transform: rotate(-3deg); }
+.military-unit-counter.status-retreating .military-counter-visual { border-color: #df8e73; transform: scale(var(--unit-glyph-scale, 1)) rotate(-3deg); }
 .military-unit-counter.status-forming .military-counter-visual { opacity: .72; border-style: dotted; }
 .military-unit-counter.moving .military-counter-visual { border-color: #9de5e0; }
 .military-unit-counter.aggregate .military-counter-symbol { opacity: .22; }
 .military-unit-counter:hover .military-counter-visual,
-.military-unit-counter:focus-visible .military-counter-visual { filter: brightness(1.25); transform: translateY(-1px); }
+.military-unit-counter:focus-visible .military-counter-visual { filter: brightness(1.25); transform: scale(var(--unit-glyph-scale, 1)) translateY(-1px); }
 .military-unit-overflow {
-  min-width: 36px; height: 25px; padding: 0 7px; border: 1px solid #9caeb8; border-radius: 12px;
+  min-width: 36px; height: 25px; padding: 0; border: 0; background: transparent;
+  color: inherit; box-shadow: none;
+}
+.military-overflow-visual {
+  display: grid; place-items: center; min-width: 36px; height: 25px; padding: 0 7px; border: 1px solid #9caeb8; border-radius: 12px;
   background: #172933ed; color: #edf4f6; box-shadow: 0 2px 7px #0008; font: 800 10px/1 ui-monospace, monospace;
+  transform: scale(var(--overflow-glyph-scale, 1));
 }
 
 .military-state-unavailable,

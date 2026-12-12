@@ -10,14 +10,37 @@
  *  - raggruppamento delle migliaia DETERMINISTICO (`.`), decimale `,`:
  *    non dipende dai dati ICU del runtime (che in Node non raggruppano
  *    i numeri a 4 cifre);
- *  - denaro con segno esplicito opzionale;
+ *  - denaro col `+` esplicito opzionale sui soli positivi; il meno è sempre
+ *    conservato e un valore che arrotonda a zero non mostra segno;
  *  - periodi da date ISO (YYYY-MM-DD) letti come calendario di simulazione,
  *    mai come timestamp locale (stesso pattern di ChatsPanel).
  */
 
+/** Il meno tipografico (U+2212), unico segno negativo del formattatore condiviso. */
+const MINUS = '−';
+
+/** Magnitudine effettivamente resa dopo l'arrotondamento a `decimals` cifre.
+ * `Math.abs` allinea il calcolo a `groupThousands`, che formatta il valore
+ * assoluto: segno e corpo devono guardare la stessa cifra. */
+function roundedMagnitude(value: number, decimals: number): number {
+  return Number(Math.abs(value).toFixed(decimals));
+}
+
+/** Segno da anteporre: il meno è SEMPRE conservato, il `+` solo su richiesta.
+ * Il segno si decide **dopo** l'arrotondamento: un valore che si legge «0,00»
+ * non mostra né `−0,00` né un `+` decorativo, mentre un negativo che arrotonda
+ * a una cifra diversa da zero conserva il meno. Il corpo di `groupThousands` è
+ * assoluto, quindi il segno si decide qui una volta sola: nessuna funzione può
+ * perdere il meno né sommarlo due volte. */
+function signPrefix(value: number, decimals: number, withPlus = false): string {
+  if (roundedMagnitude(value, decimals) === 0) return '';
+  if (value < 0) return MINUS;
+  return withPlus ? '+' : '';
+}
+
 /** Raggruppa la parte intera con `.` e usa `,` come decimale (it-IT).
- * Il segno è gestito dal chiamante (formatMoney/formatPercent), così il
- * corpo non contiene mai un `-` duplicato. */
+ * Il corpo è assoluto: il segno lo antepone `signPrefix`, così non nasce mai
+ * un `-` duplicato e nessuna funzione può perdere il meno. */
 function groupThousands(value: number, decimals: number): string {
   const abs = Math.abs(value);
   const fixed = abs.toFixed(decimals);
@@ -31,7 +54,7 @@ function groupThousands(value: number, decimals: number): string {
 /** Numero intero/unità con separatore delle migliaia it-IT. */
 export function formatNumber(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return '—';
-  return groupThousands(value, 0);
+  return `${signPrefix(value, 0)}${groupThousands(value, 0)}`;
 }
 
 export interface FormatMoneyOptions {
@@ -39,7 +62,8 @@ export interface FormatMoneyOptions {
   currency?: string;
   /** Cifre decimali (default 0). */
   decimals?: number;
-  /** Antepone +/− esplicito per valori positivi/negativi. */
+  /** Antepone `+` esplicito ai SOLI valori positivi; il meno è sempre
+   * conservato e nessuno dei due segni compare su un valore che arrotonda a zero. */
   sign?: boolean;
 }
 
@@ -50,16 +74,16 @@ export function formatMoney(
 ): string {
   if (value == null || !Number.isFinite(value)) return '—';
   const decimals = opts.decimals ?? 0;
-  const sign = opts.sign ? (value > 0 ? '+' : value < 0 ? '−' : '') : '';
+  const sign = signPrefix(value, decimals, opts.sign);
   const currency = opts.currency ? ` ${opts.currency}` : '';
   const body = groupThousands(value, decimals);
   return `${sign}${body}${currency}`;
 }
 
-/** Percentuale formattata (es. 42,5%). */
+/** Percentuale formattata (es. 42,5%). Il meno è conservato. */
 export function formatPercent(value: number | null | undefined, decimals = 0): string {
   if (value == null || !Number.isFinite(value)) return '—';
-  return `${groupThousands(value, decimals)}%`;
+  return `${signPrefix(value, decimals)}${groupThousands(value, decimals)}%`;
 }
 
 /* ===========================================================================
@@ -86,8 +110,7 @@ export function decimalsForUnit(unit: string): number {
 /** Numero con decimali fissi, virgola it-IT, punto per le migliaia, segno conservato. */
 export function formatDecimal(value: number | null | undefined, decimals = 2): string {
   if (value == null || !Number.isFinite(value)) return '—';
-  const sign = value < 0 ? '-' : '';
-  return `${sign}${groupThousands(value, decimals)}`;
+  return `${signPrefix(value, decimals)}${groupThousands(value, decimals)}`;
 }
 
 /**

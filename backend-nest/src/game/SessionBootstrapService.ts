@@ -13,7 +13,9 @@
 
 import { gameRepository, relationshipRepository, worldRepository } from '../repositories';
 import { normalizeDifficulty } from '../prompts/difficulty';
+import { SCHEMA_DEFAULT_GAME_DATE, resolveStoredGameDate } from '../core/simulation/calendar';
 import { shortId } from '../utils/short-id';
+import { BootstrapBusyError, BOOTSTRAP_SYNC_INIT_FLOOR_MS, bootstrapWindowBelow } from './BootstrapQueue';
 import type { PendingAction } from './OrderExecutionService';
 import type { OrderExecutionService } from './OrderExecutionService';
 import type { DiplomacyService } from './DiplomacyService';
@@ -28,10 +30,16 @@ export interface SessionBootstrapContext {
   orders: OrderExecutionService;
   gameController: any;
   buildGameData(...args: any[]): any;
-  initializeCountryProfiles?(estimate: boolean): void | Promise<void>;
+  /** C8 — `deadlineAt` è l'istante assoluto entro cui il profilo deve finire
+   *  (creazione + finestra client), così la coda non spinge la richiesta oltre.
+   *  `syncInitFloorMs` (R2) è il tempo minimo che deve restare per il lavoro
+   *  sincrono di idratazione; 0 lo disattiva (code con finestra ridotta). */
+  initializeCountryProfiles?(estimate: boolean, deadlineAt?: number): void | Promise<void>;
   ensurePeacetimePressures(): void;
   /** WS-GOV-PRESET-REALITY-PIPELINE — capacità iniziale → oggetti canonici. */
   materializeDerivedInfrastructure?(): void;
+  /** C4 — punto storico dei conti alla data di gioco (base del primo confronto). */
+  recordAccountSnapshot?(date: string): void;
   restoreEnding(): void;
   seedInitialResources(): void;
   syncRegionsToDB(): Promise<void> | void;
@@ -43,7 +51,22 @@ export class SessionBootstrapService {
 
   private get state(): SessionStateStore { return this.ctx.state; }
 
-  async initialize(playerRegionId: string, playerName: string, playerColor: string = '#FF0000', difficulty?: string, estimateInitialProfile = false): Promise<string> {
+  async initialize(
+    playerRegionId: string,
+    playerName: string,
+    playerColor: string = '#FF0000',
+    difficulty?: string,
+    estimateInitialProfile = false,
+    options: { profileDeadlineAt?: number; syncInitFloorMs?: number } = {},
+  ): Promise<string> {
+    // R2 — Lo slot di coda può aprirsi quando la finestra del client è già
+    // quasi spesa: idratazione del mondo e passata deterministica sono lavoro
+    // sincrono (25-48 s misurati) e non si possono interrompere. Se il tempo
+    // residuo non basta nemmeno a quello, il job non parte: errore leggibile,
+    // partita `failed`, l'utente riprova — mai una creazione oltre i 120 s.
+    if (estimateInitialProfile && bootstrapWindowBelow(options.profileDeadlineAt, options.syncInitFloorMs ?? BOOTSTRAP_SYNC_INIT_FLOOR_MS)) {
+      throw new BootstrapBusyError();
+    }
     // Load world from DB
     const world = worldRepository.findById(this.ctx.worldId);
     if (!world) throw new Error('World not found');
@@ -51,27 +74,24 @@ export class SessionBootstrapService {
     // Cache world metadata for prompts (bug fix: lore never reached the LLM)
     this.state.worldName = world.name || '';
     this.state.worldBasePrompt = world.base_prompt || '';
-    this.state.worldStartDate = world.start_date || '1951-01-01';
+    this.state.worldStartDate = world.start_date || SCHEMA_DEFAULT_GAME_DATE;
     this.state.worldSimulationRules = world.simulation_rules || undefined;
     this.state.difficulty = normalizeDifficulty(difficulty);
     this.state.taxRatePct = gameRepository.getTaxRatePct(this.ctx.gameId);
     this.ctx.restoreEnding();
 
     // La data di gioco è un fatto del mondo e va fissata **prima di ogni
-    // semina**. `seedInitialResources()` (sotto) data il debito ereditato con
-    // `currentDate()`; con l'ordine precedente leggeva ancora il default dello
-    // stato (`1951-01-01`), quindi un mondo del 2000 nasceva con titoli emessi
-    // nel 1951 e **scaduti da decenni** — e la scadenza media del dossier
-    // valeva zero, perché ogni titolo era già oltre la maturità.
-    this.state.currentDate = world.start_date || '1951-01-01';
-
-    // La data di gioco è un **fatto del mondo**, non un default: va assegnata
-    // prima di qualunque semina. `seedInitialResources()` (sotto) data il debito
-    // ereditato con `currentDate()`, e con l'ordine precedente leggeva ancora il
-    // default dello stato (`1951-01-01`): un mondo del 2000 nasceva con titoli
-    // emessi nel 1951 e **scaduti da decenni**, e la scadenza media mostrata nel
-    // dossier valeva zero. Vedi il test di accettazione omonimo.
-    this.state.currentDate = world.start_date || '1951-01-01';
+    // semina** *e prima di ogni attesa*. `seedInitialResources()` (sotto) data
+    // il debito ereditato con `currentDate()`; con l'ordine precedente leggeva
+    // ancora il default dello stato (`1951-01-01`), quindi un mondo del 2000
+    // nasceva con titoli emessi nel 1951 e **scaduti da decenni** — e la
+    // scadenza media del dossier valeva zero, perché ogni titolo era già oltre
+    // la maturità.
+    this.state.currentDate = world.start_date || SCHEMA_DEFAULT_GAME_DATE;
+    // Persistita subito, non dopo la stima del profilo (C11): un bootstrap
+    // fallito lasciava `games.current_date` al sentinella 1951 anche per mondi
+    // 1914/2000, e il dossier ragionava su una data inesistente.
+    gameRepository.updateTurnAndDate(this.ctx.gameId, this.state.currentTurn, this.state.currentDate);
 
     // Load all regions into session state
     for (const region of world.regions) {
@@ -107,7 +127,7 @@ export class SessionBootstrapService {
     // Finish and persist the country profile BEFORE any accounts/material seeds.
     // The deterministic internal path stays synchronous until the existing sync;
     // HTTP creation awaits the optional estimate via registry.ready.
-    const profileReady = this.ctx.initializeCountryProfiles?.(estimateInitialProfile);
+    const profileReady = this.ctx.initializeCountryProfiles?.(estimateInitialProfile, options.profileDeadlineAt);
     if (profileReady) await profileReady;
 
     // Initialize session-specific game controller
@@ -118,6 +138,11 @@ export class SessionBootstrapService {
     // §1 — Una sola realtà: la capacità iniziale diventa rappresentazione
     // canonica sul campo quando il preset non ha popolato infrastrutture.
     this.ctx.materializeDerivedInfrastructure?.();
+    // C4 — Il punto storico iniziale: senza, il confronto col turno precedente
+    // non ha una base alla data di partenza e il primo turno giocato resta
+    // senza tendenze (cibo e scorte comprese). Solo per le partite nuove: le
+    // partite in corso non ricevono righe retroattive.
+    this.ctx.recordAccountSnapshot?.(this.state.currentDate);
 
     // Setup NPC agents: NPC = una POLITIA (paese), non ogni regione.
     // Nei mondi provinciali un paese possiede più province — un agente per
@@ -146,7 +171,7 @@ export class SessionBootstrapService {
       this.ctx.diplomacy.matrix().set(rel.from, rel.to, rel.type);
     }
 
-    this.state.currentDate = world.start_date || '1951-01-01';
+    this.state.currentDate = world.start_date || SCHEMA_DEFAULT_GAME_DATE;
 
     // Il primo turno di una nuova partita deve già avere le sue sfide. Va fatto
     // prima degli `await`: `initialize` non è atteso dal registry e un lettore
@@ -179,7 +204,11 @@ export class SessionBootstrapService {
     consolidatedUpTo?: number;
   }): void {
     this.state.currentTurn = data.currentTurn;
-    this.state.currentDate = data.currentDate;
+    // La data salvata può essere il sentinella di schema 1951-01-01 (C11): non
+    // è una data di gioco, è una partita mai inizializzata. La sostituisce la
+    // data del mondo, letta subito sotto; altrimenti la data salvata resta.
+    const persistedWorld = worldRepository.findById(this.ctx.worldId);
+    this.state.currentDate = resolveStoredGameDate(data.currentDate, persistedWorld?.start_date, data.currentTurn);
     this.state.players = data.players || [];
     this.state.difficulty = normalizeDifficulty(data.difficulty);
     this.state.taxRatePct = gameRepository.getTaxRatePct(this.ctx.gameId);
@@ -189,7 +218,7 @@ export class SessionBootstrapService {
 
     // Cache world metadata for prompts BEFORE buildGameData runs below
     // (bug fix: lore never reached the LLM because buildGameData sent basePrompt: '').
-    const world = worldRepository.findById(this.ctx.worldId);
+    const world = persistedWorld;
     this.state.worldName = world?.name || '';
     this.state.worldBasePrompt = data.basePrompt || world?.base_prompt || '';
     this.state.worldStartDate = world?.start_date || '';
@@ -237,6 +266,14 @@ export class SessionBootstrapService {
     this.ctx.gameController.setupWorld(this.state.worldBasePrompt);
     // Ricostruzione: crea i magazzini mancanti dai dati iniziali del mondo.
     this.ctx.seedInitialResources();
+    // C7 — Riparazione esplicita delle partite legacy/fallite: la capacità
+    // infrastrutturale dichiarata nei conti (porti, stabilimenti) non aveva
+    // oggetti di mappa, quindi il Dossier diceva «ubicazione non registrata» e
+    // non c'era nulla su cui operare. La materializzazione vive qui, dopo il
+    // seed e prima del primo snapshot, non dentro una lettura del magazzino;
+    // `derivedInfrastructureObjects` è idempotente e salta gli oggetti
+    // authored, così un secondo caricamento non duplica nulla.
+    this.ctx.materializeDerivedInfrastructure?.();
 
     // Sessioni legacy ricevono il baseline solo se non possiedono ancora
     // relazioni isolate; in seguito il DB della partita è la fonte di verità.

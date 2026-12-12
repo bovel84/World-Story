@@ -90,6 +90,12 @@ export function financeBalance(account?: NationAccount | null): number {
   return Number(account?.monthlyRevenue || 0) - Number(account?.monthlyExpenses || 0);
 }
 
+/** Voci del bilancio ordinario: si conservano solo quelle numeriche finite. */
+const BUDGET_KEYS = [
+  'primaryRevenue', 'extraRevenue', 'totalRevenue',
+  'primaryExpenses', 'interest', 'totalExpenses', 'monthlyBalance',
+] as const;
+
 /**
  * Normalizza il magazzino pubblicato dal motore nella forma piatta usata dal
  * Dossier. L'API `resources` annida le scorte in `stock`; altri payload le
@@ -101,15 +107,34 @@ export function normalizeResources(raw: unknown): NationResources | null {
   if (!raw || typeof raw !== 'object') return null;
   const source = raw as Record<string, any>;
   const stock: Record<string, any> = source.stock && typeof source.stock === 'object' ? source.stock : source;
+  // Solo un numero finito o una stringa numerica non vuota è una cifra del
+  // motore: `Number(false)`, `Number([])` e `Number('   ')` valgono 0 e
+  // inventerebbero una tesoreria azzerata o un debito estinto.
   const value = (input: unknown): number | undefined => {
-    if (input === null || input === undefined || input === '') return undefined;
-    return Number.isFinite(Number(input)) ? Number(input) : undefined;
+    if (typeof input === 'number') return Number.isFinite(input) ? input : undefined;
+    if (typeof input !== 'string') return undefined;
+    const clean = input.trim();
+    if (!clean) return undefined;
+    const parsed = Number(clean);
+    return Number.isFinite(parsed) ? parsed : undefined;
   };
   const technologies = Array.isArray(source.technologies)
     ? source.technologies.filter((id: unknown): id is string => typeof id === 'string')
     : Array.isArray(stock.technologies)
       ? stock.technologies.filter((id: unknown): id is string => typeof id === 'string')
       : undefined;
+  // Bilancio ordinario: le voci valgono solo se il server le pubblica; una
+  // voce assente o non finita resta assente (nessuno zero inventato).
+  const budgetSource = source.budget && typeof source.budget === 'object'
+    ? source.budget as Record<string, unknown>
+    : null;
+  const budget = budgetSource
+    ? BUDGET_KEYS.reduce<NonNullable<NationResources['budget']>>((acc, key) => {
+      const amount = value(budgetSource[key]);
+      if (amount !== undefined) acc[key] = amount;
+      return acc;
+    }, {})
+    : null;
 
   return {
     money: value(stock.money),
@@ -122,6 +147,11 @@ export function normalizeResources(raw: unknown): NationResources | null {
     ...(Array.isArray(source.natural) ? { natural: source.natural } : {}),
     ...(Array.isArray(source.market) ? { market: source.market } : {}),
     debt: value(source.debt),
+    // Lordo esplicito e netto della cassa sono misure **del server**: se non
+    // arrivano restano assenti, non si ricalcolano dal lordo.
+    debtGross: value(source.debtGross),
+    debtNet: value(source.debtNet),
+    ...(budget && Object.keys(budget).length > 0 ? { budget } : {}),
     creditLimit: value(source.creditLimit),
     creditHeadroom: value(source.creditHeadroom),
     ...(Array.isArray(source.debts) ? { debts: source.debts } : {}),

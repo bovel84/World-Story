@@ -49,7 +49,10 @@ describe('canonical Dossier → salience → agenda, no second simulation', () =
     // driven by a real operational fact of this mock, never by the estimate.
     const defence = agenda.voices.find(voice => voice.id === 'defence_condition');
     expect(defence?.because ?? '').not.toContain('prontezza');
-    expect(defence?.figures.some(figure => figure.label === 'Prontezza')).toBe(false);
+    // Le scorte iniziali nascono dall'esercito reale: nessuna crisi di
+    // rifornimenti fabbricata al primo turno (eventualmente nessuna voce difesa).
+    expect(defence?.because ?? '').not.toContain('rifornimenti');
+    expect(defence?.figures.some(figure => figure.label === 'Prontezza') ?? false).toBe(false);
     const cabinet = readCabinetSession(input);
     expect(cabinet.addresses.every(address => address.items.length > 0)).toBe(true);
     expect(readGovernmentAgenda(input)).toEqual(agenda);

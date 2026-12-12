@@ -21,7 +21,7 @@ import { countryInitialProfiles } from '../repositories/country-initial-profile.
 import { creditHeadroom, creditLimit, debtOf, financePurchase, movementCost, payMovement, type ResourceStock } from '../core/simulation/MaterialEconomy';
 import { advanceOrder, productionRate, productionRollSeed, type ProductionContext, type ProductionOrder } from '../core/simulation/MilitaryProduction';
 import {
-  arsenalCombatFactor, arsenalQualityIndex, arsenalStrength, describeArsenal, describeEndowment,
+  arsenalCombatFactor, arsenalQualityIndex, arsenalStrength, combatAttrition, describeArsenal, describeEndowment,
   DOMAIN_INFO, equipmentById, equipmentStrength, EQUIPMENT_CATALOG, EQUIPMENT_CREW, naturalResourcesFor,
   procurementOption, type NationCapacity,
 } from '../core/simulation/MilitaryIndustry';
@@ -47,7 +47,8 @@ import {
   monthlyNeedsPerFormation, personnelOverlay, persistentObjects,
   rifleEquipmentId, rifleRequirement, transferCrewToShip, transferEquipment, transferMenToArmy,
   unitIdFor, unitNameFor, unitNumberOf, unitReadiness, unitStatusFromCoverage,
-  unitEstablishmentPersonnel, unitRifleRequirement,
+  unitEstablishmentPersonnel, unitRifleRequirement, releaseReadinessAnchor, settleReadinessAnchor,
+  bootstrapEquipmentBlock, bootstrapEquipmentGroup,
   UNIT_ORDER_DEFAULT,
   type ArmyOperationalState, type MilitaryPersonnelState, type MilitaryUnitState,
   type WarFrontState,
@@ -71,6 +72,12 @@ const nonNegative = (value: unknown): number => {
   return Number.isFinite(number) && number > 0 ? number : 0;
 };
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
+
+/** Aria/droni e missili strategici: non sono dotazione organica di un reparto di terra. */
+const isAirOrStrategicEquipment = (equipmentId: string): boolean => {
+  const group = bootstrapEquipmentGroup(equipmentId);
+  return group === 'airSupport' || group === 'missiles';
+};
 
 /**
  * Registro dei bollettini di produzione di **un salto di tempo**: le voci già
@@ -246,6 +253,36 @@ export class MilitaryService {
     }
   }
 
+  /**
+   * Store per il **piano di terra**, dove l'assenza e il guasto sono fatti
+   * diversi: nessuno store è il percorso legacy (non c'è una partita
+   * persistente da leggere); uno store che **fallisce** non è legacy e non si
+   * ripiega su un piano che arma la terra con l'aviazione.
+   */
+  private operationalForPlan(): OperationalStateStore | null {
+    try {
+      return this.ctx.operationalObjects?.() ?? null;
+    } catch (error) {
+      console.warn('[MilitaryService] Stato degli oggetti non disponibile:', error);
+      throw new Error('formation_blocked: lo stato delle forze non è leggibile adesso — non posso preparare il piano di terra. Riprova.');
+    }
+  }
+
+  /**
+   * Il piano di terra «solo terra» dipende dal **marcatore persistito**: se non
+   * è leggibile non si indovina «legacy» (che riporterebbe l'aviazione nei
+   * reparti). L'errore ha un codice pubblico che rotta e UI sanno mostrare.
+   */
+  private landOnlyForPlan(store: OperationalStateStore | null): boolean {
+    if (!store) return false;
+    try {
+      return store.usesPlayerForcesBootstrap();
+    } catch (error) {
+      console.warn('[MilitaryService] Marcatore del bootstrap non leggibile:', error);
+      throw new Error('formation_blocked: lo stato delle forze non è leggibile adesso — non posso escludere aria, missili e naviglio dal piano di terra. Riprova.');
+    }
+  }
+
   /** Fabbisogni mensili di un'armata: dal fabbisogno unitario del motore. */
   private needsForArmy(epoch: MilitaryEpoch, formations: number): { fuel: number; weapons: number; food: number } {
     const per = monthlyNeedsPerFormation(epoch);
@@ -269,10 +306,21 @@ export class MilitaryService {
    */
   nationalUnits(polityId: string): Record<string, number> {
     const store = this.operational();
-    if (!store || String(polityId) !== String(this.ctx.playerPolityId())) return this.depotUnits(polityId);
+    if (!store) return this.depotUnits(polityId);
     try {
       // Lazy ship materialization can debit the depot: read it AFTER the store.
-      const assigned = store.assignedEquipment();
+      // Il giocatore ha armate e scafi suoi; per le altre polity (NPC) i pezzi
+      // assegnati sono quelli dei loro reparti. In nessun caso si legge il solo
+      // deposito: un paese con i mezzi in mano ai soldati non è disarmato.
+      const isPlayer = String(polityId) === String(this.ctx.playerPolityId());
+      // I reparti **distrutti** non sono più arsenale: l'equipaggiamento perduto
+      // con la formazione non torna nel totale nazionale (stessa regola del
+      // percorso del giocatore, dove l'aggregato conta solo i reparti attivi).
+      const assigned = isPlayer
+        ? store.assignedEquipment()
+        : store.persistedUnits()
+          .filter(unit => String(unit.polityId) === String(polityId) && unit.status !== 'destroyed')
+          .reduce((bag, unit) => equipmentTotals(bag, unit.equipment || {}), {} as Record<string, number>);
       return equipmentTotals(this.depotUnits(polityId), assigned);
     } catch (error) {
       console.warn('[MilitaryService] Equipaggiamento assegnato non disponibile:', error);
@@ -469,6 +517,9 @@ export class MilitaryService {
       endowment: capacity.endowment,
       technologies: stock.technologies,
       persistentObjects: persistent,
+      // P1 Forze (E1): senza lo stock persistente la riconciliazione resta
+      // dichiaratamente legacy (niente equipaggi navali sommati al totale).
+      personnel: personnel ?? null,
     });
   }
 
@@ -479,6 +530,10 @@ export class MilitaryService {
   formationPreview(input: { formations?: number; armyId?: string | null; name?: string } = {}) {
     const polityId = this.ctx.playerPolityId();
     const account = this.ctx.accounts()[polityId];
+    // Lo stato delle forze si carica **prima** di ogni calcolo che dipende dal
+    // marcatore: un guasto non deve produrre un piano legado plausibile.
+    const store = this.operationalForPlan();
+    const landOnly = this.landOnlyForPlan(store);
     const stock = this.ctx.resourceStock(polityId);
     const regions = this.worldRegions();
     const target = this.formationTarget(input.armyId, input.name, regions);
@@ -488,7 +543,6 @@ export class MilitaryService {
     const { manpower, personnel } = this.manpowerOf(polityId, epoch);
     // Armi individuali già in mano all'armata che riceve i reparti: il PRIMA →
     // DOPO mostra dove finiscono i pezzi (deposito che cala, armata che cresce).
-    const store = this.operational();
     let assignedRifles = 0;
     if (store) {
       try {
@@ -517,6 +571,10 @@ export class MilitaryService {
       armyName: target.armyName,
       armyId: target.armyId,
       formations: input.formations,
+      // Solo la partita nata col nuovo bootstrap del player: aerei, missili
+      // strategici, droni e naviglio restano nel loro deposito. Storico/strict/
+      // vecchi salvataggi intatti (nessun marcatore).
+      landOnly,
     });
     // Anteprima degli **uomini**: la riserva è uno stock, quindi il piano può
     // essere bloccato anche quando i fucili ci sono ma i richiamabili no.
@@ -662,7 +720,7 @@ export class MilitaryService {
             equipment,
           };
           unit.status = unitStatusFromCoverage({ assigned: equipmentQuantity(equipment, rifleEquipmentId()), required: unitRifleRequirement(unit, epoch) });
-          return { ...unit, readiness: unitReadiness({ unit, epoch }) };
+          return { ...unit, readiness: unitReadiness({ unit, epoch, date: this.ctx.currentDate() }) };
         });
         createdUnit = recruited[0];
         // Prima lo stato dell'armata (che ora è reale), poi i reparti che ne
@@ -700,13 +758,35 @@ export class MilitaryService {
    * distruzione sono fatti del mondo e non si toccano qui.
    */
   private refreshUnit(unit: MilitaryUnitState, epoch: MilitaryEpoch): MilitaryUnitState {
-    const required = unitRifleRequirement(unit, epoch);
-    const assigned = equipmentQuantity(unit.equipment, rifleEquipmentId());
-    const status: MilitaryUnitState['status'] = unit.status === 'destroyed' || unit.status === 'retreating'
-      ? unit.status
+    // Una lettura non materializza stato, ma ogni ricalcolo di prontezza è il
+    // punto in cui un'ancora già converguta (≥ 24 mesi) si stacca dalla riga.
+    const settled = settleReadinessAnchor(unit, this.ctx.currentDate());
+    const required = unitRifleRequirement(settled, epoch);
+    const assigned = equipmentQuantity(settled.equipment, rifleEquipmentId());
+    const status: MilitaryUnitState['status'] = settled.status === 'destroyed' || settled.status === 'retreating'
+      ? settled.status
       : unitStatusFromCoverage({ assigned, required });
-    const next = { ...unit, status };
-    return { ...next, readiness: unitReadiness({ unit: next, epoch }) };
+    const next = { ...settled, status };
+    return { ...next, readiness: unitReadiness({ unit: next, epoch, date: this.ctx.currentDate() }) };
+  }
+
+  /**
+   * Quota della dotazione d'organico ricevuta con un movimento di pezzi, per
+   * l'ancora di prontezza: pezzi ricevuti ÷ fabbisogno del reparto per quel
+   * mezzo, tetto 1. Il fabbisogno d'organico è quello della dottrina d'epoca
+   * (`bootstrapEquipmentBlock`, gli stessi blocchi del bootstrap); le armi
+   * individuali usano la quota d'epoca degli uomini (`unitRifleRequirement`).
+   * Un mezzo che l'epoca **non prevede** (nessun fabbisogno dichiarato) ha
+   * quota 0, non 1: il suo arrivo non è una dotazione d'organico e non deve
+   * rilasciare l'ancora iniziale del paese.
+   */
+  private equipmentShare(unit: MilitaryUnitState, epoch: MilitaryEpoch, equipmentId: string, received: number): number {
+    if (nonNegative(received) <= 0) return 0;
+    const requirement = equipmentId === rifleEquipmentId()
+      ? unitRifleRequirement(unit, epoch)
+      : (bootstrapEquipmentBlock(epoch, equipmentId) ?? 0);
+    if (requirement <= 0) return 0;
+    return Math.min(1, nonNegative(received) / requirement);
   }
 
   /** Reparti (unità) persistenti del paese: la granularità sotto le armate. */
@@ -743,6 +823,15 @@ export class MilitaryService {
     const store = this.operational();
     if (!store) throw new Error('unit_unknown: stato degli oggetti non disponibile');
     const snapshot = input.dryRun ? store.previewSnapshot() : store.snapshot();
+    // Un marcatore illeggibile non è un salvataggio vecchio: si ferma l'azione
+    // con il messaggio pubblico già usato per lo stato non disponibile.
+    let landOnly: boolean;
+    try {
+      landOnly = store.usesPlayerForcesBootstrap();
+    } catch (error) {
+      console.warn('[MilitaryService] Marcatore del bootstrap non leggibile:', error);
+      throw new Error('unit_unknown: stato degli oggetti non disponibile');
+    }
     const unit = snapshot.units.find(item => String(item.id) === String(input.unitId));
     if (!unit) throw new Error(`unit_unknown: reparto «${input.unitId}» inesistente`);
     // P4.1 — `polityId` è l'authority: le mutation player-facing non possono
@@ -859,6 +948,13 @@ export class MilitaryService {
     if (input.action === 'reequip') {
       const equipmentId = (input.equipmentId || rifleEquipmentId()).trim();
       if (!isKnownEquipment(equipmentId)) throw new Error(`equipment_unknown: «${equipmentId}» non è nel catalogo`);
+      if (landOnly && isAirOrStrategicEquipment(equipmentId)) {
+        return blocked(
+          'Aeromobili e missili strategici restano nel loro deposito: non sono dotazione di un reparto di terra.',
+          'Nessun pezzo trasferito.',
+          'La partita è nata col bootstrap del player: l’aria resta in Aeronautica e i missili nel deposito esistente.',
+        );
+      }
       const isIndividual = equipmentId === rifleEquipmentId();
       const required = isIndividual ? unitRifleRequirement(unit, epoch) : null;
       const assigned = equipmentQuantity(unit.equipment, equipmentId);
@@ -874,7 +970,13 @@ export class MilitaryService {
       if (wanted <= 0) return blocked(`Deposito senza «${label}»: non c\'è nulla da assegnare.`, 'Nessun pezzo trasferito.', 'I pezzi si costruiscono o si comprano: il deposito è ciò che esiste davvero.');
       const transfer = transferEquipment({ depot, assigned: unit.equipment, items: [{ equipmentId, quantity: wanted }] });
       if (!transfer) return blocked('Deposito insufficiente per il trasferimento.', 'Nessun pezzo trasferito.', 'Il deposito è ciò che esiste davvero.');
-      const next = this.refreshUnit({ ...unit, equipment: transfer.assigned, updatedDate: this.ctx.currentDate() }, epoch);
+      // Il reparto ha cambiato dotazione: l'ancora iniziale del bootstrap si
+      // sposta verso 1 **in proporzione** ai pezzi ricevuti (`share` della
+      // dotazione d'organico). Nessun pezzo mosso ⇒ ancora invariata.
+      const next = this.refreshUnit({
+        ...releaseReadinessAnchor(unit, this.equipmentShare(unit, epoch, equipmentId, wanted)),
+        equipment: transfer.assigned, updatedDate: this.ctx.currentDate(),
+      }, epoch);
       push(`${label} del reparto`, assigned, equipmentQuantity(transfer.assigned, equipmentId), 'numero');
       if (required !== null) push('Copertura armi individuali', required > 0 ? assigned / required * 100 : 100, required > 0 ? equipmentQuantity(transfer.assigned, equipmentId) / required * 100 : 100, 'pct', 95, 80);
       push(`Deposito · ${label}`, inDepot, equipmentQuantity(transfer.depot, equipmentId), 'numero');
@@ -917,6 +1019,13 @@ export class MilitaryService {
       const men = Math.min(missingMen, availableMen);
       const equipmentId = (input.equipmentId || rifleEquipmentId()).trim();
       if (!isKnownEquipment(equipmentId)) throw new Error(`equipment_unknown: «${equipmentId}» non è nel catalogo`);
+      if (landOnly && isAirOrStrategicEquipment(equipmentId)) {
+        return blocked(
+          'Aeromobili e missili strategici restano nel loro deposito: non sono dotazione di un reparto di terra.',
+          'Nessuna ricostituzione.',
+          'La partita è nata col bootstrap del player: l’aria resta in Aeronautica e i missili nel deposito esistente.',
+        );
+      }
       const isIndividual = equipmentId === rifleEquipmentId();
       const required = isIndividual ? unitRifleRequirement(unit, epoch) : null;
       const assigned = equipmentQuantity(unit.equipment, equipmentId);
@@ -972,8 +1081,11 @@ export class MilitaryService {
         if (required !== null) push('Copertura armi individuali', required > 0 ? assigned / required * 100 : 100, required > 0 ? equipmentQuantity(nextEquipment, equipmentId) / required * 100 : 100, 'pct', 95, 80);
         push(`Deposito · ${label}`, inDepot, equipmentQuantity(nextDepot, equipmentId), 'numero');
       }
+      // L'ancora si sposta solo per i **pezzi** ricevuti: i soli uomini non
+      // cambiano la dotazione del reparto (e una ricostituzione che non muove
+      // pezzi non deve rilasciare il tetto del bootstrap).
       const next = this.refreshUnit({
-        ...unit,
+        ...releaseReadinessAnchor(unit, this.equipmentShare(unit, epoch, equipmentId, piecesApplied)),
         personnel: Math.round(nonNegative(unit.personnel)) + menApplied,
         equipment: nextEquipment,
         updatedDate: this.ctx.currentDate(),
@@ -1265,6 +1377,38 @@ export class MilitaryService {
   /** Restore/rewind: il DB è cambiato, nessun arsenale RAM del futuro sopravvive. */
   invalidateArsenalCache(): void {
     this.arsenals.clear();
+  }
+
+  /**
+   * Attrito sull'arsenale **nazionale** della polity: reparti + deposito.
+   *
+   * La conquista di una provincia consuma equipaggiamento del vincitore; dopo
+   * il bootstrap del paese i pezzi stanno (anche) nei reparti, quindi leggere
+   * il solo deposito renderebbe l'attrito gratuito. La stessa
+   * `combatAttrition` di catalogo è applicata ai reparti della polity (una sola
+   * authority: `OperationalStateStore.attritUnits`, ordine stabile per id) e poi
+   * al deposito: nessun pezzo inventato e nessun reparto di un'altra polity
+   * toccato. Restituisce i pezzi perduti.
+   *
+   * Ordine dei due passaggi: **prima i reparti**, poi il deposito. La prima
+   * lettura dello store può seminare il paese e riscrivere il deposito
+   * (`saveDepotUnits`): misurare il deposito prima del seed perderebbe l'attrito
+   * appena applicato.
+   */
+  applyArsenalAttrition(polityId: string, intensity: number): number {
+    const store = this.operational();
+    let lost = 0;
+    if (store) {
+      try {
+        lost += store.attritUnits({ polityId, intensity, date: this.ctx.currentDate() }).lost;
+      } catch (error) {
+        console.warn('[MilitaryService] Attrito sui reparti non applicato:', error);
+      }
+    }
+    const depot = this.depotUnits(polityId);
+    const fromDepot = combatAttrition(depot, intensity);
+    if (fromDepot.lost > 0) this.saveArsenal(polityId, fromDepot.units);
+    return lost + fromDepot.lost;
   }
 
   saveArsenal(polityId: string, units: Record<string, number>): void {

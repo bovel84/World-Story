@@ -12,6 +12,22 @@ import type {
 import type { Trend, TrendTone } from '../accountTrend';
 import type { CompletedProcess, NationalProcess } from '../nationDossier';
 import type { StrategicBriefing } from '../strategicBriefing';
+import type { DossierOpeningSnapshot } from '../nationalDossierLive';
+
+/**
+ * Bilancio ordinario canonico proiettato dal server: entrate primarie + ricavi
+ * naturali, spese primarie + interessi. Ogni voce è opzionale: un campo
+ * assente non vale zero.
+ */
+export interface OrdinaryBudgetFigures {
+  primaryRevenue?: number;
+  extraRevenue?: number;
+  totalRevenue?: number;
+  primaryExpenses?: number;
+  interest?: number;
+  totalExpenses?: number;
+  monthlyBalance?: number;
+}
 
 export interface NationAccount {
   polityId?: string;
@@ -46,6 +62,8 @@ export interface NationAccount {
   /** Tesoreria e debito registrati nel punto storico (mld USD). */
   money?: number;
   debt?: number;
+  /** Bilancio ordinario del mese proiettato dal server (presente quando il conto è composto). */
+  ordinaryBudget?: OrdinaryBudgetFigures | null;
   /** Disponibilità derivata dal profilo del paese (non dagli oggetti di mappa). */
   capacityBase?: { factories?: number; ports?: number; universities?: number; forces?: number };
   /** Fonti leggibili del profilo di capacità (PIL, abitanti, costa). */
@@ -67,8 +85,14 @@ export interface NationResources {
   natural?: NaturalResourceSummary[];
   /** Quotazioni di mercato per le risorse possedute. */
   market?: ResourceQuote[];
-  /** Debito pubblico, tetto di credito e spazio residuo (mld USD). */
+  /** Debito pubblico **lordo** (titoli + scoperto), tetto di credito e spazio residuo (mld USD). */
   debt?: number;
+  /** Lordo esplicito: stesso valore di `debt`, senza rinominare la colonna storica. */
+  debtGross?: number;
+  /** Debito **netto** della cassa positiva: lordo − liquidità (calcolato dal server). */
+  debtNet?: number;
+  /** Bilancio ordinario canonico del mese (voci primarie, extra, interessi). */
+  budget?: OrdinaryBudgetFigures | null;
   creditLimit?: number;
   creditHeadroom?: number;
   /** Portafoglio del debito: titoli con tasso e scadenza. */
@@ -176,6 +200,12 @@ export interface NationDockProps {
    * «attuale vs inizio». Assente nei salvataggi legacy.
    */
   initialProfile?: CountryInitialProfilePayload | null;
+  /**
+   * Dossier Nazionale — la baseline verificata: la riga di
+   * `national_account_history` del giorno Mondo, turno 1. Quando c'è, il
+   * profilo grezzo non partecipa al confronto (nessuna mescolanza di campi).
+   */
+  openingSnapshot?: DossierOpeningSnapshot | null;
 }
 
 /** Un punto dello storico: data di gioco e conto già pubblicato dal motore. */

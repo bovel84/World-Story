@@ -129,6 +129,29 @@ describe('OP-OBJECTS — esercito: creare un reparto (piano)', () => {
     expect(plan.riflesRequired).toBe(8_800);
   });
 
+  it('landOnly: la creazione di terra non prende aerei, missili, droni o naviglio dal deposito', () => {
+    const units = {
+      fucili: 100_000, apc: 200, artiglieria: 50,
+      caccia_3: 20, missili_corto: 10, droni_ricognizione: 6, pattugliatori: 8,
+    };
+    const idsOf = (plan: ReturnType<typeof formationPlan>) => plan.items.map(item => item.equipmentId);
+    // Il percorso storico/strict resta intatto: l'epoca moderna dichiara anche
+    // l'aria, i missili, i droni e il supporto navale.
+    const historical = formationPlan({ epoch: 'moderno', units });
+    for (const id of ['caccia_3', 'missili_corto', 'droni_ricognizione', 'pattugliatori']) {
+      expect(idsOf(historical)).toContain(id);
+    }
+    // Il nuovo bootstrap del player tiene fuori dalla dotazione di terra gli
+    // aeromobili, i missili strategici, i droni e il naviglio di supporto:
+    // restano nel loro deposito.
+    const landOnly = formationPlan({ epoch: 'moderno', units, landOnly: true });
+    for (const id of ['caccia_3', 'missili_corto', 'droni_ricognizione', 'pattugliatori']) {
+      expect(idsOf(landOnly)).not.toContain(id);
+    }
+    expect(idsOf(landOnly)).toContain('fucili');
+    expect(idsOf(landOnly)).toContain('apc');
+  });
+
   it('valorizza il materiale preso dal deposito al costo di catalogo', () => {
     const plan = formationPlan({ epoch: 'guerra_fredda', units: { fucili: 100_000, apc: 20, artiglieria: 5 } });
     // Il costo è la somma dei pezzi consumati al prezzo di catalogo.
@@ -333,7 +356,7 @@ describe('OP-OBJECTS — navi: prima del completamento non esistono', () => {
     expect(Number(factOf(ship, 'Armamento — missili')!.value)).toBeGreaterThan(0);
   });
 
-  it('la manutenzione rende la nave non pienamente operativa', () => {
+  it('le linee di manutenzione non diventano scafi in manutenzione (legacy)', () => {
     const account = accounts();
     const capacity = industrialCapacityOf({
       factories: account.factories, ports: account.ports, universities: account.universities,
@@ -341,13 +364,16 @@ describe('OP-OBJECTS — navi: prima del completamento non esistono', () => {
     });
     expect(capacity.byKind.maintenance).toBeGreaterThan(0);
     const result = picture({ units: { fregate: 1 }, orders: [], projects: [], capacity });
+    // La manutenzione dei cantieri è una **domanda di linee**: senza lo stato
+    // proprio degli scafi non è l'evidenza che una nave sia in manutenzione.
     const ship = byKind(result.objects, 'ship')[0];
-    expect(ship.status).toBe('maintenance');
-    expect(ship.problems.some(problem => /manutenzione/i.test(problem.label))).toBe(true);
-    expect(factOf(ship, 'Manutenzione')!.text).toMatch(/non pienamente operativa/i);
+    expect(ship.status).not.toBe('maintenance');
+    expect(factOf(ship, 'Manutenzione')).toBeUndefined();
+    expect(ship.problems.some(problem => /manutenzione/i.test(problem.label))).toBe(false);
     const navy = byKind(result.objects, 'navy')[0];
-    expect(Number(factOf(navy, 'In manutenzione')!.value)).toBe(1);
-    expect(Number(factOf(navy, 'Operative')!.value)).toBe(0);
+    expect(factOf(navy, 'In manutenzione')).toBeUndefined();
+    expect(Number(factOf(navy, 'Linee di manutenzione')!.value)).toBeGreaterThan(0);
+    expect(result.reconciliation?.naval.maintenanceShips).toBeNull();
   });
 
   it('la catena delle navi resta rotta finché non c\'è una nave in servizio', () => {

@@ -382,7 +382,7 @@ Regole nationalEffects (sei tu il motore del cambiamento: le tue decisioni devon
 - Servono SOLO quando un fatto del periodo cambia davvero la vita della nazione: mobilitazione, razionamento, requisizioni, aiuti esteri, sanzioni, riforme, perdite al fronte, cattura di depositi, disordini. Niente "effetti di colore".
 - Ogni voce DEVE avere una "reason" concreta e, se nasce da un ordine del giocatore, il suo "sourceActionId" esatto. Senza motivo l'effetto viene ignorato.
 - Il motore limita ogni delta per turno e per risorsa (il tetto dipende dal PIL e dalle scorte): non chiedere salti enormi, verrebbero ridotti o scartati. Meglio molti effetti piccoli e coerenti lungo i turni.
-- "money" può scendere sotto zero: è debito pubblico, entro il tetto di credito. Non regalare denaro: ogni +money va motivato (credito, export, aiuti).
+- La cassa NON è una leva narrativa: non emettere effetti "stock" su "money" (né in aumento né in diminuzione). La tesoreria si muove solo con ordini strutturati, settlement verificati, acquisti e prestiti decisi dal motore; il segno, anche negativo come debito, lo calcola il motore. Descrivi semmai la conseguenza economica nei fatti.
 - "modifier" è persistente e poi decade: usalo per cause durature (riforma, repressione, mobilitazione generale), non per un episodio di un giorno.
 - Non puoi dichiarare completato un progetto non finito: la chiusura avviene per "completesProjectId" con outcome "accepted", e il motore rifiuta la chiusura sotto la soglia di completamento.
 - In strict queste leve sono vietate: lì valgono solo gli effetti canonici.

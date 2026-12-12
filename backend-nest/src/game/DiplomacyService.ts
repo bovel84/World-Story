@@ -25,6 +25,7 @@ import { WorldStateEngine, type NationalAccount } from '../core/simulation/World
 import { currentStrategicPriorities, strategicProfileForPolity } from '../npc-agents';
 import { difficultyPromptBlock, type Difficulty } from '../prompts/difficulty';
 import { buildChatPrompt, buildNextSpeakerPrompt, parseChatResponse, parseNextSpeakerResponse, diplomaticEventContext, diplomaticOpeningText } from '../prompts/chat';
+import { LLMContractError } from '../llm';
 import type { LLMRouter } from '../llm/router';
 import type { SSEEventType } from '../sse';
 import type { ChatRecord, ChatSummary, ChatMessageRecord, ChatParticipant } from '../repositories';
@@ -627,7 +628,11 @@ export class DiplomacyService {
    * «Lascia che parlino»: le nazioni della chat proseguono la trattativa tra
    * loro per un numero limitato di repliche, senza intervento del giocatore.
    */
-  async continueChat(chatId: string, exchanges: number = 2): Promise<{ replies: ChatMessageRecord[] }> {
+  async continueChat(
+    chatId: string,
+    exchanges: number = 2,
+    options: { replyToLastPlayer?: boolean } = {},
+  ): Promise<{ replies: ChatMessageRecord[] }> {
     const chat = chatRepository.getChatById(chatId);
     if (!chat || chat.gameId !== this.ctx.gameId) {
       throw new Error(`Chat not found: ${chatId}`);
@@ -640,6 +645,26 @@ export class DiplomacyService {
     const replies: ChatMessageRecord[] = [];
     const rounds = Math.max(1, Math.min(exchanges, 4));
     const fence = this.ctx.fenceContext();
+
+    // P0.1a — Ripresa di una nota registrata rimasta senza replica: si
+    // risponde all'ULTIMA nota del giocatore in modalità replica (testo esatto,
+    // delegazione interpellata), senza rispedire nulla. Se l'ultima riga non è
+    // del giocatore la replica è già arrivata: nessuna nuova generazione, si
+    // riconcilia soltanto la cronologia (un `auto` qui inventerebbe un dialogo
+    // non richiesto).
+    const stored = chatRepository.getMessages(chatId);
+    const last = stored[stored.length - 1];
+    if (options.replyToLastPlayer && (last?.role !== 'player' || !last.content.trim())) {
+      return { replies: [] };
+    }
+    if (options.replyToLastPlayer) {
+      const history = stored.slice(0, -1)
+        .map(m => ({ role: m.role === 'player' ? 'player' : (m.senderName || chat.polityName), content: m.content }));
+      const reply = await this.generateChatReply(chat, history, last.content, 'reply', fence);
+      this.recordDiplomaticExchange(chat, last.content, reply);
+      return { replies: [reply] };
+    }
+
     for (let i = 0; i < rounds; i++) {
       const history = chatRepository.getMessages(chatId)
         .map(m => ({ role: m.role === 'player' ? 'player' : (m.senderName || chat.polityName), content: m.content }));
@@ -748,7 +773,23 @@ export class DiplomacyService {
       prompt,
       { temperature: 0.7, maxTokens: 900 },
     );
-    const parsed = parseChatResponse(response.content);
+    let messageText = parseChatResponse(response.content).message;
+    // P0.1a — Un solo tentativo breve quando la replica non è utilizzabile:
+    // un involucro tagliato non diventa mai una battuta. Il fence è ricontrollato
+    // PRIMA della seconda chiamata e prima della scrittura/broadcast.
+    if (!messageText) {
+      if (fence) this.ctx.assertFenceValid(fence);
+      const retry = await this.ctx.llm.generate(
+        'chat',
+        `Ripeti in italiano una replica diplomatica breve e completa. Rispondi SOLO con JSON {"message"}.`,
+        `${prompt}\n\n[RIPETI LA REPLICA]\nLa risposta precedente non era utilizzabile: era tagliata o non conteneva un messaggio leggibile. Scrivi di nuovo la replica in italiano, breve e completa (1–3 frasi), senza testo fuori dall'oggetto JSON:\n{"message":"<replica breve e completa>"}`,
+        { temperature: 0.3, maxTokens: 300 },
+      );
+      messageText = parseChatResponse(retry.content).message;
+    }
+    if (!messageText) {
+      throw new LLMContractError('la controparte non ha prodotto una replica leggibile', { mechanic: 'chat' });
+    }
     // F04 passo 3: verifica del fence PRIMA della scrittura — una risposta
     // tardiva (run partito, restore con ramo nuovo, revisione cambiata) non
     // muta il ramo nuovo né broadcasta nulla.
@@ -756,7 +797,7 @@ export class DiplomacyService {
     const reply = chatRepository.addMessage(
       chat.id,
       'polity',
-      parsed.message,
+      messageText,
       this.ctx.currentTurn(),
       speakerName,
       this.ctx.currentDate(),
@@ -997,6 +1038,11 @@ export class DiplomacyService {
           { temperature: 0.7 },
         );
         const parsed = parseChatResponse(response.content);
+        if (!parsed.message) {
+          // Le reazioni non spendono una seconda chiamata: il fallback
+          // deterministico del catch resta l'unica risposta possibile.
+          throw new LLMContractError('la reazione non contiene un messaggio leggibile', { mechanic: 'chat' });
+        }
         const reply = chatRepository.addMessage(
           chat.id,
           'polity',

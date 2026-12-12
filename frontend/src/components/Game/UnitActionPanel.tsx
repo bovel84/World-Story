@@ -248,6 +248,14 @@ export function UnitActionPanel({
         {actions.concat(orders).filter(action => !action.enabled && action.blockedReason).map(action =>
           <li key={action.id}><b>{action.label}:</b> {action.blockedReason}</li>)}
       </ul>}
+      {/* P1 Forze: i comandi che il motore non pubblica non diventano pulsanti
+          finti. Se un'azione reale è disabilitata, il motivo è nella lista qui
+          sopra; «Trasferisci» resta un ordine reale del reparto. */}
+      <p className="obj-unit-unsupported">
+        Addestra, Riorganizza, Arruola e Smantella non sono comandi del motore per
+        questo reparto: non vengono mostrati. Ogni pulsante qui sopra è reale; se è
+        disabilitato, il motivo è dichiarato dal motore.
+      </p>
       {selected && needsTarget && <div className="obj-unit-target"><label>
         {selected === 'transfer_unit' ? 'Regione di destinazione' : 'Armata di destinazione'}
         <select value={target} disabled={pending || busy} onChange={event => {

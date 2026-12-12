@@ -866,10 +866,17 @@ describe('movement order regressions', () => {
     // Il seed salvato coincide con quello calcolato dalle province INIZIALI
     // e dalle risorse naturali reali della nazione. Il mondo è del 1951: il
     // motore legge la mappa, non i fatti 2024 (PIL, debito, popolazione).
+    // La capacità di stoccaggio militare nasce dai reparti persistenti (la
+    // stessa contabilità del tick e dell'allarme): il seed atteso usa il loro
+    // fabbisogno strutturale, non quello legacy del conto.
+    const structural = (session as any).operationalStoreFor().baseMilitaryNeedsForPolity('DEU');
     const initial = seedStock(
       WorldStateEngine.accounts(worldRepository.getRegions(WORLD_ID), (session as any).worldStateOptions())['DEU'],
       naturalResourcesFor('DEU'),
       '1951-01-01',
+      undefined,
+      undefined,
+      structural,
     );
     expect(resourceRepository.get(gameId, 'DEU')?.stock).toEqual(initial);
     // Se lo stato corrente cambia (conquiste/crescita), il magazzino d'origine

@@ -40,10 +40,15 @@ describe('AccessibleDialog contract', () => {
     }
   });
 
-  it('allows the active playback reader to remain a modal decision point', () => {
+  it('chiude il lettore come sola presentazione, senza risolvere il checkpoint', () => {
+    // Task B: il lettore non è più un vicolo cieco. Esc e «Chiudi lettore»
+    // chiudono soltanto la scena; il checkpoint persistito e la pausa del
+    // server restano e si riaprono dallo stesso record.
     const reader = gameComponent('SimulationEventReader.tsx');
     expect(reader).toContain('closeOnBackdrop={false}');
-    expect(reader).toContain('closeOnEscape={false}');
+    expect(reader).not.toContain('closeOnEscape={false}');
+    expect(reader).toContain('Chiudi lettore');
+    expect(reader).toContain('onDismiss');
   });
 
   it('leaves no component-specific dialog or portal implementation behind', () => {

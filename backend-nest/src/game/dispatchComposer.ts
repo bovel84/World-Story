@@ -141,8 +141,16 @@ function composeDepleted(detail: string): ComposedDispatch {
  * bollettino, ne trae il fatto politico che conta (saldo, pressione, sforzo).
  * Il bollettino integrale resta nel Dossier.
  */
+/** R5 — L'unità del bollettino, in parole: la stessa magnitudine, in prosa.
+ *  `mila` non è un sostantivo: da solo darebbe «disavanzo di 4 mila», quindi
+ *  porta con sé il nome dell'unità. */
+const BALANCE_UNIT_WORDS = { mld: 'miliardi', mln: 'milioni', mila: 'mila dollari' } as const;
+
 function composeBulletin(bulletin: string): ComposedDispatch {
-  const balance = /saldo\s*([+−-])\s*([\d.,]+)/.exec(bulletin);
+  // R5 — Il saldo arriva con l'unità in cui il bollettino lo ha letto
+  // (`mld`/`mln`/`mila`): «0 miliardi» per quattro milioni non si scrive più.
+  // Sotto i cinque dollari la cifra è «meno di 0,01»: si legge, non diventa 0.
+  const balance = /saldo\s*([+−-])\s*((?:meno di\s*)?[\d.,]+)\s*(mld|mln|mila)?/.exec(bulletin);
   const military = /spesa militare\s*([\d.,]+)%/.exec(bulletin);
   const tension = /tensione sociale\s*([\d.,]+)/.exec(bulletin);
   const government = /Quadro nazionale:\s*([^;]+);/.exec(bulletin);
@@ -154,7 +162,7 @@ function composeBulletin(bulletin: string): ComposedDispatch {
       : 'Il bilancio del periodo chiude in disavanzo';
   const parts = [
     government ? `Il paese è retto da ${government[1].trim().toLowerCase()}` : 'Il paese resta retto dal suo governo',
-    balance ? `, e il saldo mensile del periodo si chiude ${surplus ? 'in avanzo' : 'in disavanzo'} di ${balance[2]} miliardi` : '',
+    balance ? `, e il saldo mensile del periodo si chiude ${surplus ? 'in avanzo' : 'in disavanzo'} di ${balance[2]} ${BALANCE_UNIT_WORDS[balance[3] as keyof typeof BALANCE_UNIT_WORDS] ?? BALANCE_UNIT_WORDS.mld}` : '',
     military ? `. La spesa militare assorbe il ${military[1]}% del prodotto` : '',
     tension ? `; la tensione sociale si attesta su ${tension[1]} su cento` : '',
     '. Il dettaglio contabile resta nel dossier del governo; qui conta la direzione che i conti prendono.',

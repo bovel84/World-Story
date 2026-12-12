@@ -3,13 +3,15 @@
  */
 import { describe, it, expect } from 'vitest';
 import { WorldMutationService } from '../src/game/WorldMutationService';
+import { WorldStateEngine } from '../src/core/simulation/WorldStateEngine';
+import { EffectValidationError } from '../src/core/simulation/EffectValidator';
 import { RegionResolver, PolityResolver } from '../src/utils/name-resolver';
 
 function region(id: string, name: string, owner: string): any {
   return { id, name, owner, color: '#123456', population: 10, gdp: 10, militaryPower: 10, objects: [], status: 'active' };
 }
 
-function makeMutation() {
+function makeMutation(overrides: Record<string, unknown> = {}) {
   const regions = new Map<string, any>([
     ['r1', region('r1', 'Roma', 'PLAYER')],
     ['r2', region('r2', 'Milano', 'FRA')],
@@ -36,9 +38,12 @@ function makeMutation() {
     mentionedNpcPolityIds: () => [],
     eventDetail: () => '',
     arsenalUnits: () => ({}),
+    nationalArsenalUnits: () => ({}),
+    applyArsenalAttrition: () => 0,
     saveArsenal: () => {},
     resourceStock: () => ({ money: 100, food: 100, fuel: 100, clothing: 0, weapons: 0, debts: [] }),
     saveResourceStock: () => {},
+    ...overrides,
   };
   return { svc: new WorldMutationService(ctx), regions, notes };
 }
@@ -76,16 +81,82 @@ describe('WorldMutationService — mapChanges', () => {
 });
 
 describe('WorldMutationService — worldChanges', () => {
-  it('regionOwners/regionGDP/popolazione aggiornano le regioni', () => {
+  it('regionOwners/regionGDP aggiornano le regioni, la popolazione narrata no', () => {
     const { svc, regions } = makeMutation();
     svc.applyWorldChanges({
       regionOwners: { Milano: 'PLAYER' },
       regionGDP: { r1: 99 },
+      // Forma legacy ancora parsata e tipizzata, ma sola lettura: la
+      // popolazione cresce solo da `WorldStateEngine.advance`.
       regionPopulation: { r1: 500 },
     } as any);
     expect(regions.get('r2').owner).toBe('PLAYER');
     expect(regions.get('r1').gdp).toBe(99);
-    expect(regions.get('r1').population).toBe(500);
+    expect(regions.get('r1').population).toBe(10);
+  });
+
+  it('ignora più variazioni di popolazione nello stesso evento', () => {
+    const { svc, regions } = makeMutation();
+    svc.applyWorldChanges({
+      regionPopulation: { r1: 500, Roma: 700, r2: 900 },
+    } as any);
+    expect(regions.get('r1').population).toBe(10);
+    expect(regions.get('r2').population).toBe(10);
+  });
+
+  it('piccoli incrementi assoluti ripetuti non spostano la popolazione', () => {
+    const { svc, regions } = makeMutation();
+    // Sessanta eventi che alzano il valore assoluto di ~0,05% l'uno: nessuna
+    // soglia per singolo evento li vede, la somma sarebbe visibile.
+    let claimed = 10;
+    for (let event = 0; event < 60; event++) {
+      claimed *= 1.0005;
+      svc.applyWorldChanges({ regionPopulation: { r1: claimed } } as any);
+    }
+    expect(regions.get('r1').population).toBe(10);
+    // Il motore deterministico resta l'unica autorità demografica.
+    WorldStateEngine.advance([regions.get('r1')], 30);
+    const monthlyGrowth = regions.get('r1').population / 10 - 1;
+    expect(monthlyGrowth).toBeGreaterThan(0.0006);
+    expect(monthlyGrowth).toBeLessThan(0.0007);
+  });
+
+  it('il trasferimento di sovranità sposta l’aggregato, non crea popolazione', () => {
+    const { svc, regions } = makeMutation();
+    const options = { modernFacts: false, startDate: '1951-01-01' };
+    const before = WorldStateEngine.accounts(regions.values(), options);
+    expect(before.PLAYER.population).toBe(10);
+    expect(before.FRA.population).toBe(10);
+    svc.applyWorldChanges({ regionOwners: { Milano: 'PLAYER' } } as any);
+    const after = WorldStateEngine.accounts(regions.values(), options);
+    expect(after.PLAYER.population).toBe(20);
+    expect(after.FRA?.population ?? 0).toBe(0);
+    // La provincia non guadagna abitanti per il solo passaggio di mano.
+    expect(regions.get('r2').population).toBe(10);
+  });
+
+  it('in strict la popolazione narrata resta vietata e non viene scritta', () => {
+    const { svc, regions } = makeMutation({ isStrictGame: () => true });
+    expect(() => svc.applyWorldChanges({ regionPopulation: { r1: 500 } } as any))
+      .toThrow(EffectValidationError);
+    expect(regions.get('r1').population).toBe(10);
+  });
+
+  it('la conquista consuma l’arsenale nazionale del vincitore, anche quando è NPC', () => {
+    const calls: Array<{ polityId: string; intensity: number }> = [];
+    const { svc } = makeMutation({
+      nationalArsenalUnits: (polityId: string) => (polityId === 'FRA' ? { carri_3: 10 } : {}),
+      applyArsenalAttrition: (polityId: string, intensity: number) => {
+        calls.push({ polityId, intensity });
+        return 2;
+      },
+    });
+    svc.applyWorldChanges({ regionOwners: { Roma: 'FRA' } } as any);
+    // L'attrito passa dall'arsenale **nazionale** del vincitore: dopo il
+    // bootstrap i mezzi stanno nei reparti, non solo nel deposito.
+    expect(calls).toHaveLength(1);
+    expect(calls[0].polityId).toBe('FRA');
+    expect(calls[0].intensity).toBeGreaterThan(0);
   });
 
   it('nationalEffects produce note nazionali', () => {

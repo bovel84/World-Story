@@ -17,6 +17,8 @@ import path from 'path';
 import { loadSimulationCatalog } from './scenario/loader';
 import { semanticStateHash } from './domain/semantic-hash';
 import { CountryInitialProfileError } from './core/simulation/CountryInitialProfile';
+import { countryInitialProfiles } from './repositories/country-initial-profile.repository';
+import { BootstrapBusyError, BootstrapQueue, BOOTSTRAP_MAX_WAIT_MS, BOOTSTRAP_SYNC_INIT_FLOOR_MS } from './game/BootstrapQueue';
 
 /** Stato runtime del bootstrap del Dossier nazionale: nessuna migrazione DB. */
 export type GameBootstrapStatus =
@@ -24,13 +26,48 @@ export type GameBootstrapStatus =
   | { status: 'ready' }
   | { status: 'failed'; error: string };
 
+/** Un bootstrap `initializing` senza job in memoria appartiene a un processo
+ *  morto: dopo il riavvio non è un gioco da caricare, è un fallimento onesto
+ *  (C3). La partita resta nella riga, così l'utente può ricrearla. */
+const BOOTSTRAP_INTERRUPTED = 'Inizializzazione del profilo nazionale interrotta da un riavvio del server: la partita non è giocabile. Riprova a crearla.';
+
 /** Il profilo LLM non crea la partita e non la distrugge: l'errore è reso
  *  leggibile e gli si toglie la vecchia coda «Partita non creata», ora falsa. */
 function bootstrapFailureMessage(error: unknown): string {
+  if (error instanceof BootstrapBusyError) return error.message;
   if (error instanceof CountryInitialProfileError) {
     return error.message.replace(/\s*Partita non creata\.\s*$/i, '');
   }
   return 'Inizializzazione del profilo nazionale non riuscita.';
+}
+
+/** Un bootstrap fallito **prima** del fix dello stato persistito (C3) non ha né
+ *  una colonna `bootstrap_status` né il profilo del giocatore: senza questa
+ *  diagnosi tornava `ready` e si giocava con i dati deterministici di default
+ *  (misura 2026-12-08: USA, 1914 e 1939 falliti, riavvio, partita di nuovo
+ *  giocabile). La diagnosi non tocca i giochi che hanno un profilo del
+ *  giocatore (bootstrap riuscito) né quelli `strict` (i cui inventari sono
+ *  autorati: il profilo LLM non è previsto per costruzione).
+ *
+ *  Il criterio è stretto di proposito (review finale, fix mirato 1): serve
+ *  **almeno un profilo di un'altra polity** e **nessuno per quella del
+ *  giocatore**. Le 184 partite del DB vivo senza nessuna riga di profilo (78
+ *  oltre il turn 1, la più avanzata al turn 2299) sono state create prima che
+ *  `game_country_initial_profiles` esistesse: lì il profilo non era atteso e la
+ *  partita si carica come prima. Le 31 che hanno fino a 223 profili altrui e
+ *  nessuno del giocatore, tutte al turn 1, sono i bootstrap morti a metà. */
+const LEGACY_FAILED_BOOTSTRAP =
+  'La partita è stata creata prima che lo stato del bootstrap fosse registrato e il profilo nazionale del paese non è mai stato salvato: non è giocabile. Riprova a crearla.';
+
+function legacyBootstrapFailedBeforeFix(gameId: string): boolean {
+  if (gameRepository.getEconomyMode(gameId) === 'strict') return false;
+  const polityId = gameRepository.getPlayers(gameId)[0]?.polityId;
+  // Senza polity giocabile il profilo non è previsto: nessuna diagnosi.
+  if (!polityId) return false;
+  // Nessun profilo scritto: la partita è anteriore alla tabella, non un
+  // bootstrap morto. Il profilo deterministico resta il suo e si carica.
+  if (!countryInitialProfiles.hasAny(gameId)) return false;
+  return countryInitialProfiles.get(gameId, polityId) === null;
 }
 
 /**
@@ -70,26 +107,43 @@ class SessionRegistry {
   /** Sessioni il cui bootstrap del Dossier è inizializzato in background. */
   private bootstrapSessions: Map<string, GameSession> = new Map();
   private bootstrapStates: Map<string, GameBootstrapStatus> = new Map();
+  /** C8 — limite process-wide ai bootstrap concorrenti: il provider è uno.
+   *  Iniettabile nei test per osservare la coda con finestre ridotte. */
+  private readonly bootstrapQueue: BootstrapQueue;
   private provider: LLMRouter;
 
-  constructor(provider: LLMRouter) {
+  constructor(provider: LLMRouter, bootstrapQueue: BootstrapQueue = new BootstrapQueue()) {
     this.provider = provider;
+    this.bootstrapQueue = bootstrapQueue;
   }
 
   /**
    * Create a new game session
    */
-  createSession(worldId: string, playerName: string, playerRegionId: string, playerColor: string = '#FF0000', difficulty?: string, estimateInitialProfile = false): { session: GameSession; playerId: string; gameId: string; ready: Promise<string> } {
+  createSession(worldId: string, playerName: string, playerRegionId: string, playerColor: string = '#FF0000', difficulty?: string, estimateInitialProfile = false): {
+    session: GameSession;
+    playerId: string;
+    gameId: string;
+    ready: Promise<string>;
+    /** Regione scelta e politia proprietaria, lette dal world: disponibili
+     *  anche mentre il bootstrap è ancora in coda. */
+    region: { id: string; name: string; polityId: string };
+  } {
     const gameId = shortId();
+    // R2 — La finestra del client parte da QUI (l'istante del POST): attesa in
+    // coda e budget del profilo condividono la stessa scadenza. Prima si
+    // fissava dopo la lettura sincrona del mondo, che in concorrenza ha
+    // bloccato 25-48 s e ha spinto una creazione a 164 s.
+    const requestStartedAt = Date.now();
 
-    // Verify world exists
-    const world = worldRepository.findById(worldId);
+    // R2 — Il POST non idrata il mondo intero: bastano la riga del mondo e la
+    // regione scelta. Le regioni si caricano una volta sola nel bootstrap, con
+    // il tempo già contato dalla finestra.
+    const world = worldRepository.findMeta(worldId);
     if (!world) {
       throw new Error('World not found');
     }
-
-    // Verify region exists
-    const region = world.regions.find((r: any) => r.id === playerRegionId);
+    const region = worldRepository.findRegion(worldId, playerRegionId);
     if (!region) {
       throw new Error('Region not found');
     }
@@ -113,6 +167,10 @@ class SessionRegistry {
       economyMode,
       economyModelVersion,
     });
+    // La data di inizio è un fatto del mondo e si persiste subito (C11): anche
+    // se il bootstrap non parte (coda piena) o fallisce, la riga non resta al
+    // sentinella 1951. `initialize` la riscrive, è idempotente.
+    if (world.start_date) gameRepository.updateTurnAndDate(gameId, 1, world.start_date);
 
     // Il soggetto pubblico è sempre la nazione controllata. Il nome profilo
     // ricevuto dal client non deve riapparire in chat o nella cronaca.
@@ -130,41 +188,83 @@ class SessionRegistry {
       polityId: region.owner,
     });
 
+    // Stato del bootstrap PERSISTITO da subito (C3): era solo in memoria, quindi
+    // dopo un riavvio una partita con il profilo fallito tornava `ready` e
+    // diventava giocabile con i dati deterministici di default.
+    gameRepository.setBootstrapState(gameId, estimateInitialProfile ? 'initializing' : 'ready');
+
     // Create session
     const session = new GameSession(gameId, worldId, this.provider);
 
-    // Initialize session (sets up agents, loads regions)
-    const initialization = session.initialize(playerRegionId, nationalName, playerColor, difficulty, estimateInitialProfile);
+    // C8/R2 — L'istante di creazione (POST) ancora sia l'attesa in coda sia il
+    // budget del profilo: la singola creazione non può superare la finestra
+    // del client, nemmeno quando l'inizializzazione del mondo è lenta.
+    const profileDeadlineAt = requestStartedAt + BOOTSTRAP_MAX_WAIT_MS;
+    // R2 — Pavimento di init sincrono (idratazione + passata deterministica).
+    // Si applica solo a una finestra reale: una coda ridotta per test o
+    // diagnostica non deve diventare «troppo corta» per definizione.
+    const syncInitFloorMs = this.bootstrapQueue.windowMs >= BOOTSTRAP_SYNC_INIT_FLOOR_MS ? BOOTSTRAP_SYNC_INIT_FLOOR_MS : 0;
+    const initialize = () => session.initialize(
+      playerRegionId, nationalName, playerColor, difficulty, estimateInitialProfile, { profileDeadlineAt, syncInitFloorMs },
+    );
     let ready: Promise<string>;
     if (estimateInitialProfile) {
       // ASYNC BOOTSTRAP — la sessione resta viva mentre il Dossier LLM lavora.
       // POST /games non attende: la partita esiste già e non viene cancellata
-      // se la stima del profilo fallisce.
+      // se la stima del profilo fallisce. La coda limita i bootstrap
+      // concorrenti e rifiuta subito chi non può partire in tempo.
       this.bootstrapSessions.set(gameId, session);
       this.bootstrapStates.set(gameId, { status: 'initializing' });
-      ready = initialization.then(player => {
+      ready = this.bootstrapQueue.run(initialize, requestStartedAt, syncInitFloorMs).then(player => {
         this.bootstrapStates.set(gameId, { status: 'ready' });
+        gameRepository.setBootstrapState(gameId, 'ready');
         this.bootstrapSessions.delete(gameId);
         this.sessions.set(gameId, session);
         return player;
       }, (error: unknown) => {
-        this.bootstrapStates.set(gameId, { status: 'failed', error: bootstrapFailureMessage(error) });
+        const message = bootstrapFailureMessage(error);
+        this.bootstrapStates.set(gameId, { status: 'failed', error: message });
+        gameRepository.setBootstrapState(gameId, 'failed', message);
+        // Anche un rifiuto della coda (nessun lavoro eseguito) libera la mappa:
+        // la riga resta, la sessione incompleta no.
+        this.bootstrapSessions.delete(gameId);
         throw error;
       });
       // Nessun lettore HTTP attende `ready`: evita un unhandled rejection.
       ready.catch(() => {});
     } else {
-      ready = initialization;
+      ready = initialize();
       this.sessions.set(gameId, session);
     }
 
     console.log('[SessionRegistry] Created session:', gameId);
-    return { session, playerId, gameId, ready };
+    // Regione e politia sono note dal world, non dallo stato della sessione: un
+    // bootstrap in coda non ha ancora caricato regioni e giocatore (C8).
+    return { session, playerId, gameId, ready, region: { id: region.id, name: region.name, polityId: region.owner } };
   }
 
-  /** Stato del bootstrap del Dossier nazionale (null per partite senza stima). */
+  /**
+   * Stato del bootstrap del Dossier nazionale (null per partite senza stima).
+   *
+   * La memoria basta finché il processo è vivo; dopo un riavvio lo stato si
+   * legge dalla riga `games`. Un `initializing` persistito senza job in memoria
+   * è un bootstrap interrotto: `failed`, mai `ready` (C3).
+   */
   getBootstrapStatus(gameId: string): GameBootstrapStatus | null {
-    return this.bootstrapStates.get(gameId) ?? null;
+    const live = this.bootstrapStates.get(gameId);
+    if (live) return live;
+    const persisted = gameRepository.getBootstrapState(gameId);
+    if (!persisted) return null;
+    if (persisted.status === 'ready') return { status: 'ready' };
+    if (persisted.status === 'failed') {
+      return { status: 'failed', error: persisted.error || 'Inizializzazione del profilo nazionale non riuscita.' };
+    }
+    if (persisted.status === 'initializing') return { status: 'failed', error: BOOTSTRAP_INTERRUPTED };
+    // `status` nullo: partita creata prima della colonna (C3). Se ha chiesto il
+    // profilo e non l'ha mai ottenuto, è un fallimento non registrato, non una
+    // partita pronta (review finale, item 3).
+    if (legacyBootstrapFailedBeforeFix(gameId)) return { status: 'failed', error: LEGACY_FAILED_BOOTSTRAP };
+    return null;
   }
 
   /**
@@ -173,7 +273,7 @@ class SessionRegistry {
   getSession(gameId: string): GameSession | null {
     // Finché il Dossier non è pronto la partita non è caricabile: il client
     // mostra l'attesa o l'errore, mai uno stato interno a metà.
-    const bootstrap = this.bootstrapStates.get(gameId);
+    const bootstrap = this.getBootstrapStatus(gameId);
     if (bootstrap && bootstrap.status !== 'ready') return null;
     // Check memory first
     if (this.sessions.has(gameId)) {
@@ -300,6 +400,17 @@ class SessionRegistry {
   }
 
   /**
+   * Sessione già caricata in memoria, senza ricostruzione e senza scritture.
+   *
+   * Le letture che non devono creare stato (Task 1, memoria del Consiglio)
+   * usano questo percorso: una sessione fredda si segnala al client, che apre
+   * la partita con `GET /games/:id` (il percorso che la riscalda).
+   */
+  peekLoaded(gameId: string): GameSession | null {
+    return this.sessions.get(gameId) ?? null;
+  }
+
+  /**
    * Get session or throw error
    */
   getSessionOrThrow(gameId: string): GameSession {
@@ -337,6 +448,13 @@ class SessionRegistry {
 
     for (let index = 0; index < total; index += 1) {
       const game = activeGames[index];
+      // Un bootstrap fallito o interrotto non si «riscalda» con i default:
+      // resterebbe una partita giocabile senza profilo (C3).
+      const persisted = gameRepository.getBootstrapState(game.id);
+      if (persisted?.status && persisted.status !== 'ready') {
+        console.log(`[SessionRegistry] Skip warm-up ${game.id}: bootstrap ${persisted.status}`);
+        continue;
+      }
       try {
         const session = new GameSession(game.id, game.world_id, this.provider);
 
@@ -430,8 +548,8 @@ class SessionRegistry {
 // Singleton instance - will be initialized in index.ts with provider
 let registry: SessionRegistry | null = null;
 
-export function initSessionRegistry(provider: LLMRouter): SessionRegistry {
-  registry = new SessionRegistry(provider);
+export function initSessionRegistry(provider: LLMRouter, bootstrapQueue?: BootstrapQueue): SessionRegistry {
+  registry = new SessionRegistry(provider, bootstrapQueue);
   return registry;
 }
 

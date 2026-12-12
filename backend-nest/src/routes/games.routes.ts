@@ -12,6 +12,7 @@ import { registerEconomyRoutes } from './games/economy.routes';
 import { registerActionsRoutes } from './games/actions.routes';
 import { registerSimulationRoutes } from './games/simulations.routes';
 import { registerPlaybackRoutes } from './games/playback.routes';
+import { registerCouncilProposalRoutes } from './games/council-proposals.routes';
 
 export const gamesRouter = Router();
 
@@ -22,3 +23,4 @@ registerEconomyRoutes(gamesRouter);
 registerActionsRoutes(gamesRouter);
 registerSimulationRoutes(gamesRouter);
 registerPlaybackRoutes(gamesRouter);
+registerCouncilProposalRoutes(gamesRouter);

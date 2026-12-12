@@ -3,6 +3,7 @@ import type { Map as LibreMap, GeoJSONSource } from 'maplibre-gl';
 import type { Region } from '../../types';
 import { AccessibleDialog } from '../ui/AccessibleDialog';
 import { createMilitarySymbol } from './militarySymbol';
+import { markerZoomProfile } from './markerPresentation';
 import { parseRegionGeometry } from './mapModel';
 import type {
   MilitaryMapCoordinate,
@@ -221,6 +222,8 @@ export function MilitaryStateOverlay({
   }, [map, model, revision]);
 
   if (!visible) return null;
+  // Presentazione: il glifo si riduce a vista mondo, l'area di tocco no.
+  const markerProfile = markerZoomProfile(map.getZoom());
   const selectedUnit = model.units.find(unit => unit.id === selectedUnitId) ?? null;
   const selectedFront = model.fronts.find(front => front.id === selectedFrontId) ?? null;
   const selectedStack = selectedRegionStack ? model.unitsByRegion[selectedRegionStack] || [] : [];
@@ -276,11 +279,14 @@ export function MilitaryStateOverlay({
     <div className="military-state-fronts">
       {projection.fronts.map(({ front, regionId, x, y }) => <button type="button" key={front.id}
         className={`military-front-badge status-${front.status}`} data-front-id={front.id}
-        data-objective-region={front.objectiveRegionId || ''} style={{ left: x, top: y }}
+        data-objective-region={front.objectiveRegionId || ''} data-marker-profile={markerProfile.id}
+        style={{ left: x, top: y, '--front-glyph-scale': markerProfile.frontGlyphScale } as CSSProperties}
         aria-label={`${front.name}, ${STATUS_LABEL[front.status] || front.status}, apri dettaglio`}
         onClick={() => selectFront(front.id)}>
-        <span aria-hidden="true">FR</span><small>{front.name}</small>
-        {front.objectiveRegionId === regionId && <i aria-hidden="true">◎</i>}
+        <span className="military-front-visual" aria-hidden="true">
+          <span>FR</span><small className="military-front-name">{front.name}</small>
+          {front.objectiveRegionId === regionId && <i aria-hidden="true">◎</i>}
+        </span>
       </button>)}
     </div>
 
@@ -290,21 +296,27 @@ export function MilitaryStateOverlay({
         data-unit-id={unit.id} data-unit-polity={unit.polityId} data-unit-region={unit.regionId || ''}
         data-unit-status={unit.status} data-unit-moving={unit.movement ? 'true' : 'false'}
         data-unit-aggregate={aggregate ? String(aggregate) : ''}
-        style={{ left: x + offset, top: y, '--unit-color': unit.polity.color } as CSSProperties}
+        data-marker-profile={markerProfile.id}
+        style={{ left: x + offset, top: y, '--unit-color': unit.polity.color, '--unit-glyph-scale': markerProfile.unitGlyphScale } as CSSProperties}
         aria-label={aggregate
           ? `${aggregate} reparti ${unit.polity.name} in ${regionNames.get(unit.regionId || '') || unit.regionName || unit.regionId}, apri elenco`
           : `${unit.name}, ${unit.polity.name}, ${unit.personnel.toLocaleString('it-IT')} uomini, ${STATUS_LABEL[unit.status] || unit.status}${unit.movement ? ', in trasferimento' : ''}`}
         onClick={() => aggregate
           ? (groupPolityId ? selectGroup(unit.regionId as string, groupPolityId) : setSelectedRegionStack(unit.regionId))
           : selectUnit(unit.id)}>
-        <span className="military-counter-visual"><MilitaryCounterSymbol /><b>{aggregate || ''}</b></span>
-        <span className="military-counter-flag" aria-hidden="true">{unit.polity.flag || unit.polityId.slice(0, 3)}</span>
-        <span className="military-counter-state" aria-hidden="true">{unit.movement ? '→' : unit.status === 'retreating' ? '↙' : unit.status === 'degraded' ? '!' : ''}</span>
+        <span className="military-counter-visual">
+          <MilitaryCounterSymbol /><b>{aggregate || ''}</b>
+          <span className="military-counter-flag" aria-hidden="true">{unit.polity.flag || unit.polityId.slice(0, 3)}</span>
+          <span className="military-counter-state" aria-hidden="true">{unit.movement ? '→' : unit.status === 'retreating' ? '↙' : unit.status === 'degraded' ? '!' : ''}</span>
+        </span>
       </button>)}
       {projection.overflows.map(item => <button type="button" className="military-unit-overflow" key={item.regionId}
-        data-unit-overflow-region={item.regionId} style={{ left: item.x, top: item.y }}
+        data-unit-overflow-region={item.regionId} data-marker-profile={markerProfile.id}
+        style={{ left: item.x, top: item.y, '--overflow-glyph-scale': markerProfile.overflowGlyphScale } as CSSProperties}
         aria-label={`Altri ${item.count} reparti, ${item.total} totali nella regione`}
-        onClick={() => setSelectedRegionStack(item.regionId)}>+{item.count}</button>)}
+        onClick={() => setSelectedRegionStack(item.regionId)}>
+        <span className="military-overflow-visual" aria-hidden="true">+{item.count}</span>
+      </button>)}
     </div>
 
     {error && <div className="military-state-unavailable" role="status">{error}</div>}

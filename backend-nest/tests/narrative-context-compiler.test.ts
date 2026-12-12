@@ -68,12 +68,24 @@ describe('WS-GOV-NARRATIVE-CONTEXT-COMPILER', () => {
     expect(renderNarrativeContext(situation)).not.toMatch(/migliorat|peggiorat/i);
   });
 
-  it('4 — con un delta reale compare il confronto temporale', () => {
+  it('4 — con un delta reale compare il confronto temporale, nella forma del fatto', () => {
     const previous = makeSnapshot({ currentTurn: 3, currentDate: '2002-05-01', monthlyBalance: -5 });
     const snapshot = makeSnapshot({ currentTurn: 4, currentDate: '2002-06-01', monthlyBalance: -2, previousSnapshot: previous });
     const situation = compileNarrativeSituation({ snapshot, role: 'tesoro', query: 'Come va il bilancio?' });
-    expect(situation.whatChanged.join(' ')).toContain('da -5 a -2');
+    expect(situation.whatChanged.join(' ')).toContain('da -5 mld USD/mese a -2 mld USD/mese');
     expect(situation.whatChanged.join(' ')).toContain('2002-05-01 → 2002-06-01');
+  });
+
+  it('4b — una variazione sotto la precisione del fatto non diventa una riga', () => {
+    // 7·10⁻⁶ mld è una variazione reale per il motore ma invisibile al fatto
+    // («0 mld USD/mese» prima e dopo): il Consigliere non deve ricevere
+    // «è passato da 0 a 0,000007» a ogni turno.
+    const previous = makeSnapshot({ currentTurn: 3, currentDate: '2002-05-01', monthlyBalance: 0 });
+    const snapshot = makeSnapshot({ currentTurn: 4, currentDate: '2002-06-01', monthlyBalance: 7e-6, previousSnapshot: previous });
+    const situation = compileNarrativeSituation({ snapshot, role: 'tesoro', query: 'Come va il bilancio?' });
+    expect(situation.whatChanged.join(' ')).not.toContain('Saldo mensile');
+    expect(situation.whatChanged.join(' ')).not.toContain('0,000007');
+    expect(situation.whatHasNotChanged.join(' ')).toContain('Saldo mensile non risulta variato');
   });
 
   it("5 — un atto firmato è una decisione presa, non un effetto già avvenuto", () => {

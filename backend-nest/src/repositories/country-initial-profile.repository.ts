@@ -7,6 +7,12 @@ export const countryInitialProfiles = {
     const row = db.prepare('SELECT profile_json FROM game_country_initial_profiles WHERE game_id=? AND polity_id=?').get(gameId, polityId) as { profile_json: string } | undefined;
     return row ? JSON.parse(row.profile_json) : null;
   },
+  /** Il gioco ha almeno un profilo scritto? Distingue una partita creata prima
+   * di questa tabella (nessuna riga: nessun bootstrap atteso) da un bootstrap
+   * morto dopo aver scritto i profili delle altre politie. Sola lettura. */
+  hasAny(gameId: string): boolean {
+    return db.prepare('SELECT 1 FROM game_country_initial_profiles WHERE game_id=? LIMIT 1').get(gameId) !== undefined;
+  },
   list(gameId: string): Record<string, CountryInitialProfile> {
     const rows = db.prepare('SELECT polity_id,profile_json FROM game_country_initial_profiles WHERE game_id=? ORDER BY polity_id').all(gameId) as Array<{ polity_id: string; profile_json: string }>;
     return Object.fromEntries(rows.map(r => [r.polity_id, JSON.parse(r.profile_json)]));

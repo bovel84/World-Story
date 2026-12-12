@@ -40,6 +40,15 @@ export interface OrderQueue {
   feasibilityLoading: boolean;
   feasibilityError: string | null;
   queuePlayerAction: (text: string, work?: WorkDeclarationInput, signatureKey?: string) => Promise<boolean>;
+  /**
+   * WS-CONSIGLIO-INTERFACCIA — rilettura canonica della coda.
+   *
+   * Serve a un comando che accoda **fuori** dal compositore (la firma della
+   * proposta): dopo un esito incerto o una firma riuscita, la UI non deduce
+   * nulla, rilegge `GET /actions/queue` e adotta la risposta del server. Non
+   * accoda mai: nessun `onQueueOrder` chiamato dalla scheda.
+   */
+  refreshPendingActions: () => Promise<void>;
   removeQueuedAction: (actionId: string) => Promise<void>;
   updateQueuedAction: (actionId: string, newText: string) => Promise<void>;
   enhanceOrder: (text: string) => Promise<void>;
@@ -165,6 +174,20 @@ export function useOrderQueue({ gameId }: UseOrderQueueOptions): OrderQueue {
     return queuePlayerAction(composeCabinetOrderText(item, path), declaration ?? undefined);
   }, [queuePlayerAction]);
 
+  // WS-CONSIGLIO-INTERFACCIA — la coda è l'autorità: questa rilettura non
+  // crea ordini e non tocca la bozza. Il guard sulla partita impedisce di
+  // applicare una risposta di una partita precedente.
+  const refreshPendingActions = useCallback(async (): Promise<void> => {
+    if (!gameId) return;
+    try {
+      const current = await gameApi.getPendingActions(gameId);
+      if (useGameStore.getState().currentGame?.id !== gameId) return;
+      setPendingActions(current.pendingActions);
+    } catch (e) {
+      console.error('[Actions] Failed to refresh pending queue:', e);
+    }
+  }, [gameId, setPendingActions]);
+
   const removeQueuedAction = useCallback(async (actionId: string) => {
     if (!gameId) return;
     setSuggestionsError('');
@@ -286,6 +309,7 @@ export function useOrderQueue({ gameId }: UseOrderQueueOptions): OrderQueue {
     feasibilityLoading,
     feasibilityError,
     queuePlayerAction,
+    refreshPendingActions,
     removeQueuedAction,
     updateQueuedAction,
     enhanceOrder,

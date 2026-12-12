@@ -63,6 +63,7 @@ import {
 import type { ActiveModule } from '../../stores/moduleState';
 import { buildThematicMapModel } from '../Map/thematicMapModel';
 import { assetsForStatus } from '../Map/mapThematicContext';
+import { WaitElapsed } from './WaitElapsed';
 
 export interface GameScreenProps {
   nation: NationSnapshot;
@@ -77,7 +78,7 @@ export interface GameScreenProps {
 export function GameScreen({ nation, timeline, feed, orders, playback, advance, shell }: GameScreenProps) {
   // P02 — La seduta del gabinetto arriva dall'hook degli ordini, non dallo
   // store della bozza: è una lettura del Governo, non una proprietà del testo.
-  const { cabinet, cabinetLoading, cabinetError, loadCabinet, queuePlayerAction } = orders;
+  const { cabinet, cabinetLoading, cabinetError, loadCabinet, queuePlayerAction, refreshPendingActions } = orders;
   const {
     currentGame, currentWorld, selectedRegion, setSelectedRegion, setCurrentGame, setCurrentWorld,
     setHistory, pendingActions, changedRegions, history: actionHistory,
@@ -107,6 +108,9 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
   // MAP P4 — un solo contesto della mappa, composto esclusivamente da ID.
   const [mapContextSelection, setMapContextSelection] = useState<MapContextSelection>(null);
   const [mapFocusRequest, setMapFocusRequest] = useState<MapRegionFocusRequest | null>(null);
+  // Task B — la visibilità del lettore è presentazione separata dalla pausa:
+  // chiuderlo non risolve il checkpoint e non manda nessuna POST.
+  const [playbackReaderClosed, setPlaybackReaderClosed] = useState(false);
 
   // Keep map props stable when chat/HUD state changes without a world update.
   const regions: Region[] = useMemo(() => Object.values(currentWorld?.regions || {}), [currentWorld?.regions]);
@@ -130,6 +134,7 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
   // dossier nazionale (DeskContent → NationDock → ObjectsBoard).
   const {
     currentRegion, playerPolityId, nationalName, nationalRegions, nationalAccount, governmentType, externalRegionSelected,
+    playerRegionId,
   } = deriveNationalContext({ regions, currentGame, selectedRegion, nationalAccounts: nation.nationalAccounts, relationshipNames: nation.relationshipNames });
   const snapshotKey = actionSnapshotKey(currentGame);
   const visualRuntimeKey = useSimulationStore(governmentVisualEpoch);
@@ -213,6 +218,69 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
     if (!mapContextIndex.regionsById.has(regionId)) return;
     setMapFocusRequest(previous => ({ regionId, requestId: (previous?.requestId || 0) + 1, scopeKey: visualScopeKey }));
   }, [mapContextIndex, visualScopeKey]);
+
+  // Task B — riapre lo **stesso** checkpoint dopo una chiusura di sola
+  // presentazione. Riusa il percorso esistente del lettore: il dialog montato
+  // riprende il focus sul suo pulsante iniziale.
+  const focusPlaybackReader = useCallback(() => {
+    if (playback.pausedReader) setPlaybackReaderClosed(false);
+    requestAnimationFrame(() => {
+      document.getElementById('simulation-event-reader')?.focus({ preventScroll: true });
+    });
+  }, [playback.pausedReader]);
+
+  // Task B — la visibilità segue l'identità del checkpoint: un nuovo
+  // checkpoint torna visibile, la stessa pagina riaperta resta quella scelta.
+  const readerCheckpointKey = playback.pausedReader
+    ? `${playback.pausedReader.simulationId}:${playback.pausedReader.checkpointId ?? ''}:${playback.pausedReader.revision ?? 0}:${playback.pausedReader.event.id}`
+    : null;
+  useEffect(() => {
+    setPlaybackReaderClosed(false);
+  }, [readerCheckpointKey]);
+
+  // Task B — chiudere il lettore (Chiudi o Esc) è sola presentazione: il focus
+  // va sul controllo visibile che riapre lo **stesso** checkpoint. Il banner è
+  // già committato quando questo effetto gira, quindi nessun focus nel body.
+  useEffect(() => {
+    if (!playbackReaderClosed) return;
+    document.querySelector<HTMLElement>('.hud-reader-resume-btn')?.focus({ preventScroll: true });
+  }, [playbackReaderClosed]);
+
+  // Task B — a salto concluso la mappa torna alla patria reale del giocatore
+  // (players[0].regionId / regione nazionale), con la richiesta di focus già
+  // esistente. Mai durante la lettura attiva, che possiede la mappa. Il
+  // confronto è turno/giorno crescente: non ricentra su rewind né all'apertura
+  // di un'altra partita; caricare un salvataggio della **stessa** partita a un
+  // turno successivo ricentra, ed è voluto.
+  const homelandRegionId = playerRegionId;
+  const lastAdvanceKeyRef = useRef<{ gameId: string; turn: number; date: string } | null>(null);
+  useEffect(() => {
+    if (!currentGame) {
+      lastAdvanceKeyRef.current = null;
+      return;
+    }
+    const next = {
+      gameId: currentGame.id,
+      turn: Number(currentGame.currentTurn) || 0,
+      date: currentGame.currentDate || '',
+    };
+    const previous = lastAdvanceKeyRef.current;
+    // Prima fotografia di questa partita: nessun ricentra all'apertura.
+    if (!previous || previous.gameId !== next.gameId) {
+      lastAdvanceKeyRef.current = next;
+      return;
+    }
+    // Durante la lettura attiva la mappa appartiene al checkpoint: la
+    // fotografia precedente resta ferma, così il terminale successivo è
+    // riconosciuto come l'avanzamento da ricentrare.
+    if (playback.pausedReader) return;
+    lastAdvanceKeyRef.current = next;
+    const advanced = next.turn > previous.turn
+      || (next.turn === previous.turn && next.date > previous.date);
+    if (!advanced) return;
+    if (!homelandRegionId) return;
+    focusMapRegion(homelandRegionId);
+  }, [currentGame?.id, currentGame?.currentTurn, currentGame?.currentDate, playback.pausedReader, homelandRegionId, focusMapRegion]);
 
   const focusGovernmentMap = useCallback((card: MapFocusVisual) => {
     const snapshot = visualSnapshotRef.current;
@@ -458,9 +526,10 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
         sessionLoading={cabinetLoading}
         sessionError={cabinetError}
         onQueueOrder={queuePlayerAction}
+        onRefreshPendingActions={refreshPendingActions}
         pendingActions={pendingActions}
         nationalName={nationalName}
-        onWithdrawOrder={id => void orders.removeQueuedAction(id)}
+        onWithdrawOrder={orders.removeQueuedAction}
         currentDate={currentGame?.currentDate ?? null}
         currentTurn={currentGame?.currentTurn ?? null}
         pictureSources={{
@@ -525,7 +594,8 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
               eventId: playback.pausedReader.event.id,
               revision: playback.pausedReader.revision,
             } : null}
-            onFocusPlaybackReader={() => document.getElementById('simulation-event-reader')?.focus({ preventScroll: true })}
+            onFocusPlaybackReader={focusPlaybackReader}
+            playbackReaderCollapsed={Boolean(playback.pausedReader) && playbackReaderClosed}
             playerPolityName={nationalName}
             menu={(
               <GameMenu
@@ -554,9 +624,17 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
           )}
           <CompactBriefing briefing={briefing} onOpenDossier={() => openModule('nation')} />
           {shell.isProcessingTurn && (
-            <div className="turn-progress-banner" role="status" aria-live="polite">
+            <div className="turn-progress-banner">
               <span className="turn-progress-spinner" aria-hidden="true" />
-              <span className="turn-progress-text">{shell.turnProgress || 'Elaborazione mossa...'}</span>
+              <span className="turn-progress-text" role="status" aria-live="polite">{shell.turnProgress || 'Elaborazione mossa...'}</span>
+              {/* Fase del job indipendente: non sostituisce SSE né ack locali. */}
+              {shell.turnJobPhase && (
+                <span className="turn-job-phase" role="status" aria-live="polite" data-turn-job-phase>
+                  {shell.turnJobPhase}
+                </span>
+              )}
+              {/* Fuori dalla live region: il tempo non viene annunciato ad ogni tick. */}
+              <WaitElapsed />
               <button
                 className="btn-intervene"
                 onClick={advance.handleIntervene}
@@ -566,12 +644,29 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
               </button>
             </div>
           )}
-          {playback.pausedReader && (
+          {shell.advanceFailure && !shell.isProcessingTurn && !playback.pausedReader && (
+            // Task C — l'esito incerto/fallito resta a schermo (nessun timer che
+            // lo cancella) e offre una sola azione: riprovare lo stesso salto
+            // oppure, dopo un HTTP riuscito, riallineare la partita.
+            <div className="advance-error-banner" role="alert" data-advance-error>
+              <span className="advance-error-text">{shell.advanceFailure.message}</span>
+              <button
+                type="button"
+                className="advance-error-retry"
+                onClick={advance.handleAdvanceRetry}
+                disabled={loading}
+              >
+                {shell.advanceFailure.retryLabel}
+              </button>
+            </div>
+          )}
+          {playback.pausedReader && !playbackReaderClosed && (
             <SimulationEventReader
               playback={playback.pausedReader}
               loading={loading}
               onContinue={playback.handleContinueNext}
               onIntervene={playback.handleInterveneHere}
+              onDismiss={() => setPlaybackReaderClosed(true)}
               impact={checkpointImpact}
               decisions={readerDecisions}
               playerPolityName={nationalName}
@@ -632,6 +727,7 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
             nationalAccount={nationalAccount}
             nationalResources={nation.nationalResources}
             nationalInitialProfile={nation.nationalInitialProfile}
+            nationalOpeningSnapshot={nation.nationalOpeningSnapshot}
             nationalArms={nation.nationalArms}
             procureEquipment={nation.procureEquipment}
             onPreviewFormation={nation.previewFormation}

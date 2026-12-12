@@ -6,6 +6,8 @@
  * la interpreta. La replica visibile ha il contratto strutturato {message}.
  */
 
+import { publicChatText } from './public-chat-text';
+
 export interface ChatParticipantVars {
   name: string;
   relationship: string;
@@ -114,7 +116,7 @@ export function diplomaticPrecedents(history: ChatHistoryItem[], focus: string):
 }
 
 /** Diplomatic context needs room for the reason, offer and requested decision. */
-export const DIPLOMATIC_CONVERSATION_STYLE = `MISURA DELLA REPLICA: per aprire o sbloccare una trattativa sostanziale, 4–7 frasi (circa 80–150 parole), in uno o due paragrafi. Dai l'antefatto pertinente, spiega ciò che il tuo governo vuole salvaguardare e formula una proposta o una richiesta negoziabile: devono emergere da un discorso naturale. Per una conferma o una domanda semplice bastano 1–3 frasi. Non allungare una replica già completa e non sacrificare motivazioni, concessioni o condizioni per farne uno slogan. Niente titoli, elenchi, saluti ripetuti o rassegne stampa. Concludi il pensiero; non troncare la risposta.`;
+export const DIPLOMATIC_CONVERSATION_STYLE = `MISURA DELLA REPLICA: per aprire o sbloccare una trattativa sostanziale, 4–7 frasi (circa 80–150 parole), in uno o due paragrafi. Dai l'antefatto pertinente, spiega ciò che il tuo governo vuole salvaguardare e formula una proposta o una richiesta negoziabile: devono emergere da un discorso naturale. Per una conferma o una domanda semplice bastano 1–3 frasi. Non allungare una replica già completa e non sacrificare motivazioni, concessioni o condizioni per farne uno slogan. Niente titoli, elenchi, saluti ripetuti o rassegne stampa. Concludi il pensiero; non troncare la risposta. Ogni frase termina con la sua punteggiatura finale (., ! o ?): una replica senza conclusione viene scartata.`;
 
 /**
  * Older simulation providers return only a newspaper-style `topic`. A new
@@ -270,28 +272,15 @@ Rispondi SOLO con un oggetto JSON valido, senza markdown o testo attorno:
 }
 
 export interface ParsedChatResponse {
-  message: string;
+  /** Testo naturale da mostrare, oppure null quando la replica non è
+   * utilizzabile (mai l'involucro tecnico, mai un segnaposto). */
+  message: string | null;
 }
 
-/** Parsing tollerante della replica {message}, con fallback al testo puro. */
+/** Parsing della replica {message}: delega alla politica condivisa del testo
+ * pubblico, così chat e Governo non possono divergere. */
 export function parseChatResponse(text: string): ParsedChatResponse {
-  const raw = (text || '').trim();
-  if (!raw) return { message: '…' };
-
-  const candidates = [raw];
-  const start = raw.indexOf('{');
-  const end = raw.lastIndexOf('}');
-  if (start >= 0 && end > start) candidates.push(raw.slice(start, end + 1));
-
-  for (const candidate of candidates) {
-    try {
-      const obj = JSON.parse(candidate);
-      const message = typeof obj?.message === 'string' ? obj.message.trim() : '';
-      if (message) return { message };
-    } catch { /* prova il prossimo candidato */ }
-  }
-  const withoutFence = raw.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
-  return { message: withoutFence || '…' };
+  return { message: publicChatText(text) };
 }
 
 function normalizedName(value: string): string {

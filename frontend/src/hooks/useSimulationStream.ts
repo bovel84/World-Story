@@ -24,6 +24,11 @@ import { useSSE } from '../services/sse';
 import { useChatStore, useGameStore } from '../stores';
 import { useSimulationStore } from '../stores/simulationRuntime';
 import { useToast } from '../components/ui/ToastProvider';
+import { clearPausedRun, isClosedSimulationRunStatus } from './pausedSimulation';
+
+/** GET di riconciliazione per una pausa senza lettore né turno SSE noto: il
+ *  fallback c'è, ma non diventa un polling senza fine. */
+const HIDDEN_PAUSE_PROBES = 3;
 
 export interface UseSimulationStreamOptions {
   gameId: string | null;
@@ -79,6 +84,7 @@ export function useSimulationStream({
 
   const activeSimulationIdRef = useRef<string | undefined>();
   const streamedEventCountRef = useRef(0);
+  const hiddenPauseProbeRef = useRef<{ runId: string; attempts: number } | null>(null);
 
   useSSE(gameId, {
     onTurnStart: (data) => {
@@ -256,12 +262,38 @@ export function useSimulationStream({
       }
     },
     onTurnComplete: (data) => {
+      // Additivo dal server nuovo: il terminale dichiara il run chiuso. Se non
+      // c'è (server precedente) non si indovina l'identità da un ref.
+      const closedRunId = typeof data?.simulationId === 'string' && data.simulationId
+        ? data.simulationId as string
+        : undefined;
+      const liveGame = useGameStore.getState().currentGame;
+      const currentRunId = activeSimulationIdRef.current
+        || pausedReader?.simulationId
+        || liveGame?.pausedSimulation?.simulationId;
+      // Un terminale di un altro run (o arrivato in ritardo su un run più
+      // nuovo) non chiude questa pausa, non spegne il turno in corso e non
+      // pubblica la sua data su questa partita.
+      if (closedRunId && currentRunId && closedRunId !== currentRunId) {
+        console.warn('[SSE] Terminale di un altro run ignorato:', closedRunId, '≠', currentRunId);
+        return;
+      }
       console.log('[SSE] Turn complete:', data);
       setIsProcessingTurn(false);
-      activeSimulationIdRef.current = undefined;
       setTurnProgress('');
-      // Il run scaglionato è chiuso: il lettore non chiede più decisioni.
-      setPausedReader(null);
+      if (closedRunId) {
+        // Identità confermata: spariscono il lettore e la pausa **esatti** di
+        // questo gioco e run. La pausa di un run più nuovo resta e possiede il
+        // turno: altrimenti una risposta persa riaprirebbe lo stesso stallo.
+        if (pausedReader?.simulationId === closedRunId) setPausedReader(null);
+        clearPausedRun(gameId, closedRunId);
+        if (activeSimulationIdRef.current === closedRunId) activeSimulationIdRef.current = undefined;
+      } else {
+        // Server precedente senza identità: il lettore del turno chiuso si
+        // chiude, la pausa esatta la riconcilia il polling con la GET del run
+        // (nessun azzeramento per timing o per ref indovinato).
+        setPausedReader(null);
+      }
       if (data?.rewound || data?.resetTimeline) {
         // Rewind NON è un nuovo dispaccio. Cancella subito notizie in anteprima,
         // card obsolete e storico locale del turno scartato, poi refetch canonico.
@@ -353,12 +385,34 @@ export function useSimulationStream({
   useEffect(() => {
     if (!gameId) return;
     const timer = window.setInterval(async () => {
-      const runId = activeSimulationIdRef.current || pausedReader?.simulationId;
+      const liveGame = useGameStore.getState().currentGame;
+      const pausedRunId = liveGame?.pausedSimulation?.simulationId;
+      const readerRunId = pausedReader?.simulationId;
+      const activeRunId = activeSimulationIdRef.current;
+      // La pausa pubblicata è un ulteriore candidato: se SSE ha già chiuso il
+      // lettore e la risposta HTTP di `/next` si è persa, il fallback non può
+      // sparire con il lettore.
+      const runId = activeRunId || readerRunId || pausedRunId;
       if (!runId) return;
+      if (!activeRunId && !readerRunId) {
+        // Solo pausa: riconciliazione dal server ma limitata, così una pausa
+        // vera (che il click riapre dal server) non diventa polling infinito.
+        const probe = hiddenPauseProbeRef.current;
+        if (!probe || probe.runId !== runId) {
+          hiddenPauseProbeRef.current = { runId, attempts: 0 };
+        }
+        const current = hiddenPauseProbeRef.current!;
+        if (current.attempts >= HIDDEN_PAUSE_PROBES) return;
+        current.attempts += 1;
+      } else if (hiddenPauseProbeRef.current) {
+        hiddenPauseProbeRef.current = null;
+      }
       try {
         const data = await gameApi.getSimulationRun(gameId, runId);
         const sim = useSimulationStore.getState();
-        const runClosed = !data.awaitingNext && data.run?.status === 'completed';
+        // Un run è chiuso solo per uno stato terminale dichiarato dal server:
+        // `running` o `awaiting_next` restano una pausa valida.
+        const runClosed = !data.awaitingNext && isClosedSimulationRunStatus(data.run?.status);
         for (const event of data.events || []) {
           sim.dispatch({
             scope: 'timeline',
@@ -385,10 +439,22 @@ export function useSimulationStream({
             checkpointId: data.awaitingNext!.checkpointId ?? prev.checkpointId,
           } : prev);
         }
-        if (runClosed && pausedReader?.simulationId === runId) {
-          setPausedReader(null);
+        if (runClosed) {
+          // Il terminale esterno chiude il lettore; la pausa chiusa non può
+          // restare nello store, altrimenti il salto successivo è rifiutato
+          // prima della POST. Si azzera solo quella di questo gioco e run.
+          if (pausedReader?.simulationId === runId) setPausedReader(null);
+          if (activeSimulationIdRef.current === runId) activeSimulationIdRef.current = undefined;
+          clearPausedRun(gameId, runId);
+          hiddenPauseProbeRef.current = null;
         }
-      } catch { /* run non più in memoria: nessuna azione */ }
+      } catch (e: any) {
+        // Run non più noto al server: non lo si interroga per sempre. La pausa
+        // resta (identità non confermata): mai azzerarla per un errore.
+        if (e?.status === 404 && activeSimulationIdRef.current === runId) {
+          activeSimulationIdRef.current = undefined;
+        }
+      }
     }, 5000);
     return () => window.clearInterval(timer);
   }, [gameId, pausedReader?.simulationId, pausedReader?.remaining, pausedReader?.destination]);

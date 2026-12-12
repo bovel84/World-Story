@@ -88,6 +88,10 @@ describe('GameSession.getVerifiedWorldSnapshot', () => {
     expect(snapshot.infrastructure.factories).toEqual([]);
     expect(snapshot.facts.ports.value).toBe('Porti posseduti: nessuno');
     expect(snapshot.economy.treasury).not.toBeNull();
+    // Il saldo alimentare arriva dal motore con la stessa lettura della
+    // copertura: segnali, pressioni e crisi lo ricevono, non lo ricalcolano.
+    expect(typeof snapshot.economy.foodMonthlyBalance).toBe('number');
+    expect(snapshot.facts.foodMonthlyBalance.rawValue).toBe(snapshot.economy.foodMonthlyBalance);
     expect(snapshot.diplomacy.commitments).toEqual([]);
     expect(snapshot.diplomacy.activeNegotiations).toBeNull();
     expect(snapshot.branchId).toBeTruthy();
@@ -204,5 +208,47 @@ describe('GameSession.getVerifiedWorldSnapshot', () => {
       .run('corrupt-anchor', session.id, 'Corrupt', initial.turn! - 1, '1950-12-01', '{', new Date().toISOString());
     expect(session.getVerifiedWorldSnapshot().changes).toMatchObject({ available: false, deltas: [] });
     expect(games.getHeadBranch(session.id)).toBe(initial.branchId);
+  });
+});
+
+describe('Task 3b — bilancio ordinario canonico in lettura', () => {
+  it('conto, snapshot, Consiglio e cronologia espongono le stesse entrate/spese totali', async () => {
+    const account = session.getNationalAccounts()['UGA'];
+    expect(account.ordinaryBudget).toBeDefined();
+    const budget = account.ordinaryBudget!;
+    expect(account.monthlyRevenue).toBeCloseTo(budget.primaryRevenue + budget.extraRevenue, 9);
+    expect(account.monthlyExpenses).toBeCloseTo(budget.primaryExpenses + budget.interest, 9);
+    expect(account.monthlyBalance).toBeCloseTo(account.monthlyRevenue - account.monthlyExpenses, 9);
+
+    // VerifiedWorldSnapshot e Consiglio leggono lo stesso conto, non un secondo ricalcolo.
+    expect(session.getVerifiedWorldSnapshot().economy.monthlyBalance).toBeCloseTo(account.monthlyBalance, 9);
+    expect(session.getCouncilMemoryView().state.metrics.monthlyBalanceUsdBillions).toBeCloseTo(account.monthlyBalance, 9);
+
+    const resources = session.getResources();
+    expect(resources.debtGross).toBeCloseTo(resources.debt, 6);
+    expect(resources.debtNet).toBeCloseTo(
+      resources.debtGross! - Math.max(0, resources.stock.money || 0), 2,
+    );
+
+    const count = (table: string) => (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
+    const stocksBefore = count('game_resource_stocks');
+    const ledgersBefore = count('game_natural_resources');
+    session.getCouncilMemoryView();
+    expect(count('game_resource_stocks')).toBe(stocksBefore);
+    expect(count('game_natural_resources')).toBe(ledgersBefore);
+
+    const cashBefore = session.getResources().stock.money || 0;
+    await session.advanceDate(7);
+    expect(session.getResources().stock.money).not.toBe(cashBefore);
+    const history = session.getNationalHistory(8);
+    const latest = history.at(-1)!.account as { ordinaryBudget?: typeof budget; monthlyBalance: number; monthlyRevenue: number; monthlyExpenses: number };
+    expect(latest.ordinaryBudget).toBeDefined();
+    expect(latest.monthlyRevenue).toBeCloseTo(
+      latest.ordinaryBudget!.primaryRevenue + latest.ordinaryBudget!.extraRevenue, 9,
+    );
+    expect(latest.monthlyExpenses).toBeCloseTo(
+      latest.ordinaryBudget!.primaryExpenses + latest.ordinaryBudget!.interest, 9,
+    );
+    expect(latest.monthlyBalance).toBeCloseTo(latest.monthlyRevenue - latest.monthlyExpenses, 9);
   });
 });

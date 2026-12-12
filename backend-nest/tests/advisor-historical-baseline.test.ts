@@ -5,7 +5,7 @@
  * del contesto del Consulente; il taglio temporale è rigido; il current state
  * prevale; la prima apertura usa il percorso LLM con fallback deterministico.
  */
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -90,6 +90,16 @@ afterAll(() => {
 });
 
 const create = (regionId: string) => registry.getSession(registry.createSession(WORLD, 'Presidente', regionId, '#123456').gameId)!;
+
+// Questa suite esercita l'apertura e il briefing legacy (prompt `[INITIAL HISTORICAL
+// OPENING]`, prosa LLM + copertura deterministica): resta sul ramo `legacy` ora
+// che `pax` è il predefinito.
+const PREVIOUS_BRIEFING_ENGINE = process.env.ADVISOR_BRIEFING_ENGINE;
+beforeEach(() => { process.env.ADVISOR_BRIEFING_ENGINE = 'legacy'; });
+afterEach(() => {
+  if (PREVIOUS_BRIEFING_ENGINE === undefined) delete process.env.ADVISOR_BRIEFING_ENGINE;
+  else process.env.ADVISOR_BRIEFING_ENGINE = PREVIOUS_BRIEFING_ENGINE;
+});
 
 const uganda = (date = '1951-01-01', turn = 1) => buildVerifiedWorldSnapshot({ gameData: {
   id: 'uganda', playerPolityId: 'UGA', playerPolityName: 'Uganda', currentDate: date, currentTurn: turn,

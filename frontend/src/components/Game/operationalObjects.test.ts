@@ -186,6 +186,28 @@ describe('OP-OBJECTS — formattazione dei fatti', () => {
 });
 
 describe('OP-OBJECTS — schede di settore', () => {
+  const reconciliation = (counts: Partial<Record<string, number>> = {}) => ({
+    source: 'persistent' as const,
+    counts: {
+      formations: 8, armies: 2, units: 0, fronts: 0, fleets: 0, ships: 0,
+      facilities: 75, factories: 44, shipyards: 25, researchCenters: 6,
+      mines: 1, constructions: 1, ...counts,
+    },
+    personnel: { total: 96_000, land: 96_000, crews: null, unattributed: 0, armies: 2, units: 0, unitPersonnel: 0 },
+    spend: { total: 1.2345, land: 1.2345, navy: null, unattributed: 0 },
+    readiness: { weightedPct: null, doctrinePct: 64, unitsCounted: 0, personnelCounted: 0 },
+    industry: { totalLines: 38, usedLines: 26, freeLines: 12, utilizationPct: 68.4, maintenanceLines: 0, blocked: false, saturated: false, basis: '' },
+    naval: { ships: 0, fleets: 0, maintenanceShips: null, underConstruction: 0, maintenanceLines: 0 },
+    notes: [],
+  });
+
+  const facility = (id: string, category: string | null, label = id) => ({
+    ...picture.objects.find(object => object.id === 'factory-1')!,
+    id,
+    label,
+    category,
+  });
+
   it('aggrega i settori presenti senza inventare quelli assenti', () => {
     const cards = sectorCards(picture, {
       capacityTotal: 38, capacityUsed: 26, capacityFree: 12, blocked: false, saturated: false, factories: 9, ports: 2, universities: 2,
@@ -209,6 +231,40 @@ describe('OP-OBJECTS — schede di settore', () => {
     expect(industria.problems.some(problem => /bloccata/i.test(problem.label))).toBe(true);
     // La marina non esiste in questo quadro: la scheda non compare affatto.
     expect(cards.some(card => card.id === 'marina')).toBe(false);
+  });
+
+  it('usa la tassonomia reale: steel_mill e gli altri tipi sono fabbriche', () => {
+    const shaped: OperatingPicturePayload = {
+      ...picture,
+      objects: [
+        picture.objects.find(object => object.id === 'force')!,
+        facility('steel-1', 'steel_mill', 'Acciaieria'),
+        facility('arms-1', 'arms_factory', 'Fabbrica di armamenti'),
+        facility('vehicle-1', 'vehicle_factory', 'Officine meccaniche'),
+        facility('aircraft-1', 'aircraft_factory', 'Stabilimento aeronautico'),
+        facility('shipyard-9', 'shipyard', 'Cantiere navale'),
+        facility('research-9', 'research_center', 'Centro di ricerca'),
+      ],
+    };
+    const industria = sectorCards(shaped).find(card => card.id === 'industria')!;
+    expect(industria.headline).toContain('6 impianti');
+    expect(industria.facts.find(item => item.label === 'Impianti')?.value).toBe('6');
+    expect(industria.facts.find(item => item.label === 'Fabbriche')?.value).toBe('4');
+    expect(industria.facts.find(item => item.label === 'Cantieri navali')?.value).toBe('1');
+    expect(industria.facts.find(item => item.label === 'Centri di ricerca')?.value).toBe('1');
+  });
+
+  it('usa i conteggi canonici della riconciliazione, non un riconto degli oggetti', () => {
+    const canonical: OperatingPicturePayload = {
+      ...picture,
+      reconciliation: reconciliation(),
+    };
+    const industria = sectorCards(canonical).find(card => card.id === 'industria')!;
+    expect(industria.headline).toContain('75 impianti');
+    expect(industria.facts.find(item => item.label === 'Impianti')?.value).toBe('75');
+    expect(industria.facts.find(item => item.label === 'Fabbriche')?.value).toBe('44');
+    expect(industria.facts.find(item => item.label === 'Cantieri navali')?.value).toBe('25');
+    expect(industria.facts.find(item => item.label === 'Centri di ricerca')?.value).toBe('6');
   });
 });
 

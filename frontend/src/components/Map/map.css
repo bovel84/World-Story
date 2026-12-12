@@ -136,7 +136,9 @@
 
 /* MAP P6.1 — marker degli asset economici canonici (giacimenti/impianti).
    Elementi <button> reali: attivabili da tastiera, focus visibile, target
-   adeguato al tocco. Il colore non riscrive la geografia politica. */
+   adeguato al tocco. Il colore non riscrive la geografia politica.
+   Il bottone resta il bersaglio di tocco; solo il glifo dipinto si riduce a
+   vista panoramica (MAP compact markers). */
 .world-map .openpax-map-asset {
   display: flex;
   align-items: center;
@@ -144,24 +146,47 @@
   width: 18px;
   height: 18px;
   padding: 0;
+  border: 0;
+  background: transparent;
+  color: #eaf4ff;
+  line-height: 1;
+  cursor: pointer;
+}
+.world-map .openpax-map-asset-glyph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   border: 1px solid #0d1620;
   background: #2f6f8f;
   color: #eaf4ff;
   font-size: 10px;
   line-height: 1;
-  cursor: pointer;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.55);
+  transform: scale(var(--asset-glyph-scale, 1));
 }
-.world-map .openpax-map-asset-facility { background: #8a6a3a; }
-.world-map .openpax-map-asset:hover { background: #3d87ad; }
-.world-map .openpax-map-asset-facility:hover { background: #a8843f; }
+.world-map .openpax-map-asset-facility .openpax-map-asset-glyph { background: #8a6a3a; }
+.world-map .openpax-map-asset:hover .openpax-map-asset-glyph { background: #3d87ad; }
+.world-map .openpax-map-asset-facility:hover .openpax-map-asset-glyph { background: #a8843f; }
 .world-map .openpax-map-asset:focus-visible {
   outline: 2px solid #ffd479;
   outline-offset: 2px;
 }
 @media (pointer: coarse) {
-  .world-map .openpax-map-asset { width: 24px; height: 24px; font-size: 12px; }
+  .world-map .openpax-map-asset { width: 24px; height: 24px; }
+  .world-map .openpax-map-asset-glyph { width: 24px; height: 24px; font-size: 12px; }
+}
+
+.world-map .openpax-object-flag {
+  position: absolute;
+  top: calc(-9px * var(--object-ornament-scale, 1));
+  right: calc(-9px * var(--object-ornament-scale, 1));
+  font-size: calc(11px * var(--object-ornament-scale, 1));
+  line-height: 1;
+  pointer-events: none;
+  filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000);
 }
 
 /* ── Mappa statica: ripiego quando WebGL non è disponibile ──────────────────

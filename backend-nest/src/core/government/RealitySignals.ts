@@ -11,8 +11,30 @@
 import type { VerifiedWorldSnapshot } from './VerifiedWorldSnapshot';
 import { governmentSalienceInput } from './GovernmentSalienceSnapshot';
 import { evaluateGovernmentSalience } from './GovernmentSalience';
-import { formatGovernmentNumber } from './GovernmentNumberFormat';
+import { formatCoverageMonths, formatGovernmentNumber } from './GovernmentNumberFormat';
 import type { CabinetSeat } from './Cabinet';
+import {
+  evaluateFoodShortage, isSignificantDecline, FOOD_COVERAGE_ALARM_MONTHS, FOOD_RUNWAY_ALARM_MONTHS,
+  FOOD_CRITICAL_COVERAGE_MONTHS, FOOD_RUNWAY_URGENT_MONTHS,
+} from '../simulation/FoodShortage';
+
+/**
+ * Review finale (item 9) — La stessa misura diplomatica in prosa corretta.
+ * «1 di 1 relazioni registrate» / «Sono 1 di 1» erano plurali sbagliati: con una
+ * sola relazione il numero non aggiunge nulla e la frase si scrive al
+ * singolare. Le misure restano le stesse (R4), cambia solo il testo.
+ */
+function hostileRelationsMagnitude(hostileCount: number, total: number): string {
+  if (total <= 0) return '';
+  if (total === 1) return ' (l\'unica relazione registrata è ostile)';
+  return ` (${hostileCount} di ${total} relazioni registrate ostili)`;
+}
+
+function hostileRelationsConstraint(hostileCount: number, total: number): string {
+  const tail = 'ogni rapporto ostile è un fronte distinto, e le possibili reazioni degli altri interlocutori condizionano il margine diplomatico';
+  if (total === 1) return `L'unica relazione registrata è ostile: ${tail}`;
+  return `Sono ${hostileCount} di ${total} relazioni registrate: ${tail}`;
+}
 
 export type RealitySignalDomain =
   | 'economy' | 'food' | 'military' | 'diplomacy' | 'infrastructure' | 'social' | 'project' | 'report' | 'decision' | 'inaction';
@@ -85,7 +107,9 @@ function questionForSignal(signal: RealitySignal): string {
     case 'economy': return 'Come teniamo sotto controllo le finanze?';
     case 'social': return 'Come riduciamo la tensione sociale?';
     case 'military': return signal.key === 'military-readiness' ? 'Come ristabiliamo la prontezza delle forze?' : 'Come rivediamo la postura delle forze?';
-    case 'diplomacy': return 'Come gestiamo i rapporti con i vicini ostili?';
+    case 'diplomacy': return isHostileRelationSignal(signal)
+      ? 'Come gestiamo i rapporti con i vicini ostili?'
+      : 'Come seguiamo la questione aperta nei rapporti esterni?';
     case 'project': return 'Come sblocchiamo le opere in ritardo?';
     case 'report': return 'Cosa facciamo con i rapporti sugli atti precedenti?';
     case 'decision': return 'Come proseguiamo le decisioni appena prese?';
@@ -116,6 +140,34 @@ export function nationalSituationLines(snapshot: VerifiedWorldSnapshot, max?: nu
     ?.split('\n').map(line => line.replace(/^-\s*/, '').trim()).filter(Boolean) ?? [];
 }
 
+/**
+ * Mesi di cassa che rendono sostenibile un disavanzo mensile quando i segnali
+ * tacciono: un anno, la stessa magnitudine con cui il cibo si dichiara non
+ * urgente. Sotto questa soglia il margine è misurato ma stretto, non mancante.
+ */
+const CASH_RUNWAY_STABLE_MONTHS = 12;
+
+/**
+ * Oltre due anni la cifra dei mesi non aggiunge nulla al giudizio: si dice
+ * «oltre due anni» invece di stampare un numero enorme («131000 mesi»).
+ */
+const CASH_RUNWAY_FLOOR_LABEL_MONTHS = 24;
+
+function formatCashRunway(months: number): string {
+  return months > CASH_RUNWAY_FLOOR_LABEL_MONTHS ? 'oltre due anni' : formatCoverageMonths(months);
+}
+
+/** R4 — Quota di relazioni registrate ostili oltre la quale il paese è
+ * isolato, non solo in attrito: la priorità del segnale sale a critica. */
+const HOSTILE_RELATIONS_ISOLATION_SHARE = 2 / 3;
+
+/** R3 — La chiave dice se il segnale diplomatico è un rapporto ostile
+ * registrato (`hostile-relations`, con o senza la polity) o un altro significato
+ * (filone del preset). Un'unica definizione, usata dal testo e dalla domanda. */
+function isHostileRelationSignal(signal: RealitySignal): boolean {
+  return signal.key === 'hostile-relations' || signal.key.startsWith('hostile-relations:');
+}
+
 /** Cost-free opening: interpret the dominant measured concern, not its raw fields. */
 export function advisorBriefingSentences(snapshot: VerifiedWorldSnapshot): string {
   const signals = buildRealitySignals(snapshot);
@@ -123,8 +175,34 @@ export function advisorBriefingSentences(snapshot: VerifiedWorldSnapshot): strin
   if (!dominant) {
     const balance = finite(snapshot.facts.monthlyBalance?.rawValue);
     const food = finite(snapshot.facts.foodCoverageMonths?.rawValue);
-    if (balance !== null && balance >= 0 && food !== null && food >= 2) {
-      return 'Presidente, le scorte e il bilancio non indicano urgenze. Il margine disponibile non prova che nuovi impegni siano sostenibili: costi, durata e vincoli dei programmi restano determinanti.';
+    // C12 — «Quadro insufficiente» è per i dati che mancano, non per un paese
+    // tranquillo: con le misure presenti si parla di quelle, anche quando il
+    // disavanzo è sostenibile. Il testo non promette che il margine duri.
+    if (balance !== null && food !== null) {
+      const treasury = finite(snapshot.facts.treasury?.rawValue);
+      const runway = balance < 0 && treasury !== null ? Math.max(0, treasury) / -balance : null;
+      const foodText = `copertura ${snapshot.facts.foodCoverageMonths?.value ?? formatCoverageMonths(food)}`;
+      const cashText = balance >= 0
+        ? `saldo mensile ${formatGovernmentNumber(balance, 'money')} mld`
+        : runway !== null && treasury !== null
+          ? `disavanzo ${formatGovernmentNumber(-balance, 'money')} mld al mese, con ${formatGovernmentNumber(treasury, 'money')} mld di cassa (${formatCashRunway(runway)})`
+          : `disavanzo ${formatGovernmentNumber(-balance, 'money')} mld al mese`;
+      // Round 2 — Una copertura sotto la soglia d'allarme (due mesi) non è
+      // «nessuna urgenza», nemmeno con un saldo in pareggio: la scorta è poca e
+      // il numero va detto, senza promettere un margine che non c'è.
+      if (food < FOOD_COVERAGE_ALARM_MONTHS) {
+        return `Presidente, nessun segnale aperto ma la copertura alimentare è bassa: ${foodText} e ${cashText}. Poco margine per nuovi impieghi: costi, durata e vincoli vanno verificati prima.`;
+      }
+      // Round 2 — Senza la cassa il tempo che il disavanzo può durare non è
+      // misurato: si dice il disavanzo, non si giudica il margine.
+      if (balance < 0 && runway === null) {
+        return `Presidente, nessun segnale aperto ma la cassa non è misurata: ${foodText} e ${cashText}. Il margine non si può giudicare: nuovi impegni vanno dimensionati su una cassa verificata.`;
+      }
+      const sustainable = balance >= 0
+        || (runway !== null && runway >= CASH_RUNWAY_STABLE_MONTHS);
+      return sustainable
+        ? `Presidente, nessuna urgenza da scorte e bilancio: ${foodText} e ${cashText}. Il margine non prova che nuovi impegni siano sostenibili: costi, durata e vincoli restano determinanti.`
+        : `Presidente, nessun segnale aperto ma margine stretto: ${foodText} e ${cashText}. Nuovi impegni consumerebbero quel margine: costi, durata e vincoli vanno verificati prima.`;
     }
     return 'Presidente, il quadro disponibile non basta per giudicare la solidità della nostra posizione. La copertura dei programmi e i vincoli operativi restano incerti: l’assenza di segnali non dimostra che tutto vada bene.';
   }
@@ -132,11 +210,39 @@ export function advisorBriefingSentences(snapshot: VerifiedWorldSnapshot): strin
   let constraints: string;
   let caution: string;
   switch (dominant.domain) {
-    case 'food':
-      assessment = `Le scorte coprono ${snapshot.facts.foodCoverageMonths.value}: questo limita il tempo per intervenire`;
-      constraints = 'La copertura alimentare sotto due mesi lascia poco margine a shock o nuovi impieghi delle scorte';
+    case 'food': {
+      // C5 — Il vincolo dice la magnitudine misurata, non «sotto due mesi» a
+      // prescindere: il caso che ha aperto il difetto aveva cinque mesi di
+      // scorte e 44 mesi a esaurimento. La misura vive in `economy` (derivata
+      // dagli stessi due numeri), non nei `facts`, dove la chiave non esiste.
+      const runway = finite(snapshot.economy.foodMonthsToEmpty);
+      const coverage = finite(snapshot.facts.foodCoverageMonths?.rawValue);
+      // Un mese è la soglia con cui il resto del briefing chiama «critica» una
+      // copertura: sotto, il margine è nullo per definizione.
+      const criticalCoverage = coverage !== null && coverage < FOOD_CRITICAL_COVERAGE_MONTHS;
+      // Round 2 — Il margine si afferma solo quando la misura lo sostiene: la
+      // corsa supera la soglia d'allarme (`FOOD_RUNWAY_ALARM_MONTHS`, un anno),
+      // la copertura è misurata e non è critica. Con la corsa viva la frase «il
+      // margine c'è» compariva anche con 0,3 mesi di scorte e 1,8 giorni a
+      // esaurimento.
+      const hasMargin = coverage !== null && runway !== null
+        && runway >= FOOD_RUNWAY_ALARM_MONTHS && !criticalCoverage;
+      assessment = `Le scorte coprono ${snapshot.facts.foodCoverageMonths.value}`;
+      // Il vincolo segue il fatto: la corsa misurata è sempre detta; il tono
+      // dipende da quanto margine resta davvero. Senza la misura del tempo non
+      // si afferma che la copertura è critica.
+      constraints = runway !== null
+        ? `Al saldo attuale si esaurirebbero in ${formatCoverageMonths(runway)}: ${hasMargin
+          ? "il margine c'è, ma un nuovo impiego delle riserve lo consumerebbe"
+          : criticalCoverage
+            ? 'la copertura alimentare è critica e non lascia margine a nuovi impieghi delle scorte'
+            : 'il margine resta incerto, un nuovo impiego delle riserve non è prudente'}`
+        : coverage !== null && (coverage < FOOD_CRITICAL_COVERAGE_MONTHS || dominant.importance === 3)
+          ? 'La copertura alimentare è critica e lascia poco margine a shock o nuovi impieghi delle scorte'
+          : 'Il tempo che resta non è misurato: la copertura va trattata come un margine incerto, non come una riserva disponibile';
       caution = 'Un nuovo impegno senza copertura alimentare rischierebbe di aggravare la vulnerabilità';
       break;
+    }
     case 'economy':
       assessment = dominant.importance === 1 ? 'Il miglioramento osservato delle finanze apre un margine da verificare'
         : dominant.key === 'debt-burden' ? 'Gli interessi sul debito restringono la libertà di manovra'
@@ -161,9 +267,36 @@ export function advisorBriefingSentences(snapshot: VerifiedWorldSnapshot): strin
       caution = 'Nuovi fronti potrebbero ridurre il margine su altri programmi';
       break;
     case 'diplomacy':
-      assessment = 'I rapporti ostili rendono delicata la nostra libertà di manovra esterna';
-      constraints = 'Ogni rapporto ostile costituisce un fronte distinto; le possibili reazioni degli altri interlocutori condizionano il margine diplomatico';
-      caution = 'Una rottura potrebbe restringere ulteriormente le opzioni: reazioni favorevoli non sono garantite';
+      // R3 — Il dominio da solo non sceglie il testo: un rapporto ostile
+      // registrato e un filone aperto (mappato su `diplomacy` dalla sedia
+      // `esteri`) non sono la stessa cosa. Rimisura 2026-12-08 (EGY): «i
+      // rapporti ostili con Il disarmo di Hamas». La chiave è l'unica cosa che
+      // li distingue, e viene dallo stesso `buildRealitySignals`.
+      if (isHostileRelationSignal(dominant)) {
+        // Il soggetto misurato distingue i paesi: due rapporti ostili diversi
+        // non meritano la stessa frase anonima.
+        assessment = dominant.subject
+          ? `I rapporti ostili con ${dominant.subject} rendono delicata la nostra libertà di manovra esterna`
+          : 'I rapporti ostili rendono delicata la nostra libertà di manovra esterna';
+        // R4 — La frase dice quanto pesa l'ostilità sul totale registrato: la
+        // stessa quota che gradua la priorità dei segnali.
+        const relations = snapshot.diplomacy.relations ?? [];
+        const hostileCount = relations.filter(relation => relation.relationship === 'hostile').length;
+        constraints = relations.length > 0
+          ? hostileRelationsConstraint(hostileCount, relations.length)
+          : 'Ogni rapporto ostile costituisce un fronte distinto; le possibili reazioni degli altri interlocutori condizionano il margine diplomatico';
+        caution = 'Una rottura potrebbe restringere ulteriormente le opzioni: reazioni favorevoli non sono garantite';
+      } else {
+        // Un filone non è una controparte ostile: si dice che la questione è
+        // aperta, con il suo titolo, senza attribuirle rapporti che il motore
+        // non ha registrato.
+        const openTopic = dominant.subject ?? dominant.title;
+        assessment = openTopic
+          ? `La questione «${openTopic}» resta aperta e tocca la nostra libertà di manovra esterna`
+          : 'Una questione aperta tocca la nostra libertà di manovra esterna';
+        constraints = 'Gli sviluppi della questione condizionano il margine diplomatico: le reazioni degli interlocutori non sono garantite dalle premesse';
+        caution = 'Il corso degli eventi può cambiare la posizione negoziale: nessun esito è acquisito';
+      }
       break;
     case 'project':
       assessment = 'Le opere oltre la data attesa richiedono attenzione prima di avviarne altre';
@@ -242,16 +375,59 @@ export function buildRealitySignals(snapshot: VerifiedWorldSnapshot): RealitySig
   // verificato o divergere dal briefing.
   const factNumber = (key: string): number | null => finite(facts[key]?.rawValue);
 
-  // FOOD — copertura alimentare misurata.
+  // FOOD — copertura alimentare misurata **e produzione**: poche settimane di
+  // magazzino non sono una carestia se il raccolto copre il consumo, e un
+  // deficit piccolo con mesi di scorte non è un'emergenza (C5). Il verdetto è
+  // quello condiviso con pressioni e crisi (`evaluateFoodShortage`), con la
+  // magnitudine: mesi a esaurimento. Senza il saldo del motore vale la soglia
+  // di sempre.
   const food = factNumber('foodCoverageMonths');
-  if (has('foodCoverageMonths') && food !== null && food < 2) {
-    const declining = (delta('foodCoverageMonths')?.delta ?? 0) < 0;
-    push({
-      key: 'food-coverage', domain: 'food', importance: food < 1 || declining ? 3 : 2,
-      factKeys: ['foodCoverageMonths', ...(has('treasury') ? ['treasury'] : [])],
-      sourceRefs: [ref('foodCoverageMonths')].filter(Boolean),
-      reason: `copertura alimentare ${facts.foodCoverageMonths.value}${declining ? ', in calo sul rilevamento precedente' : ''}`,
+  const foodBalance = factNumber('foodMonthlyBalance');
+  const foodRunway = snapshot.economy.foodMonthsToEmpty;
+  // C4/round-1 — «In calo» ha una sola definizione (`isSignificantDecline`):
+  // almeno il 5% del valore precedente, su scorte o copertura. Prima bastava
+  // qualsiasi riduzione e il delta alimentare, finalmente vivo, accendeva un
+  // allarme di importanza 3 con uno scarto di mezzo punto percentuale.
+  const coverageChange = delta('foodCoverageMonths');
+  const stockChange = delta('resources.food');
+  const decliningCoverage = isSignificantDecline(coverageChange?.before, coverageChange?.after);
+  const foodStockDrop = isSignificantDecline(stockChange?.before, stockChange?.after);
+  if (has('foodCoverageMonths') && food !== null) {
+    const verdict = evaluateFoodShortage({
+      coverageMonths: food, monthlyBalance: foodBalance, monthsToEmpty: foodRunway,
+      previous: {
+        coverageMonths: coverageChange?.before ?? null,
+        stock: stockChange?.before ?? null,
+      },
+      stock: stockChange?.after ?? finite(snapshot.economy.resources?.food),
     });
+    if (verdict.shortage) {
+      const reasons = [`copertura alimentare ${facts.foodCoverageMonths.value}`];
+      if (verdict.productionDeficit) reasons.push(`la produzione non copre il consumo — saldo alimentare mensile: ${facts.foodMonthlyBalance.value}`);
+      // La magnitudine: quanto tempo resta, non solo che il segno è negativo.
+      if (verdict.monthsToEmpty !== null) reasons.push(`a esaurimento in ${formatCoverageMonths(verdict.monthsToEmpty)}`);
+      if (foodStockDrop) reasons.push('scorte in calo sul rilevamento precedente');
+      else if (decliningCoverage) reasons.push('copertura in calo sul rilevamento precedente');
+      push({
+        key: 'food-coverage', domain: 'food',
+        // 3 = urgenza: meno di un mese di scorte, oppure esaurimento entro sei
+        // mesi. Un deficit con un anno davanti è rilevante (2), non critico.
+        // Il calo promuove solo sotto la soglia d'allarme (due mesi): un paese
+        // ben rifornito che consuma un po' del magazzino non diventa urgente.
+        importance: food < FOOD_CRITICAL_COVERAGE_MONTHS || verdict.critical
+          || (verdict.declining && food < FOOD_COVERAGE_ALARM_MONTHS)
+          || (verdict.monthsToEmpty !== null && verdict.monthsToEmpty < FOOD_RUNWAY_URGENT_MONTHS) ? 3 : 2,
+        // C5 — Il titolo segue il fatto: «sotto soglia» solo quando le scorte
+        // lo sono davvero; con magazzino capiente il problema è la produzione.
+        title: food < FOOD_CRITICAL_COVERAGE_MONTHS ? 'Scorte alimentari quasi esaurite'
+          : verdict.productionDeficit ? 'Produzione alimentare sotto il consumo'
+            : 'Scorte alimentari in calo',
+        factKeys: ['foodCoverageMonths', ...(has('foodMonthlyBalance') ? ['foodMonthlyBalance'] : []),
+          ...(has('treasury') ? ['treasury'] : [])],
+        sourceRefs: [ref('foodCoverageMonths'), ...(has('foodMonthlyBalance') ? [ref('foodMonthlyBalance')] : [])].filter(Boolean),
+        reason: reasons.join(', '),
+      });
+    }
   }
 
   // ECONOMY — stessa policy dell'agenda: saldo MENSILE / PIL ANNUO,
@@ -358,16 +534,29 @@ export function buildRealitySignals(snapshot: VerifiedWorldSnapshot): RealitySig
   // separati restano separati. Un segnale per entità ostile, con il nome
   // canonico come soggetto; la chiave resta `hostile-relations` per un solo
   // rapporto (retrocompatibile), altrimenti `hostile-relations:<polityId>`.
-  const hostile = (snapshot.diplomacy.relations ?? []).filter(relation => relation.relationship === 'hostile');
+  const relations = snapshot.diplomacy.relations ?? [];
+  const hostile = relations.filter(relation => relation.relationship === 'hostile');
   const singleHostile = hostile.length === 1;
+  // R4 — La magnitudine di un rapporto ostile è la sua QUOTA fra le relazioni
+  // registrate: cinque ostilità su quaranta non sono un isolamento, e il numero
+  // grezzo non dice quanto pesino. La stessa misura gradua la priorità: un
+  // rapporto ostile resta un segnale reale (2), sale a 3 solo quando l'ostilità
+  // domina le relazioni registrate — mai perché ce n'è più d'uno. Un'ostilità
+  // ISOLATA (una sola in totale) non è un blocco: resta 2 (ruling controller).
+  const hostileShare = relations.length > 0 ? hostile.length / relations.length : null;
+  const hostileImportance = hostile.length > 1
+    && hostileShare !== null && hostileShare >= HOSTILE_RELATIONS_ISOLATION_SHARE ? 3 : 2;
+  const hostileMagnitude = hostileRelationsMagnitude(hostile.length, relations.length);
   for (const relation of hostile) {
-    const name = relation.polityName?.trim() || relation.polityId;
+    // Round 2 — Il codice della polity non è un nome: senza nome leggibile si
+    // usa la forma anonima, mai «DZA» al Presidente.
+    const name = relation.polityName?.trim() || null;
     push({
       key: singleHostile ? 'hostile-relations' : `hostile-relations:${relation.polityId}`,
-      domain: 'diplomacy', importance: hostile.length > 1 ? 3 : 2,
-      subject: name,
+      domain: 'diplomacy', importance: hostileImportance,
+      subject: name ?? undefined,
       factKeys: [], sourceRefs: [relation.sourceRef],
-      reason: `rapporto ostile con ${name}`,
+      reason: (name ? `rapporto ostile con ${name}` : 'rapporto ostile con una controparte non identificata') + hostileMagnitude,
     });
   }
 

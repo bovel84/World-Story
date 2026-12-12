@@ -4,12 +4,15 @@
  * account.ports nor operational legacy shipyards create a port on the map.
  * null means unavailable; [] means an available inventory has no entries.
  * Presentation lives in facts; raw engine numbers are copied without rounding.
+ * Un inventario vuoto NON è «nessuna infrastruttura»: quando i conti nazionali
+ * dichiarano una capacità (`account.ports/factories`) il fatto dice «non
+ * registrato sulla mappa» con il conteggio dei conti, non «nessuno».
  */
-import { formatGovernmentNumber, type GovernmentNumberKind } from './GovernmentNumberFormat';
+import { formatCoverageMonths, formatGovernmentNumber, type GovernmentNumberKind } from './GovernmentNumberFormat';
 import type { GovernmentDossier } from './GovernmentDossier';
 import { coastalFromGeojson } from '../simulation/NationCapacity';
 import { canonicalAssetKind } from '../simulation/CanonicalAssetTypes';
-import { debtOf, type MaterialNeeds, type ResourceStock } from '../simulation/MaterialEconomy';
+import { debtOf, MATERIAL_STOCK_KEYS, type MaterialNeeds, type MaterialStockKey, type ResourceStock } from '../simulation/MaterialEconomy';
 import { equipmentById } from '../simulation/MilitaryIndustry';
 import { addDays, daysBetween } from '../simulation/calendar';
 import { SITUATION_FOLLOW_UP_DAYS } from './GovernmentSituations';
@@ -155,6 +158,11 @@ export interface VerifiedWorldDelta {
   before: number;
   after: number;
   delta: number;
+  /** Le due misure nella forma già presentata dal fatto (stessa precisione):
+   *  il layer narrativo dice «da 120 mld USD a 121 mld USD», non
+   *  «da 120 a 120,000007». Opzionali per i delta costruiti fuori dal builder. */
+  beforeValue?: string;
+  afterValue?: string;
   sourceRef: string;
   previousSourceRef: string;
 }
@@ -200,7 +208,16 @@ export interface VerifiedWorldSnapshot {
     readiness: Array<{ unitId: string; value: number }> | null;
     /** Existing initial national estimate, ONLY while canonical fingerprint is unchanged. */
     initialReadinessPct?: number | null;
-    supply: { stock: Partial<ResourceStock> | null; monthlyNeeds: Partial<MaterialNeeds> | null };
+    supply: {
+      stock: Partial<ResourceStock> | null;
+      monthlyNeeds: Partial<MaterialNeeds> | null;
+      /**
+       * Fabbisogno militare **del periodo** (fattore d'ordine incluso) dei
+       * reparti persistiti: la cifra che il tick sottrae, quando il chiamante
+       * la conosce. `null`/assente = si ricade sui `monthlyNeeds` dei reparti.
+       */
+      periodNeeds?: Partial<MaterialNeeds> | null;
+    };
   };
   economy: {
     treasury: number | null;
@@ -209,6 +226,14 @@ export interface VerifiedWorldSnapshot {
     revenue: number | null;
     expenditure: number | null;
     foodCoverageMonths: number | null;
+    /** Saldo alimentare mensile del motore (produzione − consumo), `null` se assente. */
+    foodMonthlyBalance: number | null;
+    /**
+     * Mesi di scorte alimentari prima dell'esaurimento al saldo attuale, sulla
+     * stessa lettura di copertura e saldo; `null` con produzione in pareggio o
+     * saldo non misurato (C5: la magnitudine, non solo il segno).
+     */
+    foodMonthsToEmpty: number | null;
     resources: Partial<ResourceStock> | null;
     naturalResources: unknown;
     account: Partial<NationalAccount> | null;
@@ -266,8 +291,26 @@ export interface VerifiedWorldSnapshotInput {
   decisions?: readonly VerifiedDecision[] | null;
   /** Canonical engine coverage, including real operational material demand. */
   foodCoverageMonths?: number | null;
+  /**
+   * Saldo alimentare **mensile** del motore (produzione − consumo). Se il
+   * chiamante non lo fornisce resta `null`: il segnale si comporta come prima
+   * (`foodCoverageMonths` da solo) invece di inventare un pareggio.
+   */
+  foodMonthlyBalance?: number | null;
+  /**
+   * Mesi di scorte alimentari prima dell'esaurimento al saldo attuale. Il
+   * motore lo misura sulla stessa lettura di copertura e saldo; se assente si
+   * deriva da `stock.food / |saldo|` (stessi numeri del motore), mai inventato.
+   */
+  foodMonthsToEmpty?: number | null;
   /** Canonical initial-profile estimate; caller verifies date and unchanged inputs. */
   initialReadinessPct?: number | null;
+  /**
+   * Fabbisogno militare **del periodo** dei reparti persistiti (sola lettura,
+   * coefficiente d'ordine incluso). Se assente i segnali misurano sui
+   * `monthlyNeeds` registrati, come prima.
+   */
+  periodMilitaryNeeds?: MaterialNeeds | null;
   /** Explicit real baseline; repeated reads are NOT previous-turn snapshots. */
   previousSnapshot?: VerifiedWorldSnapshot | null;
   /** Ordini pending canonici del motore: atti firmati, non ancora eseguiti. */
@@ -282,6 +325,30 @@ export interface VerifiedWorldSnapshotInput {
 
 const finite = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) ? value : null;
+
+/** Tipi di infrastruttura che i conti nazionali contano anche quando la mappa
+ *  non li elenca: `account.ports`/`account.factories` = oggetti di mappa più la
+ *  capacità nazionale (`capacityBase`). Gli altri tipi non hanno un conto, e un
+ *  registro vuoto resta un'assenza registrata. */
+export type AccountedInfrastructureKind = 'ports' | 'factories';
+
+/** Capacità dichiarata dai conti per il tipo, `null` se il conto non è leggibile
+ *  o è zero: zero contato è assenza, non un dato mancante. */
+export function nationalInfrastructureCount(snapshot: VerifiedWorldSnapshot, kind: AccountedInfrastructureKind): number | null {
+  const counted = finite(snapshot.economy.account?.[kind]);
+  return counted !== null && counted > 0 ? counted : null;
+}
+
+/** `null` quando il registro di mappa elenca qualcosa o non è leggibile;
+ *  altrimenti il numero che i conti nazionali dichiarano. Un registro vuoto con
+ *  capacità positiva è «non registrato», non «assente»: è la sola lettura che
+ *  decide il fatto e la guardia del Consulente (una sola contabilità). */
+export function unregisteredInfrastructure(snapshot: VerifiedWorldSnapshot, kind: AccountedInfrastructureKind): number | null {
+  const assets = snapshot.infrastructure[kind];
+  if (assets === null || assets.length > 0) return null;
+  return nationalInfrastructureCount(snapshot, kind);
+}
+
 const text = (value: unknown): string | null => typeof value === 'string' && value.length > 0 ? value : null;
 
 function coast(region: VerifiedMapRegion): boolean | null {
@@ -370,6 +437,15 @@ export function buildVerifiedWorldSnapshot(input: VerifiedWorldSnapshotInput): V
   const foodNeed = finite(needs?.food);
   const foodCoverageMonths = input.foodCoverageMonths !== undefined ? finite(input.foodCoverageMonths)
     : food !== null && foodNeed !== null && foodNeed > 0 ? food / foodNeed : null;
+  // Saldo del motore: nessuna seconda aritmetica qui, solo la sua proiezione.
+  const foodMonthlyBalance = input.foodMonthlyBalance !== undefined ? finite(input.foodMonthlyBalance) : null;
+  // C5 — Tempo all'esaurimento: la magnitudine che distingue un deficit piccolo
+  // con scorte ampie da una carestia. Il motore la misura sulla stessa lettura
+  // di copertura e saldo; in mancanza si ricava dagli stessi numeri del motore.
+  const foodMonthsToEmpty = input.foodMonthsToEmpty !== undefined
+    ? finite(input.foodMonthsToEmpty)
+    : food !== null && foodMonthlyBalance !== null && foodMonthlyBalance < 0
+      ? Math.max(0, food) / -foodMonthlyBalance : null;
   // debtOf is the canonical engine calculation. GameData's presentation debt
   // is rounded further; prefer the real debt portfolio whenever available.
   const debt = stock && finite(stock.money) !== null && Array.isArray(stock.debts)
@@ -438,10 +514,11 @@ export function buildVerifiedWorldSnapshot(input: VerifiedWorldSnapshotInput): V
       initialReadinessPct: finite(input.initialReadinessPct),
       readiness: input.operationalRows == null ? null : units.flatMap(unit => finite(unit.raw.readiness) !== null
         ? [{ unitId: unit.id, value: unit.raw.readiness as number }] : []),
-      supply: { stock, monthlyNeeds: needs },
+      supply: { stock, monthlyNeeds: needs, periodNeeds: input.periodMilitaryNeeds ?? null },
     },
     economy: { treasury: finite(stock?.money), monthlyBalance: finite(account?.monthlyBalance), debt,
       revenue: finite(account?.monthlyRevenue), expenditure: finite(account?.monthlyExpenses), foodCoverageMonths,
+      foodMonthlyBalance, foodMonthsToEmpty,
       resources: stock, naturalResources: resourceData?.natural ?? null, account,
       ongoingProjects: game.ongoingProcesses || game.worldState?.production
         ? [...(game.ongoingProcesses ?? []), ...(game.worldState?.production ?? [])] : null },
@@ -472,8 +549,18 @@ export function buildVerifiedWorldSnapshot(input: VerifiedWorldSnapshotInput): V
   numberFact('debt', 'Debito', debt, 'money', ' mld USD', 'worldState.resources.stock.debts+overdraft');
   numberFact('revenue', 'Entrate mensili', snapshot.economy.revenue, 'money', ' mld USD/mese', `worldState.accounts.${polityId}.monthlyRevenue`);
   numberFact('expenditure', 'Spese mensili', snapshot.economy.expenditure, 'money', ' mld USD/mese', `worldState.accounts.${polityId}.monthlyExpenses`);
-  numberFact('foodCoverageMonths', 'Copertura alimentare', foodCoverageMonths, 'percent', ' mesi', input.foodCoverageMonths !== undefined
-    ? 'national_economy.foodCoverageMonths' : 'worldState.resources.stock.food/worldState.resources.needs.food');
+  // C13 — La copertura si legge in mesi sopra il mese e in giorni sotto: un
+  // decimale di mese stampava «0 mesi» per 1,4 giorni di carburante.
+  if (foodCoverageMonths !== null) {
+    fact('foodCoverageMonths', 'Copertura alimentare', foodCoverageMonths, formatCoverageMonths(foodCoverageMonths),
+      'national_economy', input.foodCoverageMonths !== undefined
+        ? 'national_economy.foodCoverageMonths' : 'worldState.resources.stock.food/worldState.resources.needs.food');
+  } else snapshot.unavailable.push('foodCoverageMonths');
+  numberFact('foodMonthlyBalance', 'Saldo alimentare mensile', foodMonthlyBalance, 'money',
+    ' (indice del motore)', 'national_economy.foodMonthlyBalance');
+  // C5 — Il tempo all'esaurimento è la magnitudine dell'allarme cibo, e vive in
+  // `economy` con la copertura e il saldo: non entra nel registro dei fatti
+  // (è derivato dagli stessi due numeri misurati, non una seconda misura).
   numberFact('socialTension', 'Tensione sociale', finite(account?.socialTension), 'percent', ' / 100', `worldState.accounts.${polityId}.socialTension`);
   numberFact('stability', 'Stabilità', finite(account?.stability), 'percent', ' / 100', `worldState.accounts.${polityId}.stability`);
   numberFact('population', 'Popolazione', finite(account?.population), 'integer', ' abitanti', `worldState.accounts.${polityId}.population`);
@@ -489,22 +576,35 @@ export function buildVerifiedWorldSnapshot(input: VerifiedWorldSnapshotInput): V
   }
   for (const [key, assets] of Object.entries(infrastructure)) {
     if (assets === null) { snapshot.unavailable.push(`infrastructure.${key}`); continue; }
-    const labels: Record<string, [string, string]> = {
-      ports: ['Porti posseduti', 'nessuno'], airfields: ['Basi aeree possedute', 'nessuna'],
-      railways: ['Ferrovie possedute', 'nessuna'], roads: ['Strade possedute', 'nessuna'],
-      factories: ['Fabbriche possedute', 'nessuna'], constructionSites: ['Cantieri posseduti', 'nessuno'],
-      other: ['Altre infrastrutture registrate', 'nessuna'],
+    const labels: Record<string, [string, string, string]> = {
+      ports: ['Porti posseduti', 'nessuno', 'nessun porto registrato sulla mappa'],
+      airfields: ['Basi aeree possedute', 'nessuna', ''],
+      railways: ['Ferrovie possedute', 'nessuna', ''], roads: ['Strade possedute', 'nessuna', ''],
+      factories: ['Fabbriche possedute', 'nessuna', 'nessun impianto registrato sulla mappa'],
+      constructionSites: ['Cantieri posseduti', 'nessuno', ''], other: ['Altre infrastrutture registrate', 'nessuna', ''],
     };
-    const [label, absent] = labels[key];
-    fact(key, label, assets.map(asset => asset.id ?? asset.sourceRef), `${label}: ${assets.length ? assets.map(asset => `${asset.name ?? asset.type} (${asset.regionName})`).join('; ') : absent}`,
-      'world_map', `infrastructure.${key}`);
+    const [label, absent, unregisteredPrefix] = labels[key];
+    // Un registro vuoto con capacità nei conti è «non registrato»: la capacità
+    // nazionale esiste, la sua ubicazione non è sulla mappa.
+    const unregistered = key === 'ports' || key === 'factories'
+      ? unregisteredInfrastructure(snapshot, key) : null;
+    const value = assets.length
+      ? `${label}: ${assets.map(asset => `${asset.name ?? asset.type} (${asset.regionName})`).join('; ')}`
+      : unregistered !== null
+        ? `${label}: ${unregisteredPrefix}; i conti nazionali ne contano ${formatGovernmentNumber(unregistered, 'integer')} (capacità nazionale, ubicazione non registrata)`
+        : `${label}: ${absent}`;
+    fact(key, label, assets.map(asset => asset.id ?? asset.sourceRef), value, 'world_map', `infrastructure.${key}`);
   }
   if (coastal !== null) {
     fact('coastal', 'Accesso al mare', coastal, coastal ? 'Costa verificata nella mappa' : 'Nessuna costa nella mappa', 'world_map', 'geography.ownedRegions.coastal');
     fact('landlocked', 'Paese senza accesso al mare', !coastal, coastal ? 'No' : 'Sì', 'world_map', 'geography.ownedRegions.coastal');
   } else snapshot.unavailable.push('geography.coastal', 'geography.landlocked');
-  for (const [key, label] of Object.entries({ food: 'Scorte alimentari', clothing: 'Vestiario', weapons: 'Armamenti', fuel: 'Carburante', research: 'Ricerca' })) {
-    numberFact(`resources.${key}`, label, finite(stock?.[key as keyof ResourceStock]), 'money', ' (indice del motore)', `worldState.resources.stock.${key}`);
+  for (const key of MATERIAL_STOCK_KEYS) {
+    const labels: Record<MaterialStockKey, string> = {
+      food: 'Scorte alimentari', clothing: 'Vestiario', weapons: 'Armamenti',
+      fuel: 'Carburante', research: 'Ricerca',
+    };
+    numberFact(`resources.${key}`, labels[key], finite(stock?.[key]), 'money', ' (indice del motore)', `worldState.resources.stock.${key}`);
   }
   for (const unit of units) {
     const readiness = finite(unit.raw.readiness);
@@ -570,6 +670,7 @@ export function buildVerifiedWorldSnapshot(input: VerifiedWorldSnapshotInput): V
         if (before !== null && after !== null) {
           snapshot.changes.comparedKeys.push(key);
           if (before !== after) snapshot.changes.deltas.push({ key, before, after, delta: after - before,
+            beforeValue: previous.facts[key].value, afterValue: current.value,
             sourceRef: current.sourceRef, previousSourceRef: previous.facts[key].sourceRef });
         }
       }

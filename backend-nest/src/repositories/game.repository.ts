@@ -6,6 +6,7 @@
 import db from '../database';
 import { sanitizeHistoricalBaseline, type PolityHistoricalBaseline } from '../core/government/HistoricalBaseline';
 import { isUsableNationSituation, type NationSituationRecord } from '../core/government/NationSituation';
+import type { PaxBriefingMemory } from '../core/government/PaxBriefing';
 import { worldRepository } from './world.repository';
 import { ministerMemoryRepository } from './minister-memory.repository';
 import { jevMemoryRepository } from './jev-memory.repository';
@@ -38,6 +39,69 @@ function safeParseWorkOrder(raw: string): unknown | undefined {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * WS-CONSULENTE-PAX — il riassunto del briefing letto dal database.
+ *
+ * Difensivo di proposito: una riga corrotta (JSON invalido, forma sbagliata)
+ * vale come riga assente — il turno riparte senza memoria invece di rompere
+ * la lettura. Le situazioni si validano una per una: un elemento malformato si
+ * scarta, gli altri restano (la memoria è continuità, non verità di gioco).
+ */
+function parseAdvisorBriefing(raw: string): PaxBriefingMemory | null {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const value = parsed as Record<string, unknown>;
+    if (typeof value.date !== 'string' || typeof value.turn !== 'number' || !Array.isArray(value.situations)) return null;
+    const situations = value.situations.flatMap((entry): PaxBriefingMemory['situations'] => {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return [];
+      const situation = entry as Record<string, unknown>;
+      if (typeof situation.title !== 'string' || typeof situation.description !== 'string') return [];
+      const optionTitles = Array.isArray(situation.optionTitles)
+        ? situation.optionTitles.filter((title): title is string => typeof title === 'string')
+        : [];
+      return [{ title: situation.title, description: situation.description, optionTitles }];
+    });
+    return { date: value.date, turn: value.turn, situations };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * WS-CONSULENTE-PAX §5.4 — la riga del briefing precedente lungo la catena dei
+ * rami: il ramo stesso, poi il genitore, poi il nonno, fino alla radice.
+ *
+ * Il primo ramo con un turno < `beforeTurn` vince, e da lì non si scende: un
+ * ramo figlio prosegue le situazioni da cui è nato. Un ramo fratello (o
+ * comunque non antenato) non è nella catena e resta invisibile, come il resto
+ * dello stato di gioco: nessun ripiego sul gioco intero. Un ramo sconosciuto
+ * (nessuna riga in `game_branches`) vale solo per sé; il set dei visitati
+ * arresta un eventuale ciclo di `parent_branch_id`.
+ *
+ * Una riga che non si interpreta non ferma la risalita: si cerca il turno
+ * valido più recente del ramo, e solo se non ce n'è si passa al genitore. Un
+ * payload corrotto sul fork non deve nascondere il briefing da cui è nato.
+ */
+function previousBriefing(gameId: string, branchId: string, beforeTurn: number): PaxBriefingMemory | null {
+  const visited = new Set<string>();
+  let current: string | null = branchId;
+  while (current && !visited.has(current)) {
+    visited.add(current);
+    const rows = db.prepare(`SELECT payload FROM game_advisor_briefings
+      WHERE game_id = ? AND branch_id = ? AND turn < ?
+      ORDER BY turn DESC, updated_at DESC`).all(gameId, current, beforeTurn) as Array<{ payload: string }>;
+    for (const row of rows) {
+      const memory = parseAdvisorBriefing(row.payload);
+      if (memory) return memory;
+    }
+    const parent = db.prepare('SELECT parent_branch_id FROM game_branches WHERE id = ? AND game_id = ?')
+      .get(current, gameId) as { parent_branch_id?: string | null } | undefined;
+    current = parent?.parent_branch_id ?? null;
+  }
+  return null;
 }
 
 function bumpQueueVersion(gameId: string): void {
@@ -199,6 +263,26 @@ export const gameRepository = {
     )))(regions);
   },
 
+  /**
+   * Stato del bootstrap del Dossier nazionale, persistito (C3).
+   * `null` = partita creata prima della colonna (legacy): non è un fallimento,
+   * quindi il chiamante conserva il comportamento precedente.
+   */
+  getBootstrapState: (gameId: string): { status: 'initializing' | 'ready' | 'failed' | null; error: string | null } | null => {
+    const row = db.prepare('SELECT bootstrap_status, bootstrap_error FROM games WHERE id = ?')
+      .get(gameId) as { bootstrap_status?: string | null; bootstrap_error?: string | null } | undefined;
+    if (!row) return null;
+    const status = row.bootstrap_status === 'initializing' || row.bootstrap_status === 'ready' || row.bootstrap_status === 'failed'
+      ? row.bootstrap_status : null;
+    return { status, error: row.bootstrap_error ?? null };
+  },
+
+  /** Persistenza atomica di stato+causa: un fallimento non può restare `ready`. */
+  setBootstrapState: (gameId: string, status: 'initializing' | 'ready' | 'failed', error: string | null = null): void => {
+    db.prepare('UPDATE games SET bootstrap_status = ?, bootstrap_error = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?')
+      .run(status, status === 'failed' ? error : null, gameId);
+  },
+
   create: (game: { id: string; worldId: string; currentTurn?: number; maxTurns?: number; status?: string; difficulty?: string; economyMode?: 'legacy' | 'strict'; economyModelVersion?: string | null }) => {
     const stmt = db.prepare(`
       INSERT INTO games (id, world_id, current_turn, max_turns, status, difficulty, economy_mode, economy_model_version)
@@ -233,7 +317,10 @@ export const gameRepository = {
   },
 
   getPlayers: (gameId: string): PlayerRecord[] => {
-    const stmt = db.prepare('SELECT * FROM players WHERE game_id = ?');
+    // `ORDER BY rowid`: l'ordine di iscrizione, non quello che il planner
+    // sceglie per l'indice (la diagnosi del bootstrap legacy e la ricostruzione
+    // della sessione leggono `players[0]` come giocatore).
+    const stmt = db.prepare('SELECT * FROM players WHERE game_id = ? ORDER BY rowid');
     const rows = stmt.all(gameId) as any[];
     return rows.map(row => ({
       id: row.id,
@@ -926,6 +1013,31 @@ export const gameRepository = {
         generated_at = excluded.generated_at, version = excluded.version
       WHERE game_polity_nation_situations.version < excluded.version`)
       .run(gameId, record.polityId, record.countryName, record.startDate, record.situation, record.generatedAt, record.version);
+  },
+
+  /**
+   * WS-CONSULENTE-PAX §5.4 — memoria del briefing per gioco, ramo e turno.
+   * Upsert su (game, branch, turn): l'ultimo salvataggio dello stesso turno
+   * vince, così «altre proposte» e secondo tentativo non lasciano doppioni.
+   */
+  storeAdvisorBriefing: (gameId: string, branchId: string, memory: PaxBriefingMemory): void => {
+    db.prepare(`INSERT INTO game_advisor_briefings
+      (game_id, branch_id, turn, date, payload, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(game_id, branch_id, turn) DO UPDATE SET
+        date = excluded.date, payload = excluded.payload, updated_at = excluded.updated_at`)
+      .run(gameId, branchId, memory.turn, memory.date, JSON.stringify(memory), new Date().toISOString());
+  },
+
+  getAdvisorBriefing: (gameId: string, branchId: string, turn: number): PaxBriefingMemory | null => {
+    const row = db.prepare(`SELECT payload FROM game_advisor_briefings
+      WHERE game_id = ? AND branch_id = ? AND turn = ?`).get(gameId, branchId, turn) as { payload: string } | undefined;
+    return row ? parseAdvisorBriefing(row.payload) : null;
+  },
+
+  /** Il briefing del turno più recente **prima** di `beforeTurn`, risalendo la catena dei rami. */
+  getPreviousAdvisorBriefing: (gameId: string, branchId: string, beforeTurn: number): PaxBriefingMemory | null => {
+    return previousBriefing(gameId, branchId, beforeTurn);
   },
 
   /** Этап 2: сохранить консолидированную историю (саммари старых раундов). */

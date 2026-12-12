@@ -168,9 +168,15 @@ const setRelationship = (session: any, a: string, b: string, rel: 'ally' | 'neut
   session.diplomacy.matrix().set(a, b, rel);
   session.diplomacy.matrix().set(b, a, rel);
 };
-const setOrder = (session: any, order: string, armyId = 'a1') => {
+/**
+ * Ordine per l'intero esercito del giocatore. I reparti iniziali del paese
+ * (compresa la guarnigione del profilo) stanno ormai in province **reali** e
+ * possono finire nel teatro: uno scenario «tutti in attacco» deve dirlo a
+ * tutti, altrimenti il fattore d'ordine del test non è quello misurato.
+ */
+const setOrder = (session: any, order: string) => {
   const current = units(session);
-  store(session).saveUnits(current.map(unit => (String(unit.armyId) === String(armyId) ? { ...unit, order } : unit)));
+  store(session).saveUnits(current.map(unit => ({ ...unit, order })));
 };
 const armAll = (session: any, armyId = 'a1') => {
   for (const unit of units(session)) {
@@ -253,9 +259,15 @@ const onWarFront = (session: any, unit: any) => {
  */
 const weaponsShortage = (lines: readonly string[]) =>
   lines.some(line => /Carenza materiale.*Armamenti/.test(line));
-/** Fabbisogno di armamenti del periodo come lo calcola il motore (ordine ×1,8 sul fronte). */
-const weaponsNeedOfPeriod = (session: any) => sumOf(activeUnits(session),
-  unit => Number(unit.monthlyNeeds.weapons || 0) * (onWarFront(session, unit) ? 1.8 : 1));
+/**
+ * Fabbisogno di armamenti del periodo come lo calcola il motore (ordine ×1,8 sul
+ * fronte). Il totale è arrotondato come `militaryNeeds()` (3 decimali): con i
+ * reparti del profilo in province reali la somma dei bisogni unitari non è più
+ * un multiplo esatto di 0,001 e senza arrotondamento lo stock «esatto» restava
+ * di 0,0002 sotto il fabbisogno.
+ */
+const weaponsNeedOfPeriod = (session: any) => Math.round(sumOf(activeUnits(session),
+  unit => Number(unit.monthlyNeeds.weapons || 0) * (onWarFront(session, unit) ? 1.8 : 1)) * 1000) / 1000;
 const cleanAccount = (session: any) => ({
   ...session.sessionAccounts()[PID],
   population: 0, factories: 0, ports: 0, universities: 0, monthlyBalance: 0, forces: 0, mobilized: 0,
@@ -366,8 +378,11 @@ const npcWarWorld = (session: any, level = 2491) => {
   }
   const army = session.regions.get(R.aut1)?.objects?.find((object: any) => String(object.id) === 'a2');
   if (army) army.level = level;
+  // I reparti iniziali del paese stanno in province **reali**: per lasciare il
+  // teatro al solo NPC vanno spostati tutti, non solo quelli dell'armata a1.
   for (const unit of units(session)) {
-    if (String(unit.armyId) !== 'a1') continue;
+    if (String(unit.polityId) !== String(PID)) continue;
+    if (String(unit.regionId) === String(R.ita3)) continue;
     session.unitAction({ action: 'transfer', unitId: unit.id, regionId: R.ita3 });
   }
 };
@@ -1104,7 +1119,11 @@ describe('WARFRONT SUPPLY/TICK — P0-4: copertura del periodo nel material engi
     store(session).saveUnits(units(session).map(unit =>
       (String(unit.id) === String(target.id) ? { ...unit, status: 'destroyed', personnel: 0 } : unit)));
     const after = store(session).militaryNeeds().weapons;
-    expect(before - after).toBeCloseTo(Number(target.monthlyNeeds.weapons) * 1.8, 4);
+    // `militaryNeeds()` arrotonda il totale a 3 decimali: la differenza di due
+    // totali arrotondati va confrontata con lo stesso arrotondamento, non con
+    // il valore frazionario grezzo del reparto (che cambia con la quota uomini).
+    const expected = Math.round(Number(target.monthlyNeeds.weapons) * 1.8 * 1000) / 1000;
+    expect(before - after).toBeCloseTo(expected, 4);
     // Il reparto distrutto non combatte: il fronte non lo vede più.
     expect(theFront(session).regionIds.length).toBeGreaterThan(0);
     advancePeriod(session, 30, '2026-01-31');
@@ -1442,6 +1461,14 @@ describe('NPC WAR-CONSUMPTION SYMMETRY — P0-D: stesso costo d\'ordine per la f
     const session = warGame();
     const idle = session.regions.get(R.aut2);
     if (idle) idle.militaryPower = 0;
+    // I reparti iniziali del paese stanno in province reali e pesano davvero sul
+    // teatro: il caso «in difesa» si fissa sull'**ordine persistito** dell'NPC
+    // (la stessa unica fonte che il piano legge), non sul rapporto di forze di
+    // una mappa che ora schiera anche le formazioni del profilo.
+    (session as any).warFronts.ensureNpcUnits(30);
+    expect(store(session).unitsForPolity(AUT).length).toBeGreaterThan(0);
+    store(session).saveUnits(store(session).units().map(unit => (
+      String(unit.polityId) === String(AUT) ? { ...unit, order: 'defend' } : unit)));
     const plan = (session as any).warFronts.planPeriod(30);
     expect(plannedOrderFor(plan, theFront(session).id, AUT)).toBe('defend');
     expect(plan.legacyConsumptionFactors[AUT]).toBeCloseTo(1.2, 4);

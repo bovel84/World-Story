@@ -22,10 +22,12 @@ const history = [
 const currentDecision = { objective: 'Tutelare i porti', constraints: ['Nessuna spesa già autorizzata'] };
 const reply = 'Esteri, preferisco il negoziato; Guerra, senza una verifica delle scorte mantengo una posizione condizionata.';
 const captured: string[] = [];
+/** Il provider finto risponde con questo testo: i test P0.1b lo cambiano. */
+let providerReply = reply;
 const provider: any = {
   consolidation: { startRound: 25, chunkSize: 5, keepRawTail: 10 },
-  async generate(_mechanic: string, _system: string, prompt: string) { captured.push(prompt); return { content: reply }; },
-  async stream(_mechanic: string, _system: string, prompt: string, onToken: (chars: number) => void) { captured.push(prompt); onToken(reply.length); return { content: reply }; },
+  async generate(_mechanic: string, _system: string, prompt: string) { captured.push(prompt); return { content: providerReply }; },
+  async stream(_mechanic: string, _system: string, prompt: string, onToken: (chars: number) => void) { captured.push(prompt); onToken(providerReply.length); return { content: providerReply }; },
   clearCache() {},
 };
 let db: any;
@@ -143,5 +145,66 @@ describe('minister council: actual ask/stream request propagation', () => {
     expect((await post(false, { message: 'Come stanno i conti?', history: [] })).status).toBe(200);
     expect(captured[start]).not.toContain('route-shared-1');
     expect(captured[start]).not.toContain('```consiglio');
+  });
+});
+
+/**
+ * P0.1b — Il difetto vero era a monte della rotta: `ministerDialogueResponse`
+ * leggeva la `council_issue` con gli escape dell'involucro e la scartava prima
+ * che GameSession potesse decodificare. Qui la generazione è finta
+ * (`provider.generate/stream`) ma tutta la pipeline ministeriale è quella vera.
+ */
+describe('P0.1b — envelope decoded before the first council parsing', () => {
+  const publicText = 'Preferisco il negoziato e la verifica delle scorte.';
+  const storyIssue = {
+    title: 'Coperture dei porti', question: 'Autorizziamo la verifica delle coperture?',
+    suggestedMinisters: ['tesoro'], basis: 'story',
+  };
+
+  function providerSays(text: string): () => void {
+    const previous = providerReply;
+    providerReply = text;
+    return () => { providerReply = previous; };
+  }
+
+  it('keeps a nested valid council_issue in a non-stream envelope reply', async () => {
+    process.env.JEV_MEMORY_ENABLED = 'false';
+    const raw = JSON.stringify({ message: `${publicText}\n\n\`\`\`council_issue\n${JSON.stringify(storyIssue)}\n\`\`\`` });
+    const restore = providerSays(raw);
+    try {
+      const result = await post(false, { message: 'Rispondi ai colleghi.', history, council });
+      expect(result.status).toBe(200);
+      const body = JSON.parse(result.text);
+      expect(body.reply).toBe(publicText);
+      expect(body.reply).not.toContain('{"message"');
+      expect(body.issues).toHaveLength(1);
+      expect(body.issues[0].title).toBe(storyIssue.title);
+    } finally { restore(); }
+  });
+
+  it('keeps a nested valid council_issue in a streamed envelope reply', async () => {
+    process.env.JEV_MEMORY_ENABLED = 'false';
+    const raw = JSON.stringify({ message: `${publicText}\n\n\`\`\`council_issue\n${JSON.stringify(storyIssue)}\n\`\`\`` });
+    const restore = providerSays(raw);
+    try {
+      const result = await post(true, { message: 'Rispondi ai colleghi.', history, council });
+      expect(result.status).toBe(200);
+      expect(result.text).toContain(publicText);
+      expect(result.text).toContain('```council_issue');
+      expect(result.text).toContain('"title":"Coperture dei porti"');
+      expect(result.text).not.toContain('{"message"');
+    } finally { restore(); }
+  });
+
+  it('keeps a native directive-first reply byte-for-byte through the real pipeline', async () => {
+    process.env.JEV_MEMORY_ENABLED = 'false';
+    const native = `\`\`\`decision\n${JSON.stringify({ op: 'update-proposal', changes: [{ label: 'Debito', kind: 'allocation', sharePct: 40, source: 'minister', status: 'proposed' }] })}\n\`\`\`\n\n${publicText}`;
+    const restore = providerSays(native);
+    try {
+      const result = await post(false, { message: 'Rispondi ai colleghi.', history, council });
+      expect(result.status).toBe(200);
+      const body = JSON.parse(result.text);
+      expect(body.reply).toBe(native);
+    } finally { restore(); }
   });
 });

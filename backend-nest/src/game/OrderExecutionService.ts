@@ -22,6 +22,13 @@ import { shortId } from '../utils/short-id';
 import { affordableCharge, describeOrderCost, estimateOrderCost, type OrderCostEstimate } from '../core/simulation/OrderCost';
 import { creditHeadroom, type ResourceStock } from '../core/simulation/MaterialEconomy';
 import { worldRepository, gameRepository } from '../repositories';
+import { councilProposalRepository } from '../repositories/council-proposal.repository';
+import { hasTreasuryActEffect, hasTreasuryActWitness } from '../repositories/council-treasury-act.repository';
+import { normalizeCouncilIntentKey } from '../core/government/CouncilProposal';
+import {
+  TESORO_PREPARATION_ACTION_TEXT,
+  TESORO_PREPARATION_INTENT_KEY,
+} from '../core/government/CouncilProposalCase';
 import { loadSimulationCatalog } from '../scenario/loader';
 import { FeasibilityService, type OrderAssessment, type ReasonCode } from '../core/feasibility/FeasibilityService';
 import { strictReadingsFor } from './PreflightReadings';
@@ -277,6 +284,80 @@ export class OrderExecutionService {
   }
 
   /**
+   * Task 1b — L'unica esenzione dal preventivo generico: la preparazione
+   * canonica del Tesoro, riconosciuta dalla **ricevuta del registro**.
+   *
+   * «Chiedere al Tesoro di preparare un piano di rientro» non è una spesa né
+   * un impegno di cassa: la stima generica (25% del gettito annuo) non le si
+   * applica, altrimenti una richiesta di studio verrebbe addebitata come un
+   * investimento. L'esenzione richiede tutte le condizioni, mai il solo testo:
+   *
+   *  - l'ordine della partita corrente (l'ID è già unico nel registro);
+   *  - una proposta **firmata**, con la sedia Tesoro e l'intento immutabile;
+   *  - il testo in coda **e** il testo conservato uguali, carattere per
+   *    carattere, alla costante originale del caso.
+   *
+   * La firma archiviata da un ripristino vale: l'ordine ripristinato resta lo
+   * stesso atto. Un testo simile, una proposta modificata, una firma di un'altra
+   * partita o una bozza non firmata restano ordini a pagamento.
+   */
+  private isVerifiedTesoroPreparation(actionId: string, text: string): boolean {
+    if (!actionId || text !== TESORO_PREPARATION_ACTION_TEXT) return false;
+    const proposal = councilProposalRepository.findSignedByActionId(this.ctx.gameId, actionId);
+    if (!proposal) return false;
+    if (proposal.status !== 'signed') return false;
+    if (proposal.actionId !== actionId) return false;
+    if (proposal.scope.seat !== 'tesoro') return false;
+    if (proposal.intentKey !== normalizeCouncilIntentKey(TESORO_PREPARATION_INTENT_KEY)) return false;
+    return proposal.content.action === TESORO_PREPARATION_ACTION_TEXT;
+  }
+
+  /**
+   * P1 Task C2b — l'atto **tipizzato** del Tesoro (rimborso al nominale) non è
+   * una spesa a testo libero: la sua cassa è quella esatta della ricevuta, non
+   * la stima generica. L'esenzione richiede la prova del server — una riga
+   * d'effetto della partita, del ramo e della polity corrente, il testo
+   * canonico ancora in coda e la firma reale nel journal.
+   *
+   * Una prosa che *somiglia* al comando non esenta nulla: resta un ordine
+   * ordinario e paga la stima generica, esattamente come prima di C2b. La
+   * verifica non scrive e non muove cassa; è idempotente rispetto ai replay.
+   */
+  private isVerifiedTesoroTreasuryAct(actionId: string, text: string): boolean {
+    if (!actionId || !text.trim()) return false;
+    // Un contesto senza lettura del ramo non è una prova: nessuna esenzione
+    // (l'ordine torna a pagare la stima generica, mai a un atto «gratis»).
+    const branchId = typeof this.ctx.branchId === 'function' ? this.ctx.branchId() : null;
+    return hasTreasuryActWitness({
+      gameId: this.ctx.gameId,
+      branchId,
+      polityId: this.ctx.playerPolityId(),
+      actionId,
+      text,
+    });
+  }
+
+  /**
+   * P1 Task C2b — un `actionId` è già un atto tipizzato del Tesoro in questo
+   * scope, in **qualunque** stato (`pending`, `applied`, `skipped`). È la
+   * prova che esclude l'ordine dal preventivo generico e dalle derivazioni
+   * d'esito del modello: un atto rifiutato dalla chiusura non torna mai a
+   * essere una spesa a testo libero, e un atto già applicato non paga due
+   * volte. Una prosa che somiglia al comando, senza riga d'effetto, non è
+   * tipizzata e continua a comportarsi come un ordine ordinario.
+   */
+  isTreasuryActAction(actionId: string): boolean {
+    if (!actionId) return false;
+    const branchId = typeof this.ctx.branchId === 'function' ? this.ctx.branchId() : null;
+    return hasTreasuryActEffect({
+      gameId: this.ctx.gameId,
+      branchId,
+      polityId: this.ctx.playerPolityId(),
+      actionId,
+    });
+  }
+
+  /**
    * Addebita alla tesoreria gli ordini che il run ha **eseguito** (esito
    * accettato o parziale): la cassa segue le scelte del giocatore. Se la cassa
    * più il credito residuo non bastano, si paga quanto è coperto e il resto
@@ -317,6 +398,15 @@ export class OrderExecutionService {
       const status = entry?.status;
       if (status !== 'accepted' && status !== 'partial') continue;
       if (!text.trim()) continue;
+      // La preparazione canonica del Tesoro non è una spesa: nessun addebito,
+      // nessuna voce di spesa, nessuna scrittura di stock.
+      if (this.isVerifiedTesoroPreparation(actionId, text)) continue;
+      // L'atto tipizzato del Tesoro paga l'importo **firmato** alla chiusura
+      // (ricevuta dedicata): la stima percentuale qui sarebbe un secondo
+      // addebito sullo stesso ordine. Vale in ogni stato dell'effetto: dopo un
+      // rifiuto terminale (`skipped`) l'ordine non torna a pagare la stima
+      // generica, e dopo un'applicazione (`applied`) non paga due volte.
+      if (this.isTreasuryActAction(actionId)) continue;
       const estimate = this.estimateOrderCost(text);
       const stock = this.ctx.resourceStock(polityId);
       // Il tetto del debito non si sfonda: si paga quanto cassa + credito coprono.
@@ -370,6 +460,12 @@ export class OrderExecutionService {
     const lines: string[] = [];
     for (const action of actions) {
       if (!action.text.trim()) continue;
+      // L'atto preparatorio verificato non ha costi: il narratore non deve
+      // dichiarare fondi mancanti né ricevere un vincolo che non esiste.
+      if (this.isVerifiedTesoroPreparation(action.id, action.text)) continue;
+      // P1 C2b — né l'atto tipizzato del Tesoro: il suo importo è già firmato
+      // e verificato, non è finanziabile «in parte» da una stima generica.
+      if (this.isVerifiedTesoroTreasuryAct(action.id, action.text)) continue;
       const estimate = estimateOrderCost(action.text, account);
       if (estimate.amountMld <= 0) continue;
       const { charge, shortfall } = affordableCharge(estimate.amountMld, stock.money, headroom);
@@ -425,6 +521,12 @@ export class OrderExecutionService {
       if (!knownIds.has(actionId) || result.has(actionId)) {
         throw new Error('simulation_protocol_error: outcome actionId is unknown or duplicated');
       }
+      // P1 Task C2b — un atto tipizzato del Tesoro non riceve un esito «del
+      // modello»: la chiusura canonica (`closeTreasuryActs`) è l'unica fonte
+      // del suo stato e della sua cronaca. La prosa del provider non può
+      // fabbricare un pagamento né smentire un rifiuto; gli altri ordini
+      // mantengono esattamente il comportamento di prima.
+      if (this.isTreasuryActAction(actionId)) continue;
       result.set(actionId, outcome);
     }
     return result;

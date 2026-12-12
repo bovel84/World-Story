@@ -511,3 +511,250 @@ describe('DiplomacyService — prima battuta completa e oggetto distinto', () =>
     expect(d.getChatMessages(chat.id)[0]).toMatchObject({ content: note, gameDate: '1951-02-20', senderName: 'Francia' });
   });
 });
+
+// P0.1a — Confine delle repliche diplomatiche.
+// Il provider è finto e il servizio è reale: nessuna rete, nessun provider
+// operativo. La nota del giocatore resta quella scritta; solo la replica della
+// controparte passa dal confine pubblico.
+describe('DiplomacyService — P0.1a repliche leggibili', () => {
+  const CLIPPED = '{"message":"Accettiamo i transiti. I nostri funzionari prop';
+  const UNUSABLE = '{"message":"Accettiamo i trans';
+  const CLEAN = 'Accettiamo i transiti.';
+
+  it('rigenera una sola volta una replica inutilizzabile e persiste solo il testo pulito', async () => {
+    const calls: Array<{ system: string; user: string }> = [];
+    const answers = [
+      UNUSABLE,
+      '{"message":"Accettiamo i transiti."}',
+      '{"message":"Attendiamo una proposta concreta sulle verifiche."}',
+    ];
+    const d = makeService({
+      llm: {
+        generate: async (_mechanic: string, system: string, user: string) => {
+          calls.push({ system, user });
+          return { content: answers.shift() ?? '{"message":"Risposta di riserva."}' };
+        },
+      } as any,
+    });
+    const chat = d.ensureChat(['Francia'], { subject: 'Transiti commerciali', dedupeKey: 'p0-1a-retry' });
+
+    const first = await d.sendChatMessage(chat.id, 'Vi chiediamo di riaprire i transiti civili.');
+    const second = await d.sendChatMessage(chat.id, 'Confermate le condizioni di verifica?');
+
+    // Due invii, tre generazioni: la replica inutilizzabile ha una sola rigenerazione.
+    expect(calls).toHaveLength(3);
+    expect(first.reply.content).toBe(CLEAN);
+    expect(second.reply.content).toBe('Attendiamo una proposta concreta sulle verifiche.');
+    expect(calls[1].user).toContain('breve');
+    expect(calls[1].user).toContain('completa');
+
+    const stored = d.getChatMessages(chat.id);
+    expect(stored).toHaveLength(4);
+    expect(stored.map((m: any) => m.content)).toEqual([
+      'Vi chiediamo di riaprire i transiti civili.',
+      CLEAN,
+      'Confermate le condizioni di verifica?',
+      'Attendiamo una proposta concreta sulle verifiche.',
+    ]);
+    expect(stored.some((m: any) => m.content.includes('{"message"'))).toBe(false);
+    expect(stored.some((m: any) => m.content.includes('funzionari prop'))).toBe(false);
+  });
+
+  it('una replica tagliata dopo una frase completa è recuperata senza una seconda chiamata', async () => {
+    let calls = 0;
+    const d = makeService({
+      llm: {
+        generate: async () => {
+          calls += 1;
+          return { content: CLIPPED };
+        },
+      } as any,
+    });
+    const chat = d.ensureChat(['Francia'], { subject: 'Transiti', dedupeKey: 'p0-1a-recover' });
+
+    const result = await d.sendChatMessage(chat.id, 'Riapriamo i transiti civili.');
+
+    expect(calls).toBe(1);
+    expect(result.reply.content).toBe(CLEAN);
+    expect(d.getChatMessages(chat.id).map((m: any) => m.content))
+      .toEqual(['Riapriamo i transiti civili.', CLEAN]);
+  });
+
+  it('se anche la rigenerazione è inutilizzabile non salva, non broadcasta e non inventa la replica', async () => {
+    let calls = 0;
+    const events: Array<{ type: string; data: any }> = [];
+    const d = makeService({
+      broadcast: (type, data) => { events.push({ type, data }); return true; },
+      llm: {
+        generate: async () => {
+          calls += 1;
+          return { content: UNUSABLE };
+        },
+      } as any,
+    });
+    const chat = d.ensureChat(['Francia'], { subject: 'Transiti', dedupeKey: 'p0-1a-double-fail' });
+
+    await expect(d.sendChatMessage(chat.id, 'Riapriamo i transiti civili.'))
+      .rejects.toThrow(/replica|leggibile|contract/i);
+
+    // Una sola rigenerazione (due chiamate), poi il confine rifiuta.
+    expect(calls).toBe(2);
+    const stored = d.getChatMessages(chat.id);
+    expect(stored).toHaveLength(1);
+    expect(stored[0].role).toBe('player');
+    expect(stored[0].content).toBe('Riapriamo i transiti civili.');
+    expect(events.filter(e => e.type === 'chat_message')).toHaveLength(0);
+  });
+
+  it('legge una riga legacy corrotta con testo recuperato o avviso neutro, senza riscrivere il DB e senza filtrare la nota del giocatore', async () => {
+    const { chatRepository } = await import('../src/repositories');
+    const { messagePayload, chatPayload } = await import('../src/routes/chats.routes');
+    const d = makeService();
+    const chat = d.ensureChat(['Francia'], { subject: 'Transiti', dedupeKey: 'p0-1a-legacy' });
+    const legacy = chatRepository.addMessage(chat.id, 'polity', CLIPPED, 1, 'Francia', '1951-02-01');
+    const playerJson = '{"message":"vogliamo i transiti civili"}';
+    const playerNote = chatRepository.addMessage(chat.id, 'player', playerJson, 2, 'Giocatore', '1951-02-02');
+
+    // L'elenco mostra l'anteprima della nota del giocatore alla lettera.
+    const summary = d.getChats().find((c: any) => c.id === chat.id);
+    expect(chatPayload(summary).lastMessage).toBe(playerJson);
+
+    // Il payload del thread recupera il testo sicuro e preserva la nota del giocatore.
+    const replies = d.getChatMessages(chat.id) as any[];
+    const legacyPayload = messagePayload(replies.find(m => m.id === legacy.id));
+    expect(legacyPayload.content).toBe('Accettiamo i transiti.');
+    expect(legacyPayload.content).not.toContain('prop');
+    expect(messagePayload(replies.find(m => m.id === playerNote.id)).content).toBe(playerJson);
+
+    // Anteprima legacy corrotta: niente involucro tecnico.
+    const polityOnly = chatRepository.addMessage(chat.id, 'polity', CLIPPED, 3, 'Francia', '1951-02-03');
+    const preview = chatPayload(d.getChats().find((c: any) => c.id === chat.id));
+    expect(preview.lastMessage).toBe('Accettiamo i transiti.');
+    expect(preview.lastMessage).not.toContain('{"message"');
+
+    // Nessuna riscrittura della riga salvata.
+    const after = (d.getChatMessages(chat.id) as any[]).find(m => m.id === polityOnly.id);
+    expect(after.content).toBe(CLIPPED);
+  });
+
+  it('mostra una riga legacy breve e pulita senza punteggiatura invece dell’avviso, ma rifiuta array e JSON tecnici', async () => {
+    const { chatRepository } = await import('../src/repositories');
+    const { messagePayload } = await import('../src/routes/chats.routes');
+    const d = makeService();
+    const chat = d.ensureChat(['Francia'], { subject: 'Transiti', dedupeKey: 'p0-1a-legacy-short' });
+    const short = chatRepository.addMessage(chat.id, 'polity', 'Accettato', 1, 'Francia', '1951-02-01');
+    const envelope = chatRepository.addMessage(chat.id, 'polity', '{"message":"Accettato"}', 2, 'Francia', '1951-02-01');
+    const array = chatRepository.addMessage(chat.id, 'polity', '[{"message":"Accettiamo i transiti."}]', 3, 'Francia', '1951-02-02');
+    const technical = chatRepository.addMessage(chat.id, 'polity', '[1,2,3]', 4, 'Francia', '1951-02-03');
+
+    const rows = d.getChatMessages(chat.id) as any[];
+    expect(messagePayload(rows.find(m => m.id === short.id)).content).toBe('Accettato');
+    expect(messagePayload(rows.find(m => m.id === envelope.id)).content).toBe('Accettato');
+    expect(messagePayload(rows.find(m => m.id === array.id)).content)
+      .toMatch(/non leggibile/i);
+    expect(messagePayload(rows.find(m => m.id === technical.id)).content)
+      .toMatch(/non leggibile/i);
+    // Il DB resta intatto.
+    expect((d.getChatMessages(chat.id) as any[]).find(m => m.id === short.id).content).toBe('Accettato');
+  });
+
+  it('la ripresa dopo una replica fallita non duplica la nota e risponde alla delegazione interpellata (SQLite reale)', async () => {
+    const groupRegions = new Map<string, any>([
+      ...regions,
+      ['r-gbr', { id: 'r-gbr', name: 'Regno Unito', owner: 'GBR', color: '#111111', population: 50_000_000, gdp: 400, militaryPower: 130 }],
+    ]);
+    const groupNames: Record<string, string> = { ...names, GBR: 'Regno Unito' };
+    const prompts: string[] = [];
+    let calls = 0;
+    const d = makeService({
+      regions: () => groupRegions,
+      publicPolityName: id => groupNames[id] || id,
+      buildResolvers: () => ({
+        polities: new PolityResolver([
+          { id: 'r-fra', name: 'Francia', owner: 'FRA', color: '#0000ff' },
+          { id: 'r-gbr', name: 'Regno Unito', owner: 'GBR', color: '#111111' },
+        ], PLAYER),
+      }),
+      llm: {
+        generate: async (_mechanic: string, _system: string, user: string) => {
+          calls += 1;
+          prompts.push(user);
+          if (calls === 1) throw new Error('provider non disponibile');
+          return { content: '{"message":"La Francia conferma i controlli congiunti al valico."}' };
+        },
+      } as any,
+    });
+    const chat = d.ensureChat(['Francia', 'Regno Unito'], { subject: 'Transiti', dedupeKey: 'p0-1a-continue' });
+    const note = 'Francia, confermate i controlli congiunti al valico?';
+
+    await expect(d.sendChatMessage(chat.id, note)).rejects.toThrow();
+    const afterFailure = d.getChatMessages(chat.id);
+    expect(afterFailure).toHaveLength(1);
+    expect(afterFailure[0]).toMatchObject({ role: 'player', content: note });
+
+    const { replies } = await d.continueChat(chat.id, 1, { replyToLastPlayer: true });
+    expect(replies).toHaveLength(1);
+    expect(replies[0].senderName).toBe('Francia');
+    expect(replies[0].content).toBe('La Francia conferma i controlli congiunti al valico.');
+
+    const stored = d.getChatMessages(chat.id);
+    expect(stored.map((m: any) => m.content)).toEqual([note, 'La Francia conferma i controlli congiunti al valico.']);
+    expect(stored.filter((m: any) => m.role === 'player')).toHaveLength(1);
+    // La ripresa usa il testo esatto dell’ultima nota del giocatore in modalità replica.
+    expect(prompts[prompts.length - 1]).toContain(note);
+    expect(prompts[prompts.length - 1]).toContain('Rispondi direttamente all’ultimo messaggio');
+  });
+
+  it('la ripresa con replyToLastPlayer non pubblica un nuovo intervento se la nota ha già una replica (SQLite reale)', async () => {
+    let calls = 0;
+    const d = makeService({
+      llm: {
+        generate: async () => {
+          calls += 1;
+          return { content: '{"message":"Prendiamo atto della richiesta."}' };
+        },
+      } as any,
+    });
+    const chat = d.ensureChat(['Francia'], { subject: 'Transiti', dedupeKey: 'p0-1a-reply-already' });
+
+    await d.sendChatMessage(chat.id, 'Riapriamo i transiti civili.');
+    const before = d.getChatMessages(chat.id) as any[];
+    expect(before.map(m => m.role)).toEqual(['player', 'polity']);
+    expect(calls).toBe(1);
+
+    // «Riprova» arriva quando la replica è già in cronologia: non deve
+    // ricadere nella semantica di `auto` e inventare un nuovo dialogo.
+    const { replies } = await d.continueChat(chat.id, 1, { replyToLastPlayer: true });
+    expect(replies).toEqual([]);
+    expect(calls).toBe(1);
+    expect((d.getChatMessages(chat.id) as any[]).map(m => m.id)).toEqual(before.map(m => m.id));
+  });
+
+  it('le reazioni NPC con replica inutilizzabile usano il fallback deterministico senza una seconda chiamata', async () => {
+    let calls = 0;
+    const events: Array<{ type: string; data: any }> = [];
+    const d = makeService({
+      broadcast: (type, data) => { events.push({ type, data }); return true; },
+      llm: {
+        generate: async () => {
+          calls += 1;
+          return { content: UNUSABLE };
+        },
+      } as any,
+    });
+
+    await d.generateNpcReactions({
+      actionTexts: ['mobilitazione'],
+      eventHeadlines: ['Crisi di confine'],
+      candidatePolityIds: ['FRA'],
+      turn: 4,
+    });
+
+    expect(calls).toBe(1);
+    const reactions = events.filter(e => e.type === 'chat_message');
+    expect(reactions).toHaveLength(1);
+    expect(reactions[0].data.degraded).toBe(true);
+    expect(reactions[0].data.message.content).not.toContain('{"message"');
+    expect(reactions[0].data.message.content).not.toContain('prop');
+  });
+});

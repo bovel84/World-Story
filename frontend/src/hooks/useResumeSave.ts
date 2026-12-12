@@ -18,6 +18,35 @@ import { useActionsStore, useChatStore, useGameStore, useUIStore } from '../stor
 import { useOrderDraftStore } from '../stores/orderDraftStore';
 import { useSimulationStore } from '../stores/simulationRuntime';
 import { useToast } from '../components/ui/ToastProvider';
+import { normalizeResources } from '../components/Game/nationDossier';
+import type { NationalResources } from './useNationSnapshot';
+
+export interface ResumeNationalSnapshot {
+  accounts: Record<string, any>;
+  history: any[];
+  government: any;
+  initialProfile: any;
+  openingSnapshot: any;
+  resources: NationalResources;
+}
+
+/**
+ * Tutto ciò che il Dossier pubblica dopo un load, da **una sola** risposta
+ * `/national-state`. Passare solo conti e storico lasciava `openingSnapshot`,
+ * profilo e magazzino della sessione precedente quando il `gameId` non cambia
+ * (ripresa della stessa partita): la baseline verificata spariva e il Dossier
+ * tornava alla stima del profilo o a una fotografia vecchia.
+ */
+export function resumeNationalSnapshot(nationalData: any): ResumeNationalSnapshot {
+  return {
+    accounts: nationalData?.accounts || {},
+    history: nationalData?.history || [],
+    government: nationalData?.government ?? null,
+    initialProfile: nationalData?.initialProfile ?? null,
+    openingSnapshot: nationalData?.openingSnapshot ?? null,
+    resources: normalizeResources(nationalData?.resources),
+  };
+}
 
 export interface UseResumeSaveOptions {
   // timeline
@@ -30,6 +59,10 @@ export interface UseResumeSaveOptions {
   setNationalAccounts: React.Dispatch<React.SetStateAction<any>>;
   setNationalHistory: React.Dispatch<React.SetStateAction<any[]>>;
   setNationalGovernment: React.Dispatch<React.SetStateAction<any>>;
+  /** Dossier — la baseline verificata del giorno Mondo e la sua stima. */
+  setNationalOpeningSnapshot: React.Dispatch<React.SetStateAction<any>>;
+  setNationalInitialProfile: React.Dispatch<React.SetStateAction<any>>;
+  setNationalResources: React.Dispatch<React.SetStateAction<any>>;
   setGovernmentVoices: React.Dispatch<React.SetStateAction<any>>;
   setGovernmentVoicesError: React.Dispatch<React.SetStateAction<string | null>>;
   // feed
@@ -79,9 +112,16 @@ export function useResumeSave(options: UseResumeSaveOptions): ResumeSave {
       options.setTimelineNextAfter(timelineData.nextAfter ?? 0);
       options.setOngoingProcesses(processData.processes || []);
       options.setCompletedProcesses(processData.completed || []);
-      options.setNationalAccounts(nationalData.accounts || {});
-      options.setNationalHistory(nationalData.history || []);
-      options.setNationalGovernment(nationalData.government ?? null);
+      const published = resumeNationalSnapshot(nationalData);
+      options.setNationalAccounts(published.accounts);
+      options.setNationalHistory(published.history);
+      options.setNationalGovernment(published.government);
+      // Stessa risposta, stessa fotografia: la baseline verificata e il profilo
+      // viaggiano con i conti, altrimenti una ripresa della stessa partita
+      // lascerebbe il Dossier ancorato alla sessione precedente.
+      options.setNationalOpeningSnapshot(published.openingSnapshot);
+      options.setNationalInitialProfile(published.initialProfile);
+      options.setNationalResources(published.resources);
       options.setGovernmentVoices(null);
       options.setGovernmentVoicesError(null);
       options.setFeedItems([]);

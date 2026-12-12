@@ -61,3 +61,27 @@
 @media (prefers-reduced-motion: reduce) {
   .simulation-reader-scrim { animation: none; }
 }
+
+/* Task B — «Chiudi lettore» è presentazione: il checkpoint resta del server.
+   Bersaglio tattile 44px e nessuna sovrapposizione col titolo a 390px. */
+.simulation-event-reader .simulation-reader-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.simulation-event-reader .simulation-reader-heading { min-width: 0; }
+.simulation-event-reader .simulation-reader-close {
+  min-height: 44px;
+  min-width: 44px;
+  margin-left: auto;
+  padding: 0 12px;
+  border: 1px solid #9bb39e;
+  border-radius: 12px;
+  background: #f2f5ed;
+  color: #365e49;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}

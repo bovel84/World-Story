@@ -232,6 +232,10 @@ describe('PromptBuilder.buildVariables (баг №1)', () => {
     expect(prompt).toContain('REAZIONI INTERNE ED ECONOMIA DELLA GUERRA');
     expect(prompt).toContain('tensione sociale');
     expect(prompt).toContain('[Contesto di reazione — attori, vincoli e opzioni ammesse dal motore]');
+    // La cassa non è una leva della prosa: niente suggerimento di delta money.
+    expect(prompt).not.toContain('"money" può scendere sotto zero');
+    expect(prompt).not.toMatch(/ogni \+money/);
+    expect(prompt).toContain('La cassa NON è una leva narrativa');
   });
 
   it('offre un protocollo compatto ai modelli con capacità ridotta', () => {

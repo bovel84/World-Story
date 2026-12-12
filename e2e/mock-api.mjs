@@ -1020,7 +1020,7 @@ function notFound(route) {
  *    `world_advanced`); usato per verificare i casi in cui il mondo NON cambia.
  */
 export function installMockApi(page, opts = {}) {
-  const { failWorldGen = false, advanceResult = null, accountHistory = null, resources = null, cabinet = MOCK_CABINET, showOpening = false } = opts;
+  const { failWorldGen = false, advanceResult = null, accountHistory = null, resources = null, cabinet = MOCK_CABINET, showOpening = false, arsenal = MOCK_ARSENAL } = opts;
 
   // WS-GAME-OPENING — il dossier d'insediamento è un overlay: gli E2E che non lo
   // provano non devono restare bloccati. Di default si marca come già visto per
@@ -1335,7 +1335,7 @@ export function installMockApi(page, opts = {}) {
     return json(route, { reply: `Il ministro (${seat}) ha preso nota del problema.${directive}${decision}`, seat });
   });
   page.route(`${API_BASE}/games/${MOCK_GAME_ID}/government/minister/*/stream`, (route) => notFound(route));
-  page.route(`${API_BASE}/games/${MOCK_GAME_ID}/arsenal`, (route) => json(route, MOCK_ARSENAL));
+  page.route(`${API_BASE}/games/${MOCK_GAME_ID}/arsenal`, (route) => json(route, arsenal));
   // OP-OBJECTS: anteprima (sola lettura) e creazione reale di reparti.
   page.route(`${API_BASE}/games/${MOCK_GAME_ID}/military/formation*`, (route) => {
     const url = new URL(route.request().url());
@@ -1526,3 +1526,297 @@ export function installMockApi(page, opts = {}) {
   // (registrato in cima: vedi nota sull'ordine inverso di risoluzione)
   return;
 }
+
+
+// ---------------------------------------------------------------------------
+// P1 Forze (E2) — fixture Italia-like per la browser run.
+// 230.000 uomini = 224.160 terra + 5.840 equipaggi; 1,910 mld = 1,860 + 0,050;
+// 10 reparti in 10 armate, 43 scafi in 6 flotte, 75 impianti (44 fabbriche +
+// 25 cantieri + 6 centri di ricerca), 524 linee libere, 12 linee di manutenzione.
+// Gli oggetti sono generati qui: nessun backend, nessuna rete.
+// ---------------------------------------------------------------------------
+const forzeFact = (section, label, value, unit, tone = 'neutral', text = null) =>
+  ({ section, label, value, unit, tone, text });
+
+const forzeArmies = Array.from({ length: 10 }, (_, index) => ({
+  id: `army-ita-${index + 1}`,
+  kind: 'army',
+  label: `${index + 1}ª Armata`,
+  subtitle: 'Dislocata in Torino',
+  status: 'degraded',
+  statusLabel: 'Ridotta',
+  parentId: 'force',
+  regionId: `ITA-${index + 1}`,
+  regionName: 'Torino',
+  facts: [
+    forzeFact('stato', 'Reparti', 1, 'numero'),
+    forzeFact('personale', 'Uomini', 22416, 'numero'),
+    forzeFact('capacita', 'Prontezza', 60, 'pct', 'warning'),
+    forzeFact('costi', "Spese dell'armata", 0.186, 'mld'),
+  ],
+  problems: [],
+  actions: [{ id: 'raise_formation', label: 'Aggiungi 1 reparto a questa armata', enabled: true, blockedReason: null }],
+  why: 'Armata reale del mondo: i reparti sono quelli dichiarati sulla mappa.',
+}));
+
+const forzeUnits = [
+  {
+    id: 'unit-ita-1',
+    kind: 'unit',
+    label: '1ª Brigata corazzata',
+    subtitle: '1ª Armata · Torino · 10.000 uomini',
+    status: 'degraded',
+    statusLabel: 'Ridotta',
+    parentId: 'army-ita-1',
+    regionId: 'ITA-1',
+    regionName: 'Torino',
+    facts: [
+      forzeFact('stato', 'Uomini', 10000, 'numero'),
+      forzeFact('capacita', 'Prontezza', 60, 'pct', 'warning'),
+    ],
+    problems: [],
+    actions: [
+      { id: 'reinforce_unit', label: 'Rinforza', enabled: false, blockedReason: 'Organico già completo: 10.000 uomini per reparto.' },
+      { id: 'transfer_unit', label: 'Trasferisci', enabled: true, blockedReason: null },
+    ],
+    why: 'Reparto persistente: uomini e dotazione sono lo stato proprio dell’oggetto.',
+  },
+  {
+    id: 'unit-ita-2',
+    kind: 'unit',
+    label: '2ª Brigata meccanizzata',
+    subtitle: '2ª Armata · Torino · 5.000 uomini',
+    status: 'operational',
+    statusLabel: 'Operativa',
+    parentId: 'army-ita-2',
+    regionId: 'ITA-2',
+    regionName: 'Torino',
+    facts: [
+      forzeFact('stato', 'Uomini', 5000, 'numero'),
+      forzeFact('capacita', 'Prontezza', 90, 'pct', 'positive'),
+    ],
+    problems: [],
+    actions: [
+      { id: 'reinforce_unit', label: 'Rinforza', enabled: true, blockedReason: null },
+      { id: 'transfer_unit', label: 'Trasferisci', enabled: true, blockedReason: null },
+    ],
+    why: 'Reparto persistente: uomini e dotazione sono lo stato proprio dell’oggetto.',
+  },
+];
+
+const forzeFleets = Array.from({ length: 6 }, (_, index) => ({
+  id: `fleet-ita-${index + 1}`,
+  kind: 'fleet',
+  label: `${index + 1}ª Squadra navale`,
+  subtitle: `${[8, 8, 8, 8, 6, 5][index]} scafi`,
+  status: 'operational',
+  statusLabel: 'Operativa',
+  parentId: 'navy',
+  regionId: null,
+  regionName: null,
+  facts: [
+    forzeFact('stato', 'Navi', [8, 8, 8, 8, 6, 5][index], 'numero'),
+    forzeFact('personale', 'Equipaggi', [1000, 1000, 1000, 1000, 900, 940][index], 'numero'),
+  ],
+  problems: [],
+  actions: [],
+  why: 'Raggruppamento dichiarato delle navi per categoria.',
+}));
+
+const forzeShips = Array.from({ length: 43 }, (_, index) => ({
+  id: `ship-ita-${index + 1}`,
+  kind: 'ship',
+  label: `Nave ${index + 1}`,
+  subtitle: 'Unità di superficie',
+  status: index < 7 ? 'maintenance' : 'operational',
+  statusLabel: index < 7 ? 'In manutenzione' : 'Operativa',
+  parentId: `fleet-ita-${(index % 6) + 1}`,
+  regionId: null,
+  regionName: null,
+  facts: [],
+  problems: [],
+  actions: [],
+  why: 'Scafo persistente: uomini e stato sono lo stato proprio dell’oggetto.',
+}));
+
+// Tassonomia reale degli impianti del motore (`FacilityKind`): le fabbriche
+// non sono un generico «factory», e il browser deve contarle lo stesso.
+const FORZE_FACTORY_KINDS = ['steel_mill', 'arms_factory', 'vehicle_factory', 'aircraft_factory'];
+const FORZE_FACTORY_LABELS = {
+  steel_mill: 'Acciaieria',
+  arms_factory: 'Fabbrica di armamenti',
+  vehicle_factory: 'Officine meccaniche',
+  aircraft_factory: 'Stabilimento aeronautico',
+};
+
+const forzeFacilities = [
+  ...Array.from({ length: 44 }, (_, index) => {
+    const category = FORZE_FACTORY_KINDS[index % FORZE_FACTORY_KINDS.length];
+    return {
+      id: `factory-ita-${index + 1}`, kind: 'facility', category,
+      label: `${FORZE_FACTORY_LABELS[category]} ${index + 1}`, subtitle: FORZE_FACTORY_LABELS[category],
+      status: 'operational', statusLabel: 'Operativa', parentId: null,
+      regionId: 'ITA-1', regionName: 'Torino',
+      facts: [forzeFact('stato', 'Linee di lavorazione', 10, 'numero')],
+      problems: [], actions: [], why: 'Impianto persistente del paese.',
+    };
+  }),
+  ...Array.from({ length: 25 }, (_, index) => ({
+    id: `shipyard-ita-${index + 1}`, kind: 'facility', category: 'shipyard',
+    label: `Cantiere ${index + 1}`, subtitle: 'Cantiere navale e porto',
+    status: 'operational', statusLabel: 'Operativa', parentId: null,
+    regionId: 'ITA-2', regionName: 'Genova',
+    facts: [forzeFact('stato', 'Linee di lavorazione', 4, 'numero')],
+    problems: [], actions: [], why: 'Cantiere navale persistente del paese.',
+  })),
+  ...Array.from({ length: 6 }, (_, index) => ({
+    id: `research-ita-${index + 1}`, kind: 'facility', category: 'research_center',
+    label: `Centro di ricerca ${index + 1}`, subtitle: 'Ricerca e formazione tecnica',
+    status: 'operational', statusLabel: 'Operativa', parentId: null,
+    regionId: 'ITA-3', regionName: 'Roma',
+    facts: [forzeFact('stato', 'Linee di ricerca', 6, 'numero')],
+    problems: [], actions: [], why: 'Centro di ricerca persistente del paese.',
+  })),
+];
+
+const forzeForce = {
+  id: 'force', kind: 'force', label: 'Forze armate',
+  subtitle: '10 reparti · 230.000 uomini in armi',
+  status: 'degraded', statusLabel: 'Ridotta', parentId: null,
+  regionId: null, regionName: null,
+  facts: [
+    forzeFact('personale', 'Uomini in armi', 230000, 'numero'),
+    forzeFact('personale', 'Riserva addestrata', 207000, 'numero'),
+    forzeFact('capacita', 'Prontezza', 80, 'pct', 'positive'),
+    forzeFact('costi', 'Spesa militare', 1.91, 'mld'),
+  ],
+  problems: [],
+  actions: [{ id: 'raise_formation', label: 'Crea 1 reparto', enabled: true, blockedReason: null }],
+  why: 'Il totale nazionale è la somma degli oggetti: la riconciliazione lo chiude.',
+};
+
+const forzeNavy = {
+  id: 'navy', kind: 'navy', label: 'Marina',
+  subtitle: '43 scafi · 5.840 uomini di equipaggio',
+  status: 'operational', statusLabel: 'Operativa', parentId: 'force',
+  regionId: null, regionName: null,
+  facts: [
+    forzeFact('stato', 'Navi in servizio', 43, 'numero'),
+    forzeFact('stato', 'In manutenzione', 7, 'numero', 'warning'),
+    forzeFact('stato', 'Linee di manutenzione', 0, 'numero', 'neutral', 'Domanda di capacità dei cantieri: concorre alle linee usate, non è un numero di navi.'),
+    forzeFact('personale', 'Equipaggi', 5840, 'numero'),
+    forzeFact('costi', 'Spesa della marina', 0.05, 'mld'),
+  ],
+  problems: [],
+  actions: [],
+  why: 'La marina è letta dall’arsenale navale del motore.',
+};
+
+export const MOCK_FORZE_OBJECTS = {
+  counts: {
+    force: 1, army: 10, unit: 2, front: 0, facility: 75, construction: 1,
+    navy: 1, fleet: 6, ship: 43, mine: 1,
+  },
+  conventions: [
+    'Il totale degli uomini è la somma di terra, equipaggi e residuo dichiarato.',
+    'La manutenzione chiede linee di capacità ai cantieri: concorrono alle linee usate e non sono un numero di scafi.',
+  ],
+  chains: [],
+  objects: [
+    forzeForce, ...forzeArmies, ...forzeUnits, forzeNavy, ...forzeFleets, ...forzeShips,
+    ...forzeFacilities,
+    {
+      id: 'mine-ita-oil', kind: 'mine', category: 'oil', label: 'Miniera di petrolio (Acri)',
+      subtitle: 'Giacimento 4/5 dal registro del paese', status: 'operational', statusLabel: 'Operativa',
+      parentId: null, regionId: 'ITA-4', regionName: 'Acri',
+      facts: [forzeFact('stato', 'Giacimento', 4, 'numero')],
+      problems: [], actions: [], why: 'Giacimento del registro del paese.',
+    },
+    {
+      id: 'construction-ita-1', kind: 'construction', category: 'construction_site',
+      label: 'Ferrovia transnazionale', subtitle: 'Cantiere in Torino',
+      status: 'under_construction', statusLabel: 'In costruzione', parentId: null,
+      regionId: 'ITA-1', regionName: 'Torino',
+      facts: [forzeFact('stato', 'Avanzamento', 40, 'pct')],
+      problems: [], actions: [], why: 'Lavori in corso del motore.',
+    },
+  ],
+  reconciliation: {
+    source: 'persistent',
+    counts: {
+      formations: 10, armies: 10, units: 2, fronts: 0, fleets: 6, ships: 43,
+      facilities: 75, factories: 44, shipyards: 25, researchCenters: 6,
+      mines: 1, constructions: 1,
+    },
+    personnel: {
+      total: 230000, land: 224160, crews: 5840, unattributed: 0,
+      armies: 10, units: 2, unitPersonnel: 0,
+    },
+    spend: { total: 1.91, land: 1.86, navy: 0.05, unattributed: 0 },
+    readiness: { weightedPct: 70, doctrinePct: 80, unitsCounted: 2, personnelCounted: 15000 },
+    industry: {
+      totalLines: 524, usedLines: 0, freeLines: 524, utilizationPct: 0,
+      maintenanceLines: 0, blocked: false, saturated: false, basis: '75 impianti censiti',
+    },
+    naval: { ships: 43, fleets: 6, maintenanceShips: 7, underConstruction: 2, maintenanceLines: 0 },
+    notes: ['La manutenzione chiede linee di capacità ai cantieri: concorrono alle linee usate, non sono scafi in manutenzione.'],
+  },
+};
+
+export const MOCK_FORZE_ARSENAL = {
+  ...MOCK_ARSENAL,
+  objects: MOCK_FORZE_OBJECTS,
+  industrialCapacity: {
+    ...MOCK_ARSENAL.industrialCapacity,
+    total: 524, used: 0, free: 524, utilizationPct: 0,
+    demand: 0, blocked: false, saturated: false,
+    byKind: { military_production: 0, project: 0, maintenance: 0 },
+    totalBasis: '75 impianti censiti',
+  },
+  capacity: { ...MOCK_ARSENAL.capacity, factories: 44, ports: 25, universities: 6 },
+  manpower: {
+    ...MOCK_ARSENAL.manpower,
+    activePersonnel: 230000, reservePersonnel: 207000, availableReserve: 207000,
+    formations: 10, mobilizedFormations: 0, menPerFormation: 22416,
+  },
+  readiness: {
+    readinessPct: 80,
+    status: 'stable',
+    drivers: [{ tone: 'warning', label: 'Prontezza media dei reparti 70%', detail: 'La dottrina dichiara 80%: la differenza è una misura diversa, non una somma sbagliata.' }],
+  },
+};
+
+/**
+ * Variante con domanda reale: 12 linee di manutenzione concorrono alle linee
+ * usate (12 su 524), lasciandone 512 libere. Una capacity inattiva
+ * (`used: 0`) non può avere `byKind.maintenance: 12`.
+ */
+export const MOCK_FORZE_ARSENAL_DEMAND = {
+  ...MOCK_FORZE_ARSENAL,
+  objects: {
+    ...MOCK_FORZE_OBJECTS,
+    objects: MOCK_FORZE_OBJECTS.objects.map(object => object.id === 'navy'
+      ? {
+        ...object,
+        facts: object.facts.map(row => row.label === 'Linee di manutenzione'
+          ? { ...row, value: 12, tone: 'warning' }
+          : row),
+      }
+      : object),
+    reconciliation: {
+      ...MOCK_FORZE_OBJECTS.reconciliation,
+      industry: {
+        ...MOCK_FORZE_OBJECTS.reconciliation.industry,
+        usedLines: 12, freeLines: 512, utilizationPct: 2.3, maintenanceLines: 12,
+      },
+      naval: { ...MOCK_FORZE_OBJECTS.reconciliation.naval, maintenanceLines: 12 },
+    },
+  },
+  industrialCapacity: {
+    ...MOCK_ARSENAL.industrialCapacity,
+    total: 524, used: 12, free: 512, utilizationPct: 2.3,
+    demand: 12, blocked: false, saturated: false,
+    byKind: { military_production: 0, project: 0, maintenance: 12 },
+    totalBasis: '75 impianti censiti',
+  },
+};

@@ -43,7 +43,8 @@ const account = (over: Partial<NationAccount> = {}): NationAccount => ({
   stability: 62, socialTension: 28, money: 1.2, debt: 5.08, debtRatioPct: 40, ...over,
 });
 const resources = (over: Partial<NationResources> = {}): NationResources => ({
-  money: 1.2, debt: 5.08, food: 5_000, clothing: 800, weapons: 1_200, fuel: 900, research: 400,
+  money: 1.2, debt: 5.08, debtGross: 5.08, debtNet: 3.88,
+  food: 5_000, clothing: 800, weapons: 1_200, fuel: 900, research: 400,
   technologies: ['industria_tessile'], capacity: { food: 8_000, clothing: 2_000, weapons: 3_000, fuel: 2_000 }, ...over,
 });
 const arms = (over: Partial<ArsenalResponse> = {}): ArsenalResponse => ({
@@ -74,11 +75,56 @@ describe('NationalDossierLive — schede vive', () => {
 
   it('3b. la scheda «finanze» rende le voci di cassa e debito', () => {
     const markup = render('finanze');
-    for (const label of ['Tesoreria', 'Entrate mensili', 'Spese mensili', 'Saldo mensile', 'Debito totale', 'Debito / PIL']) {
+    for (const label of ['Tesoreria', 'Entrate mensili', 'Spese mensili', 'Saldo mensile', 'Debito lordo', 'Debito netto (cassa dedotta)', 'Debito / PIL']) {
       expect(markup, `manca «${label}»`).toContain(label);
     }
     // Saldo corrente non pubblicato: il valore resta «—», mai 0,00 inventato.
     expect(render('finanze')).not.toContain('0,00 mld · Inizio');
+  });
+
+  it('3c. la scheda «finanze» conserva i segni di tesoreria, saldo e variazioni negative', () => {
+    // Gli stessi numeri del motore, con i segni reali: cassa scoperta, saldo
+    // mensile negativo e baseline positiva. La resa non deve perdere il meno
+    // né sommarlo al `+` delle variazioni, e non deve toccare i valori.
+    const negative = buildNationalDossierLive({
+      account: account({ money: -0.5, monthlyBalance: -0.61 }),
+      resources: resources({ money: -0.5 }),
+      arms: arms(),
+      // Baseline con saldo iniziale positivo (1,20 − 0,20 = 1,00 mld).
+      initialProfile: profile({
+        economy: { nominalGdpUsdBillions: 12.7, debtRatioPct: 40, treasuryUsdBillions: 1.2, taxRatePct: 22, monthlyRevenue: 1.2, monthlyExpenses: 0.2 },
+      }),
+    });
+    const markup = renderToStaticMarkup(<NationalDossierLive live={negative} part="finanze" />);
+
+    // Tesoreria corrente negativa e relativa variazione (1,20 → −0,50).
+    expect(markup).toContain('−0,50 mld');
+    expect(markup).toContain('−1,70 mld (−141,7%)');
+    // Saldo corrente negativo e relativa variazione (1,00 → −0,61).
+    expect(markup).toContain('−0,61 mld');
+    expect(markup).toContain('−1,61 mld (−161,0%)');
+    // Un solo meno: niente «+−», «−−» o doppioni.
+    expect(markup).not.toContain('+−');
+    expect(markup).not.toContain('−−');
+    // I valori numerici restano quelli pubblicati, non riscritti per la resa.
+    expect(negative.finance.find(metric => metric.key === 'money')?.current).toBe(-0.5);
+    expect(negative.finance.find(metric => metric.key === 'monthlyBalance')?.current).toBe(-0.61);
+    expect(negative.finance.find(metric => metric.key === 'monthlyBalance')?.delta).toBe(-1.61);
+  });
+
+  it('3d. il debito netto si rende nell’unità di conto, non come numero nudo', () => {
+    // `debtNet` è denaro come il lordo: senza l'unità dichiarata la cifra si
+    // confonderebbe con un conteggio (porti, formazioni) e perderebbe «mld».
+    const net = buildNationalDossierLive({
+      account: account({ money: 22.31, debt: 1_249.14 }),
+      resources: resources({ money: 22.31, debt: 1_249.14, debtGross: 1_249.14, debtNet: 1_226.83 }),
+      arms: arms(),
+    });
+    const markup = renderToStaticMarkup(<NationalDossierLive live={net} part="finanze" />);
+    expect(markup).toContain('Debito netto (cassa dedotta)');
+    expect(markup).toContain('1.226,83 mld');
+    // Il lordo conserva la stessa unità: le due misure restano confrontabili.
+    expect(markup).toContain('1.249,14 mld');
   });
 
   it('4. nessuna metrica del dock ricopia più le etichette delle schede vive', () => {
@@ -157,5 +203,143 @@ describe('NationDock — le schede vive stanno nei tab giusti', () => {
     expect(section('statoMaggiore')).toContain('part="militare"');
     // «tecnologia» non sta più anche in Tesoro: una sola sede.
     expect(section('tesoro')).not.toContain('part="tecnologia"');
+  });
+});
+
+/**
+ * Task 2 — l'etichetta dell'«inizio» dice la verità sulla sua fonte.
+ *
+ * Con la riga del bootstrap il confronto è **verificato** e può dire
+ * «invariato». Senza, resta la stima del profilo grezzo: si dichiara come
+ * stima e non si afferma mai che nulla è cambiato.
+ */
+const ITA_OPENING = {
+  date: '2000-01-01',
+  turn: 1,
+  account: {
+    polityId: 'ITA',
+    population: 62_825_532,
+    nominalGdpUsdBillions: 1146,
+    gdpPerCapitaUsd: 18_241,
+    monthlyRevenue: 40.59,
+    monthlyExpenses: 41.2,
+    monthlyBalance: -0.61,
+    stability: 63,
+    socialTension: 27,
+    debtRatioPct: 108.5,
+    factories: 120, ports: 40, universities: 60,
+    money: 22.92, debt: 1_246.5,
+    stock: { food: 900, clothing: 200, weapons: 17, fuel: 84, research: 150 },
+  } as Record<string, unknown>,
+};
+
+const itaAccount = (over: Partial<NationAccount> = {}) => account({
+  population: 62_825_532, nominalGdpUsdBillions: 1146, monthlyRevenue: 40.59, monthlyExpenses: 41.2,
+  monthlyBalance: -0.61, money: 22.92, debt: 1_246.5, debtRatioPct: 108.5, factories: 120, ports: 40, universities: 60, ...over,
+});
+
+const itaResources = (over: Partial<NationResources> = {}) => resources({
+  money: 22.92, debt: 1_246.5, debtGross: 1_246.5, debtNet: 1_223.58,
+  debtRatioPct: 108.5, food: 900, clothing: 200, weapons: 17, fuel: 84, research: 150, ...over,
+});
+
+const itaProfile = () => profile({
+  polityId: 'ITA', startDate: '2000-01-01', population: 56_950_000,
+  economy: { nominalGdpUsdBillions: 1146, debtRatioPct: 108.5, treasuryUsdBillions: 22.92, taxRatePct: 30, monthlyRevenue: 40.59, monthlyExpenses: 41.2 },
+  resources: { food: 900, clothing: 200, weapons: 4, fuel: 3, research: 150, technologies: ['industria_tessile'] },
+});
+
+describe('NationalDossierLive — fonte della baseline', () => {
+  it('la baseline verificata dice «Inizio verificato» e mostra il delta reale del giorno', () => {
+    const live = buildNationalDossierLive({
+      account: itaAccount({ money: 22.31 }),
+      resources: itaResources({ money: 22.31 }),
+      arms: arms(),
+      initialProfile: itaProfile(),
+      openingSnapshot: ITA_OPENING,
+    });
+    const markup = renderToStaticMarkup(<NationalDossierLive live={live} part="finanze" />);
+    expect(markup).toContain('Inizio verificato (2000-01-01)');
+    // La tesoreria porta il delta del giorno, non l'affermazione di stabilità.
+    expect(markup).toContain('Inizio verificato (2000-01-01): 22,92 mld · −0,61 mld');
+    expect(markup).not.toContain('stima dal profilo');
+  });
+
+  it('la baseline verificata può dire «invariato» quando i conti coincidono', () => {
+    const live = buildNationalDossierLive({
+      account: itaAccount(), resources: itaResources(), arms: arms(),
+      initialProfile: itaProfile(), openingSnapshot: ITA_OPENING,
+    });
+    const markup = renderToStaticMarkup(<NationalDossierLive live={live} part="finanze" />);
+    expect(markup).toContain('Inizio verificato (2000-01-01)');
+    expect(markup).toContain('invariato');
+  });
+
+  it('senza riga di apertura la stima del profilo si dichiara e non afferma «invariato»', () => {
+    // Salvataggio legacy: i valori del profilo coincidono con l'attuale, ma non
+    // è una verifica: «invariato» sarebbe una promessa che nessuno ha misurato.
+    const live = buildNationalDossierLive({
+      account: itaAccount({ money: 22.92 }), resources: itaResources(), arms: arms(),
+      initialProfile: itaProfile(), openingSnapshot: null,
+    });
+    const markup = renderToStaticMarkup(<NationalDossierLive live={live} part="finanze" />);
+    expect(markup).toContain('stima dal profilo');
+    expect(markup).not.toContain('invariato');
+    expect(markup).not.toContain('verificato');
+  });
+
+  it('ciò che la riga di apertura non registra è dichiarato non registrato', () => {
+    const live = buildNationalDossierLive({
+      account: itaAccount(), resources: itaResources({ technologies: ['radio'] }), arms: arms(),
+      initialProfile: itaProfile(), openingSnapshot: ITA_OPENING,
+    });
+    const militare = renderToStaticMarkup(<NationalDossierLive live={live} part="militare" />);
+    expect(militare).toContain('Inizio verificato (2000-01-01): non registrato');
+    expect(militare).toContain('inizio: non registrato');
+    const tecnologia = renderToStaticMarkup(<NationalDossierLive live={live} part="tecnologia" />);
+    expect(tecnologia).toContain('Tecnologie iniziali non registrate nel punto di partenza');
+    // Il profilo grezzo non riempie il vuoto: nessuna tecnologia «iniziale».
+    expect(tecnologia).not.toContain('Tecnologie iniziali non più possedute');
+  });
+});
+
+describe('NationalDossierLive — bilancio ordinario nella scheda finanze', () => {
+  const budget = {
+    primaryRevenue: 40, extraRevenue: 0.59, totalRevenue: 40.59,
+    primaryExpenses: 41, interest: 2.08, totalExpenses: 43.08, monthlyBalance: -2.49,
+  };
+
+  it('riporta in una nota compatta le voci extra e interessi pubblicate dal server', () => {
+    const live = buildNationalDossierLive({
+      account: itaAccount({ ordinaryBudget: budget }),
+      resources: itaResources({ budget }),
+      arms: arms(), initialProfile: itaProfile(), openingSnapshot: ITA_OPENING,
+    });
+    const markup = renderToStaticMarkup(<NationalDossierLive live={live} part="finanze" />);
+    expect(markup).toContain('Bilancio ordinario del mese');
+    expect(markup).toContain('ricavi extra 0,59 mld');
+    expect(markup).toContain('interessi 2,08 mld');
+  });
+
+  it('senza voci del bilancio non mostra una nota con zeri finti', () => {
+    const live = buildNationalDossierLive({
+      account: itaAccount(), resources: itaResources(), arms: arms(),
+      initialProfile: itaProfile(), openingSnapshot: ITA_OPENING,
+    });
+    const markup = renderToStaticMarkup(<NationalDossierLive live={live} part="finanze" />);
+    expect(markup).not.toContain('Bilancio ordinario del mese');
+    expect(markup).not.toContain('ricavi extra 0,00');
+  });
+
+  it('dichiara perché il confronto del bilancio manca in una riga di apertura legacy', () => {
+    const live = buildNationalDossierLive({
+      account: itaAccount({ ordinaryBudget: budget }),
+      resources: itaResources({ budget }),
+      arms: arms(), initialProfile: itaProfile(), openingSnapshot: ITA_OPENING,
+    });
+    const markup = renderToStaticMarkup(<NationalDossierLive live={live} part="finanze" />);
+    expect(markup).toContain('non registra le voci del bilancio ordinario');
+    // La cassa resta confrontabile e non viene nascosta dalla nota.
+    expect(markup).toContain('Inizio verificato (2000-01-01): 22,92 mld');
   });
 });

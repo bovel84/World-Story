@@ -301,6 +301,8 @@ export type WorldMapAssetsStatus = 'loading' | 'canonical' | 'legacy' | 'error';
 export interface OperatingObjectPayload {
   id: string;
   kind: OperatingKindPayload;
+  /** Sottotipo di lettura per gli impianti (`steel_mill`, `shipyard`, …). */
+  category?: string | null;
   label: string;
   subtitle?: string | null;
   status: 'operational' | 'degraded' | 'maintenance' | 'idle' | 'under_construction' | 'critical';
@@ -328,6 +330,79 @@ export interface OperatingPicturePayload {
   chains: OperatingChainPayload[];
   counts: Record<string, number>;
   conventions: string[];
+  /** P1 Forze (E1): proiezioni di lettura dei totali, senza riscrivere lo stato. */
+  reconciliation?: OperatingReconciliationPayload | null;
+}
+
+export interface OperatingCountsPayload {
+  formations: number;
+  armies: number;
+  units: number;
+  fronts: number;
+  fleets: number;
+  ships: number;
+  facilities: number;
+  factories: number;
+  shipyards: number;
+  researchCenters: number;
+  mines: number;
+  constructions: number;
+}
+
+export interface PersonnelBreakdownPayload {
+  total: number;
+  land: number;
+  crews: number | null;
+  unattributed: number;
+  armies: number;
+  units: number;
+  unitPersonnel: number;
+}
+
+export interface SpendBreakdownPayload {
+  total: number | null;
+  land: number | null;
+  navy: number | null;
+  unattributed: number | null;
+}
+
+export interface ReadinessBreakdownPayload {
+  /** Media ponderata per uomini dei reparti: misura osservabile. */
+  weightedPct: number | null;
+  /** Prontezza di dottrina pubblicata dal motore: misura diversa. */
+  doctrinePct: number | null;
+  unitsCounted: number;
+  personnelCounted: number;
+}
+
+export interface IndustryBreakdownPayload {
+  totalLines: number;
+  usedLines: number;
+  freeLines: number;
+  utilizationPct: number;
+  maintenanceLines: number;
+  blocked: boolean;
+  saturated: boolean;
+  basis: string;
+}
+
+export interface NavalBreakdownPayload {
+  ships: number;
+  fleets: number;
+  maintenanceShips: number | null;
+  underConstruction: number;
+  maintenanceLines: number;
+}
+
+export interface OperatingReconciliationPayload {
+  source: 'persistent' | 'derived';
+  counts: OperatingCountsPayload;
+  personnel: PersonnelBreakdownPayload;
+  spend: SpendBreakdownPayload;
+  readiness: ReadinessBreakdownPayload;
+  industry: IndustryBreakdownPayload;
+  naval: NavalBreakdownPayload;
+  notes: string[];
 }
 
 /** Una riga PRIMA → DOPO della creazione di reparti (numeri del motore). */
@@ -833,10 +908,36 @@ export interface GovernmentVoicesResponse {
 }
 
 
-class ApiError extends Error {
-  constructor(public status: number, message: string) {
+/**
+ * Errore HTTP tipizzato. `code` è il codice macchina che il server aggiunge ai
+ * rifiuti (es. `stale_version`): la UI traduce il codice in una frase italiana e
+ * non mostra mai il corpo grezzo della risposta.
+ *
+ * Task C round 2: nessun `jobId` viene dedotto dal corpo di un non-2xx — il
+ * replay esatto della stessa chiave/payload è 2xx (`job_replayed`), quindi un
+ * errore non descrive questo tentativo e adottarne il job significherebbe
+ * interrogare e applicare il salto di un altro payload. `jobId` resta solo per
+ * `SimulationJobFailedError`.
+ */
+export class ApiError extends Error {
+  constructor(public status: number, message: string, public code?: string, public jobId?: string) {
     super(message);
     this.name = 'ApiError';
+  }
+}
+
+/**
+ * Task C — il server ha dichiarato il job `failed`: l'esito è **confermato**,
+ * non ignoto. Solo questo errore autorizza il client a usare una nuova chiave
+ * di idempotenza; un 5xx, un timeout o un 409 non lo fanno mai.
+ *
+ * Il `jobId` è valorizzato perché il tentativo conservi la sua identità anche
+ * quando il resto della risposta è inutilizzabile.
+ */
+export class SimulationJobFailedError extends ApiError {
+  constructor(jobIdValue: string, message: string, code?: string) {
+    super(424, message, code || 'simulation_job_failed', jobIdValue);
+    this.name = 'SimulationJobFailedError';
   }
 }
 
@@ -915,12 +1016,84 @@ async function fetchApi<T>(
     // Evita di riversare in console intere pagine HTML del proxy: il
     // messaggio compatto resta leggibile anche durante un riavvio del backend.
     console.error('[API Error]', response.status, endpoint, errorText);
-    throw new ApiError(response.status, `API Error: ${response.statusText || response.status} - ${errorText}`);
+    throw new ApiError(
+      response.status,
+      `API Error: ${response.statusText || response.status} - ${errorText}`,
+      errorCode(rawError),
+    );
   }
   
   return response.json();
 }
 
+/** Codice macchina del rifiuto, quando il server ne dichiara uno in JSON. */
+function errorCode(raw: string): string | undefined {
+  try {
+    const parsed = JSON.parse(raw) as { code?: unknown };
+    return typeof parsed?.code === 'string' ? parsed.code : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Task C — attesa limitata di un job già accettato.
+ *
+ * Un job che non finisce non può tenere il client appeso: alla scadenza
+ * l'errore è 408 (esito **ignoto**, la chiave non si libera). Un 502/503/504
+ * durante il polling è transitorio e si ritenta; solo `status: failed` è un
+ * fallimento confermato. Le dipendenze sono iniettabili per poter provare il
+ * limite senza aspettare dieci minuti.
+ */
+export interface AwaitSimulationJobOptions {
+  now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
+  deadlineMs?: number;
+  intervalMs?: number;
+  fetchJson?: <T>(endpoint: string) => Promise<T>;
+}
+
+export async function awaitSimulationJob(
+  gameId: string,
+  jobId: string,
+  onProgress?: (job: { status: string }) => void,
+  options: AwaitSimulationJobOptions = {},
+): Promise<any> {
+  const now = options.now || (() => Date.now());
+  const sleep = options.sleep || ((ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms)));
+  const deadline = now() + (options.deadlineMs ?? 10 * 60_000);
+  const interval = options.intervalMs ?? 1500;
+  const fetchJson = options.fetchJson || fetchApi;
+  const statusEndpoint = `/games/${gameId}/simulation-jobs/${jobId}`;
+  const resultEndpoint = `${statusEndpoint}/result`;
+
+  for (;;) {
+    try {
+      const job = await fetchJson<{ status: string; error?: string }>(statusEndpoint);
+      // Stato pubblico del job come fase esplicita. Il callback è di sola
+      // presentazione: un suo errore non deve interrompere il trasporto.
+      if (onProgress) {
+        try { onProgress({ status: job.status }); } catch { /* ignore UI callback errors */ }
+      }
+      if (job.status === 'completed') {
+        // Su completed ricostruisce lo stesso contratto del vecchio time-skip.
+        return await fetchJson(resultEndpoint);
+      }
+      if (job.status === 'failed') {
+        // Nessun secondo GET: il dettaglio è già nel job. La UI lo redige.
+        throw new SimulationJobFailedError(jobId, `API Error: 424 - ${job.error || 'job_failed'}`);
+      }
+    } catch (error) {
+      if (error instanceof SimulationJobFailedError) throw error;
+      const transient = error instanceof ApiError && [502, 503, 504].includes(error.status);
+      if (!transient || now() >= deadline) throw error;
+    }
+    if (now() >= deadline) {
+      throw new ApiError(408, 'La simulazione è ancora in corso. Riapri la partita per sincronizzare i dispacci.', 'simulation_job_timeout');
+    }
+    await sleep(interval);
+  }
+}
 
 // ============================================================================
 // World API
@@ -1140,6 +1313,181 @@ export interface CabinetSessionView {
   canonicalMutation: false;
 }
 
+/**
+ * WS-CONSIGLIO-INTERFACCIA — la vista pubblica della proposta.
+ *
+ * I nomi dei campi sono quelli del server (`CouncilProposalView`): la UI non
+ * rinomina né ricompone nulla. `cost` ed `expectedEffect` possono essere
+ * `null` = non misurati (mai zero, mai una stima inventata). `queueState` e
+ * `outcome` provengono SOLO dalla coda per lo stesso `actionId`.
+ */
+export type CouncilProposalStatus = 'proposed' | 'approved' | 'rejected' | 'signed';
+export type CouncilProposalDecision = 'modify' | 'approve' | 'reject';
+export type CouncilProposalQueueState = 'pending' | 'processing';
+export type CouncilProposalOutcome = 'in_coda' | 'in_elaborazione' | 'non_verificato';
+
+export interface CouncilProposalContentView {
+  title: string;
+  problem: string;
+  action: string;
+  cost: string | null;
+  expectedEffect: string | null;
+  risk: string;
+}
+
+export interface CouncilProposalAnchorView {
+  turn: number;
+  date: string;
+  worldRevision: number;
+}
+
+/** La sola misura tipizzata che il Tesoro può proporre oggi. */
+export type CouncilProposalMeasureKind = 'debt_retirement';
+
+/**
+ * Il preventivo misurato dal server. Sono numeri e date già calcolati: la UI
+ * non li ricompone e non ne inventa uno quando mancano. `maxAmountMld` è il
+ * tetto corrente della modifica, non un massimo storico.
+ */
+export interface CouncilProposalMeasure {
+  kind: CouncilProposalMeasureKind;
+  amountMld: number;
+  maxAmountMld: number;
+  earliestDate: string;
+  explanation: string;
+  cashBeforeMld: number;
+  cashAfterMld: number;
+  grossDebtBeforeMld: number;
+  grossDebtAfterMld: number;
+  netDebtBeforeMld: number;
+  netDebtAfterMld: number;
+  annualSavingMld: number;
+}
+
+/**
+ * La prova strutturata dell'atto del Tesoro. `unknown` è una firma storica
+ * senza riga tipizzata: non è un'esecuzione. `receipt` esiste solo per gli
+ * atti applicati e contiene i soli numeri/date persistiti.
+ */
+export type CouncilProposalExecutionState =
+  | 'planned' | 'queued' | 'skipped' | 'applied' | 'unknown';
+
+export interface CouncilProposalExecutionTranche {
+  id: string;
+  label: string;
+  principalRetiredMld: number;
+  annualRatePct: number;
+}
+
+export interface CouncilProposalExecutionReceipt {
+  actionId: string;
+  polityId: string;
+  signedDate: string;
+  appliedDate: string;
+  amountMld: number;
+  cashBeforeMld: number;
+  cashAfterMld: number;
+  grossDebtBeforeMld: number;
+  grossDebtAfterMld: number;
+  netDebtBeforeMld: number;
+  netDebtAfterMld: number;
+  annualInterestBeforeMld: number;
+  annualInterestAfterMld: number;
+  annualSavingMld: number;
+  retired: CouncilProposalExecutionTranche[];
+}
+
+export interface CouncilProposalExecution {
+  state: CouncilProposalExecutionState;
+  actionId: string | null;
+  amountMld: number | null;
+  signedDate: string | null;
+  appliedDate: string | null;
+  receipt: CouncilProposalExecutionReceipt | null;
+}
+
+export interface CouncilProposalView {
+  id: string;
+  seat: string;
+  branchId: string | null;
+  intentKey: string;
+  content: CouncilProposalContentView;
+  status: CouncilProposalStatus;
+  version: number;
+  anchor: CouncilProposalAnchorView;
+  createdBy: string;
+  createdDate: string;
+  changedBy: string;
+  changedDate: string;
+  actionId: string | null;
+  queueState: CouncilProposalQueueState | null;
+  outcome: CouncilProposalOutcome;
+  /** Assente su un server precedente al registro tipizzato: non è «eseguita». */
+  execution?: CouncilProposalExecution;
+}
+
+/** La lettura: proposta, ancora del mondo e versione della coda, dal server. */
+export interface CouncilProposalContextView {
+  seat: string;
+  branchId: string | null;
+  turn: number;
+  date: string;
+  worldRevision: number;
+  queueVersion: number;
+  /** I campi seguenti mancano su un server precedente al preventivo misurato. */
+  polityId?: string;
+  strict?: boolean;
+  measure?: CouncilProposalMeasure | null;
+  treasuryActs?: CouncilProposalExecution[];
+  proposals: CouncilProposalView[];
+}
+
+/** Generazione: solo il server decide ramo, turno, revisione e versione coda. */
+export interface CouncilProposalCreateBody {
+  seat: string;
+  branchId: string | null;
+  turn: number;
+  worldRevision: number;
+  queueVersion: number;
+  /** La misura misurata si chiede esplicitamente; omesso = vecchia preparazione. */
+  kind?: 'debt_retirement';
+}
+
+export interface CouncilProposalDecideBody {
+  seat: string;
+  branchId: string | null;
+  turn: number;
+  worldRevision: number;
+  version: number;
+  decision: CouncilProposalDecision;
+  /** Solo per `modify` legacy, entro `COUNCIL_PROPOSAL_FIELD_MAX_CHARS`. */
+  actionText?: string;
+  /** Solo per `modify` del rimborso, al centesimo e dentro il preventivo. */
+  amountMld?: number;
+}
+
+export interface CouncilProposalSignBody {
+  seat: string;
+  branchId: string | null;
+  turn: number;
+  worldRevision: number;
+  version: number;
+}
+
+export interface CouncilProposalMutationView {
+  proposal: CouncilProposalView;
+  queueVersion: number;
+}
+
+export interface CouncilProposalCreateView extends CouncilProposalMutationView {
+  created: boolean;
+}
+
+export interface CouncilProposalSignView extends CouncilProposalMutationView {
+  actionId: string | null;
+  replayed: boolean;
+}
+
 /** WS-GAME-OPENING-IMMERSION — narrativa semantica + quadro + consiglio. */
 export interface OpeningNarrativeResponse {
   generated: boolean;
@@ -1274,6 +1622,13 @@ export const gameApi = {
     accounts: Record<string, any>;
     /** Storico dei conti del paese giocatore, dal più vecchio al più recente. */
     history?: Array<{ date: string; turn?: number; account: Record<string, any> }>;
+    /**
+     * Dossier Nazionale — la baseline **verificata**: la riga di
+     * `national_account_history` scritta dal bootstrap al giorno Mondo (turno 1),
+     * risolta sul ramo head o su un suo antenato. `null` per i salvataggi legacy
+     * o con storico troncato: il Dossier resta sulla stima del profilo.
+     */
+    openingSnapshot?: { date: string; turn?: number; account: Record<string, any> } | null;
     /** Dossier Nazionale — baseline canonica del Turno 0 (sola lettura). */
     initialProfile?: CountryInitialProfilePayload | null;
     /** Anime del governo e dettaglio del bilancio, calcolati dal motore. */
@@ -1295,6 +1650,9 @@ export const gameApi = {
       natural?: NaturalResourceSummary[];
       market?: ResourceQuote[];
       debt?: number;
+      debtGross?: number;
+      debtNet?: number;
+      budget?: Record<string, any> | null;
       creditLimit?: number;
       creditHeadroom?: number;
       modifiers?: { stability?: number; socialTension?: number; warEffort?: number; revenueMultiplier?: number; growthModifier?: number };
@@ -1317,6 +1675,35 @@ export const gameApi = {
     fetchApi(`/games/${gameId}/government/cabinet`),
 
   /**
+   * WS-CONSIGLIO-INTERFACCIA — il registro canonico del Consiglio.
+   *
+   * Il server è l'unica autorità: la lettura restituisce proposta, stato,
+   * versione, ancora del mondo e prova della coda per lo stesso `actionId`.
+   * Creazione, decisione e firma rimandano SOLO i campi che il server ha
+   * pubblicato (scope/ancora/versione); il client non compone fatti né numeri.
+   */
+  councilProposals: (gameId: string, seat: string, signal?: AbortSignal): Promise<CouncilProposalContextView> =>
+    fetchApi(`/games/${gameId}/government/council-proposals?seat=${encodeURIComponent(seat)}`, { signal }),
+
+  createCouncilProposal: (gameId: string, body: CouncilProposalCreateBody): Promise<CouncilProposalCreateView> =>
+    fetchApi(`/games/${gameId}/government/council-proposals`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  decideCouncilProposal: (gameId: string, proposalId: string, body: CouncilProposalDecideBody): Promise<CouncilProposalMutationView> =>
+    fetchApi(`/games/${gameId}/government/council-proposals/${encodeURIComponent(proposalId)}/decision`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  signCouncilProposal: (gameId: string, proposalId: string, body: CouncilProposalSignBody): Promise<CouncilProposalSignView> =>
+    fetchApi(`/games/${gameId}/government/council-proposals/${encodeURIComponent(proposalId)}/sign`, {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  /**
    * WS-GAME-OPENING — La narrativa dell'apertura: prologo dal preset + le voci
    * delle sedie che il motore dichiara occupate. Sola lettura, deterministica.
    */
@@ -1330,6 +1717,11 @@ export const gameApi = {
     natural: NaturalResourceSummary[];
     market: ResourceQuote[];
     debt: number;
+    /** Debito lordo (titoli + scoperto) e netto della cassa positiva. */
+    debtGross?: number;
+    debtNet?: number;
+    /** Bilancio ordinario canonico del mese (voci primarie, extra, interessi). */
+    budget?: Record<string, any> | null;
     /** Portafoglio del debito: titoli con tasso e scadenza. */
     debts?: SovereignDebtTranche[];
     /** Scoperto di cassa puro, distinto dai titoli emessi. */
@@ -1695,7 +2087,11 @@ export const gameApi = {
   /**
    * Time-skip: process pending actions OR just advance date
    */
-  timeSkip: async (gameId: string, jumpDays?: number, idempotencyKey?: string): Promise<{
+  timeSkip: async (gameId: string, jumpDays?: number, idempotencyKey?: string, onProgress?: (job: { status: string }) => void, options: {
+    knownJobId?: string;
+    /** Task C: il job accettato dal server, per interrogarlo senza una nuova POST. */
+    onJobAccepted?: (jobId: string) => void;
+  } & AwaitSimulationJobOptions = {}): Promise<{
     type: 'actions_processed' | 'date_advanced' | 'world_advanced' | 'no_event_found' | 'simulation_replayed' | 'awaiting_next' | 'intervened';
     paused?: boolean;
     event?: { id: string; date: string; headline: string; detail: string; source: string; sourceActionIds?: string[] };
@@ -1731,31 +2127,32 @@ export const gameApi = {
 
     // Il provider può impiegare minuti: la POST accetta il lavoro subito e il
     // browser interroga richieste brevi, evitando i timeout del proxy.
-    const accepted = await fetchApi<{ jobId: string; status: string }>(`/games/${gameId}/simulation-jobs`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(body),
-    });
-    if (!accepted.jobId) throw new ApiError(500, 'Il server non ha restituito l’identificativo della simulazione');
-
-    const deadline = Date.now() + 10 * 60_000;
-    for (;;) {
+    const { knownJobId, onJobAccepted, ...waitOptions } = options;
+    let jobId = knownJobId;
+    if (!jobId) {
       try {
-        const job = await fetchApi<{ status: string; error?: string }>(`/games/${gameId}/simulation-jobs/${accepted.jobId}`);
-        if (job.status === 'completed' || job.status === 'failed') {
-          // Su failed questa chiamata restituisce il 424/500 con il dettaglio;
-          // su completed ricostruisce lo stesso contratto del vecchio time-skip.
-          return await fetchApi(`/games/${gameId}/simulation-jobs/${accepted.jobId}/result`);
-        }
+        const accepted = await fetchApi<{ jobId: string; status: string }>(`/games/${gameId}/simulation-jobs`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(body),
+        });
+        if (!accepted.jobId) throw new ApiError(500, 'Il server non ha restituito l’identificativo della simulazione');
+        jobId = accepted.jobId;
+        onJobAccepted?.(jobId);
       } catch (error) {
-        const transient = error instanceof ApiError && [502, 503, 504].includes(error.status);
-        if (!transient || Date.now() >= deadline) throw error;
+        // C09: stessa chiave legata a un payload diverso. Il job esistente NON
+        // descrive questo comando: caricarlo applicherebbe un altro salto.
+        // Il conflitto si rifiuta esplicitamente, senza ereditare `jobId`.
+        if (error instanceof ApiError && error.code === 'idempotency_conflict') {
+          throw new ApiError(409, 'Il server ha già legato questa chiave a un altro salto', 'idempotency_conflict');
+        }
+        // Nessun altro esito adotta un job: il replay esatto arriva 2xx, e un
+        // non-2xx non prova alcuna identità. Un job altrui non si interroga mai.
+        throw error;
       }
-      if (Date.now() >= deadline) {
-        throw new ApiError(408, 'La simulazione è ancora in corso. Riapri la partita per sincronizzare i dispacci.');
-      }
-      await new Promise(resolve => window.setTimeout(resolve, 1500));
     }
+
+    return await awaitSimulationJob(gameId, jobId, onProgress, waitOptions);
   },
 
   /**
@@ -1877,6 +2274,8 @@ export interface ChatSummaryData {
   participants?: { id: string; name: string; color: string; role?: 'player' | 'polity' }[];
   createdAt?: string;
   lastMessage?: string;
+  /** Ruolo dell'ultimo messaggio: l'anteprima non filtra una nota del giocatore. */
+  lastMessageRole?: 'player' | 'polity' | 'system' | null;
   lastMessageAt?: string;
   /** Data del mondo dell'ultimo messaggio (es. «2026-03-04») — per datare l'elenco. */
   lastMessageGameDate?: string;
@@ -1967,10 +2366,15 @@ export const chatsApi = {
    * «Lascia che parlino»: le nazioni della chat proseguono la trattativa
    * tra loro per N repliche senza intervento del giocatore.
    */
-  auto: (gameId: string, chatId: string, exchanges: number = 2): Promise<{ replies: ChatMessageData[] }> => {
+  auto: (
+    gameId: string,
+    chatId: string,
+    exchanges: number = 2,
+    options: { replyToLastPlayer?: boolean } = {},
+  ): Promise<{ replies: ChatMessageData[] }> => {
     return fetchApi(`/games/${gameId}/chats/${chatId}/auto`, {
       method: 'POST',
-      body: JSON.stringify({ exchanges }),
+      body: JSON.stringify({ exchanges, ...options }),
     });
   },
 
@@ -2062,6 +2466,11 @@ export interface CouncilIssue {
   title: string;
   question: string;
   /**
+   * WS-CONSULENTE-PAX — una scheda narrativa non ha chiavi né fatti: vive di
+   * titolo, domanda e mosse. Il server la rivalida dallo stesso `basis`.
+   */
+  basis?: 'story';
+  /**
    * P01 — 2-5 mosse concrete (forma di Pax Historia). Assente sulle schede
    * vecchie: una proposta senza opzioni resta valida.
    */
@@ -2085,21 +2494,27 @@ export interface CouncilIssue {
 /**
  * WS-CONSULENTE-SITUAZIONI — La SITUAZIONE è un oggetto distinto dalla PROPOSTA.
  *
- * Una `AdvisorSituation` è ciò che merita attenzione nel paese. È sempre
- * ancorata a segnali canonici (`signalKeys`) risolti dal server: il client non
- * può aggiungere fatti. L'approfondimento resta nel Consulente; solo una
- * `CouncilIssue` può essere portata al Consiglio.
+ * Una `AdvisorSituation` è ciò che merita attenzione nel paese. Una scheda
+ * `signal` è ancorata a segnali canonici (`signalKeys`) risolti dal server: il
+ * client non può aggiungere fatti. L'eccezione sono le schede narrative
+ * (`basis: 'story'`) del briefing Pax, che non hanno chiavi: il server le
+ * accetta per titolo e sintesi. L'approfondimento resta nel Consulente; solo
+ * una `CouncilIssue` può essere portata al Consiglio.
  */
 export interface AdvisorSituation {
-  /** A server-derived alert awaiting the advisor’s political interpretation. */
-  basis?: 'signal';
+  /**
+   * `'signal'` = allerta derivata dai segnali canonici; `'story'` = scheda
+   * narrativa del briefing Pax, senza chiavi da ricalcolare.
+   */
+  basis?: 'signal' | 'story';
   id: string;
   title: string;
   summary: string;
   /**
    * T02 — Le MOSSE della situazione: la stessa forma di `CouncilIssue.options`
-   * (`{title, content}`). Assente quando la situazione non ha una decisione da
-   * proporre: in quel caso resta solo «Approfondisci». Sono prosa, non fatti.
+   * (`{title, content}`). È prosa, non fatti, e vale anche per le schede
+   * `basis: 'story'` del briefing Pax. Assente quando la situazione non ha una
+   * decisione da proporre: in quel caso resta solo «Approfondisci».
    */
   options?: { title: string; content: string }[];
   /** Chiavi dei segnali canonici: il server le ricalcola, mai il client. */
@@ -2112,14 +2527,25 @@ export interface AdvisorSituation {
   importance?: number;
 }
 
-/** Focus di un approfondimento: il client manda SOLO l'id e i riferimenti
- *  canonici (signalKeys/evidenceKeys); il server ricostruisce titolo e sintesi
- *  dalle fonti reali. `signalKey` resta opzionale per retrocompatibilità con i
- *  chiamanti esistenti: il percorso nuovo usa gli array. */
+/** Focus di un approfondimento: per una scheda `signal` il client manda SOLO
+ *  l'id e i riferimenti canonici (signalKeys/evidenceKeys) e il server
+ *  ricostruisce titolo e sintesi dalle fonti reali. L'eccezione è la scheda
+ *  `basis: 'story'` (briefing Pax), che non ha chiavi: lì il client manda
+ *  titolo e sintesi come presentazione, e il server li accetta. `signalKey`
+ *  resta opzionale per retrocompatibilità con i chiamanti esistenti: il
+ *  percorso nuovo usa gli array. */
 export interface AdvisorSituationFocus {
   id: string;
   signalKeys?: string[];
   evidenceKeys?: string[];
+  /**
+   * WS-CONSULENTE-PAX — per una scheda narrativa non esistono chiavi: il client
+   * manda `basis: 'story'` con titolo e sintesi come presentazione, e il server
+   * le accetta al posto dei riferimenti canonici.
+   */
+  basis?: 'story';
+  title?: string;
+  summary?: string;
   /** @deprecated Usare `signalKeys`; mantenuto solo per i chiamanti esistenti. */
   signalKey?: string;
 }

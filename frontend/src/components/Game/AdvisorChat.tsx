@@ -151,7 +151,9 @@ export function AdvisorChat({ gameId, chartData, scopeKey = gameId, onOpenIssue,
       });
     }
     // WS-CONSULENTE-SITUAZIONI — Focus canonico: al server vanno TUTTI i
-    // riferimenti (signalKeys + evidenceKeys), mai titolo o sintesi.
+    // riferimenti (signalKeys + evidenceKeys), mai titolo o sintesi. Eccezione:
+    // una scheda narrative `basis: 'story'` (briefing Pax) non ha chiavi e
+    // viaggia come id + titolo + sintesi.
     const activeSituation = requestingMore ? undefined : explicitIssue ? undefined : explicitSituation ?? situationFocus;
     const focusPayload = activeSituation ? buildSituationFocusPayload(activeSituation) : undefined;
     const previous: GovernmentVisualMessage | undefined = [...activeMessages].reverse().find(message => message.role === 'assistant');

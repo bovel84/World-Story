@@ -4,7 +4,7 @@ import { AnthropicProvider } from '../src/llm/anthropic';
 import { formationImpact } from '../src/core/simulation/OperationalObjects';
 import { seedStock, storageCapacity, initialResearchCap } from '../src/core/simulation/MaterialEconomy';
 import { WorldStateEngine } from '../src/core/simulation/WorldStateEngine';
-import { buildCountryInitialProfile, validateCountryInitialProfile, generateCountryInitialProfile, infrastructureCaps, militaryValidationReason } from '../src/core/simulation/CountryInitialProfile';
+import { buildCountryInitialProfile, validateCountryInitialProfile, generateCountryInitialProfile, infrastructureCaps, militaryValidationReason, mapPopulationsAreModern, polityMapTotalIsModern, historicalPopulationEstimate, BOOTSTRAP_SECTION_TIMEOUT_MS } from '../src/core/simulation/CountryInitialProfile';
 import { EQUIPMENT_CREW } from '../src/core/simulation/MilitaryIndustry';
 import { epochForDate, militaryManpower } from '../src/core/simulation/MilitaryDoctrine';
 import { referenceDebtToGdpPctForDate, referencePopulationForDate, referenceGdpUsdBillionsForDate, isLandlockedPolity } from '../src/utils/country-facts';
@@ -843,10 +843,34 @@ describe('CountryInitialProfile', () => {
     await expect(generateCountryInitialProfile(spec, complete, { requireEstimate: true })).rejects.toThrow(/militare/i);
   });
 
-  it('C2 — without a reference, a population that copies the modern map is rejected', async () => {
+  it('C1 — una stima storica vicina al totale di mappa è accettata per un mondo dal 1950', async () => {
+    // Misura 2026-12-07: JPN 126,87 M su 127,54 M di mappa (0,53%) e DEU
+    // 82,2 M su 86,06 M (4,49%) — stime del 2000 corrette, rifiutate dalla
+    // guardia ±5%. Per un mondo che parte dal 1950 il totale di mappa è
+    // un'ancora demografica dello stesso ordine: indistinguibile ≠ copia.
+    const cases = [
+      { polityId: 'JPN', mapPopulation: 127_542_079, estimate: 126_870_000 },
+      { polityId: 'DEU', mapPopulation: 86_064_855, estimate: 82_200_000 },
+    ];
+    for (const { polityId, mapPopulation, estimate } of cases) {
+      const spec = input(polityId, mapPopulation);
+      expect(referencePopulationForDate(polityId, '2000-01-01')).toBeNull();
+      const complete = async (_system: string, prompt: string) => {
+        const { section, fallback, anchors } = readPrompt(prompt);
+        return profileReply(section, fallback, anchors, raw => section === 'economy' ? { ...raw, debtRatioPct: 30 }
+          : section === 'national-state' ? { ...raw, population: estimate } : raw);
+      };
+      const result = await generateCountryInitialProfile(spec, complete, { requireEstimate: true });
+      expect(result.population).toBe(estimate);
+      expect(validateCountryInitialProfile(result, spec)).not.toBeNull();
+      // La stima resta dichiarata come tale, senza fingere una precisione che non ha.
+      expect(result.provenance.notes.join(' ')).toMatch(/entro il 5% dal totale di mappa/i);
+    }
+  });
+  it('C2 — without a reference, a modern map population copied into a pre-1950 world is rejected', async () => {
     const mapPopulation = 50_000_000;
-    const spec = input('UGA', mapPopulation);
-    expect(referencePopulationForDate('UGA', '2000-01-01')).toBeNull();
+    const spec = { ...input('UGA', mapPopulation), startDate: '1914-01-01' };
+    expect(referencePopulationForDate('UGA', '1914-01-01')).toBeNull();
     const copied = async (_system: string, prompt: string) => {
       const { section, fallback, anchors } = readPrompt(prompt);
       return profileReply(section, fallback, anchors, raw => section === 'economy' ? { ...raw, debtRatioPct: 30 }
@@ -865,20 +889,416 @@ describe('CountryInitialProfile', () => {
     expect(validateCountryInitialProfile(result, spec)).not.toBeNull();
   });
 
+  it('R1 — la mappa di un mondo storico non è l’ancora moderna: la stima allineata è accettata (1914/1939)', async () => {
+    // Rimisura 2026-12-08: DEU 1914 stima 67,0 M su 67,18 M di mappa (0,27%) e
+    // DEU 1939 79,4 M su 79,7 M (0,38%) venivano rifiutate: per quei preset il
+    // totale di mappa È già storico, quindi la premessa della guardia
+    // anti-copia (copiare il valore moderno) non vale e il preset non partiva.
+    const cases = [
+      { startDate: '1914-06-28', polityId: 'DEU', mapPopulation: 67_181_764, estimate: 67_000_000 },
+      { startDate: '1939-09-01', polityId: 'DEU', mapPopulation: 79_700_000, estimate: 79_400_000 },
+    ];
+    for (const { startDate, polityId, mapPopulation, estimate } of cases) {
+      const spec = { ...input(polityId, mapPopulation), startDate };
+      expect(referencePopulationForDate(polityId, startDate)).toBeNull();
+      const complete = async (_system: string, prompt: string) => {
+        const { section, fallback, anchors } = readPrompt(prompt);
+        return profileReply(section, fallback, anchors, raw => section === 'economy' ? { ...raw, debtRatioPct: 30 }
+          : section === 'national-state' ? { ...raw, population: estimate } : raw);
+      };
+      const result = await generateCountryInitialProfile(spec, complete, { requireEstimate: true });
+      expect(result.population, startDate).toBe(estimate);
+      expect(validateCountryInitialProfile(result, spec), startDate).not.toBeNull();
+    }
+  });
+
+  it('R1 (review finale) — BGR 1939: la mappa d’epoca coincide col registro, la stima corretta è accettata con nota e confidenza bassa', async () => {
+    // Misura 2026-12-08, mondo `37a605939d5c`: BGR ha mappa 6 350 000 contro un
+    // registro 2024 di 6 441 421 (1,42%). Il verdetto per polity vecchio
+    // rifiutava una stima corretta (6,3 M, 2,2% dal registro) e il preset 1939
+    // non partiva. La mappa del mondo resta storica: gli altri paesi non
+    // coincidono col registro.
+    const regions = [
+      { id: 'BGR-r', owner: 'BGR', population: 6_350_000, gdp: 1.5, militaryPower: 10, objects: [] },
+      { id: 'FRA-r', owner: 'FRA', population: 39_000_000, gdp: 15, militaryPower: 40, objects: [] },
+      { id: 'ITA-r', owner: 'ITA', population: 35_000_000, gdp: 9, militaryPower: 30, objects: [] },
+      { id: 'ESP-r', owner: 'ESP', population: 25_000_000, gdp: 4, militaryPower: 20, objects: [] },
+    ];
+    const spec = { polityId: 'BGR', startDate: '1939-09-01', regions };
+    expect(referencePopulationForDate('BGR', '1939-09-01')).toBeNull();
+    expect(mapPopulationsAreModern(regions)).toBe(false);
+    expect(polityMapTotalIsModern('BGR', 6_350_000)).toBe(true);
+    const complete = async (_system: string, prompt: string) => {
+      const { section, fallback, anchors } = readPrompt(prompt);
+      return profileReply(section, fallback, anchors, raw => section === 'economy' ? { ...raw, debtRatioPct: 30 }
+        : section === 'national-state' ? { ...raw, population: 6_300_000 } : raw);
+    };
+    const result = await generateCountryInitialProfile(spec, complete, { requireEstimate: true });
+    expect(result.population).toBe(6_300_000);
+    expect(validateCountryInitialProfile(result, spec)).not.toBeNull();
+    // La provenienza non spaccia la cifra per una ricostruzione fine: mappa e
+    // registro coincidono, quindi la stima vale come ordine di grandezza.
+    expect(result.provenance.confidence).toBe('low');
+    expect(result.provenance.notes.join(' ')).toMatch(/coincide con la popolazione 2024/i);
+    expect(result.provenance.notes.join(' ')).toMatch(/confidenza bassa/i);
+  });
+
+  it('R1 (review finale) — LAO 1914: mappa 8 M su registro 7,77 M (2,96%), la stima d’epoca è accettata', async () => {
+    const regions = [
+      { id: 'LAO-r', owner: 'LAO', population: 8_000_000, gdp: 1, militaryPower: 4, objects: [] },
+      { id: 'DEU-r', owner: 'DEU', population: 67_181_764, gdp: 45, militaryPower: 80, objects: [] },
+      { id: 'FRA-r', owner: 'FRA', population: 39_476_803, gdp: 15, militaryPower: 40, objects: [] },
+    ];
+    const spec = { polityId: 'LAO', startDate: '1914-06-28', regions };
+    expect(referencePopulationForDate('LAO', '1914-06-28')).toBeNull();
+    expect(mapPopulationsAreModern(regions)).toBe(false);
+    expect(polityMapTotalIsModern('LAO', 8_000_000)).toBe(true);
+    const complete = async (_system: string, prompt: string) => {
+      const { section, fallback, anchors } = readPrompt(prompt);
+      return profileReply(section, fallback, anchors, raw => section === 'economy' ? { ...raw, debtRatioPct: 30 }
+        : section === 'national-state' ? { ...raw, population: 7_900_000 } : raw);
+    };
+    const result = await generateCountryInitialProfile(spec, complete, { requireEstimate: true });
+    expect(result.population).toBe(7_900_000);
+    expect(validateCountryInitialProfile(result, spec)).not.toBeNull();
+  });
+
+  it('R1 (review finale) — una copia VERA del registro 2024 resta rifiutata anche con una mappa storica per quel paese', async () => {
+    // DEU 1939: mappa 79 700 000 (4,57% sotto il registro 83 516 593), quindi
+    // la mappa NON è moderna. La stima che copia il valore 2024 è comunque un
+    // errore di secolo: coincide col registro e la mappa la smentisce.
+    const regions = [
+      { id: 'DEU-r', owner: 'DEU', population: 79_700_000, gdp: 45, militaryPower: 80, objects: [] },
+      { id: 'FRA-r', owner: 'FRA', population: 39_000_000, gdp: 15, militaryPower: 40, objects: [] },
+    ];
+    const spec = { polityId: 'DEU', startDate: '1939-09-01', regions };
+    expect(polityMapTotalIsModern('DEU', 79_700_000)).toBe(false);
+    expect(mapPopulationsAreModern(regions)).toBe(false);
+    const copying = async (_system: string, prompt: string) => {
+      const { section, fallback, anchors } = readPrompt(prompt);
+      return profileReply(section, fallback, anchors, raw => section === 'economy' ? { ...raw, debtRatioPct: 30 }
+        : section === 'national-state' ? { ...raw, population: 83_516_593 } : raw);
+    };
+    await expect(generateCountryInitialProfile(spec, copying, { requireEstimate: true }))
+      .rejects.toThrow(/popolazione storica non è stata stimata/i);
+    // La stima storica corretta dello stesso paese resta accettata.
+    const distinct = async (_system: string, prompt: string) => {
+      const { section, fallback, anchors } = readPrompt(prompt);
+      return profileReply(section, fallback, anchors, raw => section === 'economy' ? { ...raw, debtRatioPct: 30 }
+        : section === 'national-state' ? { ...raw, population: 79_400_000 } : raw);
+    };
+    const result = await generateCountryInitialProfile(spec, distinct, { requireEstimate: true });
+    expect(result.population).toBe(79_400_000);
+  });
+
+  it('R1 (review finale) — nel caso a mappa mista il prompt non chiama «ancora dell’epoca» un totale che è il valore 2024', async () => {
+    const regions = [
+      { id: 'BGR-r', owner: 'BGR', population: 6_350_000, gdp: 1.5, militaryPower: 10, objects: [] },
+      { id: 'FRA-r', owner: 'FRA', population: 20_000_000, gdp: 15, militaryPower: 40, objects: [] },
+    ];
+    const prompts: Record<string, any>[] = [];
+    const complete = async (_system: string, prompt: string) => {
+      const payload = readPrompt(prompt);
+      prompts.push(payload);
+      return profileReply(payload.section, payload.fallback, payload.anchors, raw => payload.section === 'economy'
+        ? { ...raw, debtRatioPct: 30 }
+        : payload.section === 'national-state' ? { ...raw, population: 6_300_000 } : raw);
+    };
+    await generateCountryInitialProfile({ polityId: 'BGR', startDate: '1939-09-01', regions }, complete, { requireEstimate: true });
+    const rule = prompts.find(p => p.section === 'national-state')?.populationRule ?? '';
+    expect(rule).toMatch(/coincide con la popolazione 2024/i);
+    expect(rule).not.toMatch(/ancora dell’epoca, non un fatto verificato/i);
+  });
+
+  it('R1 — una mappa MODERNA in un mondo storico resta rifiutata', async () => {
+    // Il registro 2024 è l'unica prova che il totale di mappa sia il valore
+    // moderno: qui il totale è esattamente la popolazione 2024 della Germania
+    // (83.516.593) e la stima lo copia. La guardia deve ancora scattare.
+    const modernPopulation = 83_516_593;
+    const spec = { ...input('DEU', modernPopulation), startDate: '1914-06-28' };
+    const copied = async (_system: string, prompt: string) => {
+      const { section, fallback, anchors } = readPrompt(prompt);
+      return profileReply(section, fallback, anchors, raw => section === 'economy' ? { ...raw, debtRatioPct: 30 }
+        : section === 'national-state' ? { ...raw, population: 83_000_000 } : raw);
+    };
+    await expect(generateCountryInitialProfile(spec, copied, { requireEstimate: true }))
+      .rejects.toThrow(/popolazione storica non è stata stimata/i);
+  });
+
+  it('R1 — il verdetto sull’epoca della mappa è una quota, non un paese solo', () => {
+    // Registro 2024 usato come unica prova del valore moderno: DEU 83.516.593,
+    // FRA 68.551.653, ITA 58.952.704, ESP 48.848.840.
+    const region = (owner: string, population: number) => ({ id: `${owner}-r`, owner, population } as never);
+    const historical = 20_000_000;
+    // 2 su 4 = soglia: la mappa resta moderna.
+    expect(mapPopulationsAreModern([
+      region('DEU', 83_516_593), region('FRA', 68_551_653),
+      region('ITA', historical), region('ESP', historical),
+    ])).toBe(true);
+    // 3 su 4: moderna senza ambiguità.
+    expect(mapPopulationsAreModern([
+      region('DEU', 83_000_000), region('FRA', 68_000_000), region('ITA', 58_000_000),
+      region('ESP', historical),
+    ])).toBe(true);
+    // 1 su 4: la mappa è l'ancora della data del mondo, non il presente.
+    expect(mapPopulationsAreModern([
+      region('DEU', 83_516_593), region('FRA', historical),
+      region('ITA', historical), region('ESP', historical),
+    ])).toBe(false);
+    // Nessun registro: nessuna prova che la mappa sia moderna.
+    expect(mapPopulationsAreModern([region('AAA', 10_000_000), region('BBB', 5_000_000)])).toBe(false);
+    // Le regioni senza owner non sono politie e non entrano nel conteggio.
+    expect(mapPopulationsAreModern([
+      region('DEU', 83_516_593), region('FRA', 68_551_653),
+      region('ITA', historical), region('ESP', historical),
+      region('', 900_000_000), region('neutral', 900_000_000),
+    ])).toBe(true);
+  });
+
+  it('R1 — in una mappa mista la stima che copia il valore moderno di QUEL paese è rifiutata', async () => {
+    // Mappa a maggioranza storica (1914) con la Germania già al valore 2024:
+    // il verdetto complessivo è «storica», ma copiare 83 M per DEU resta un
+    // errore di secolo, non una stima dell'epoca.
+    const regions = [
+      { id: 'DEU-r', owner: 'DEU', population: 83_516_593, gdp: 200, militaryPower: 80, objects: [] },
+      { id: 'FRA-r', owner: 'FRA', population: 20_000_000, gdp: 100, militaryPower: 40, objects: [] },
+      { id: 'ITA-r', owner: 'ITA', population: 20_000_000, gdp: 80, militaryPower: 30, objects: [] },
+      { id: 'ESP-r', owner: 'ESP', population: 15_000_000, gdp: 60, militaryPower: 20, objects: [] },
+    ];
+    const spec = { polityId: 'DEU', startDate: '1914-06-28', regions };
+    expect(mapPopulationsAreModern(regions)).toBe(false);
+    expect(polityMapTotalIsModern('DEU', 83_516_593)).toBe(true);
+    const copying = async (_system: string, prompt: string) => {
+      const { section, fallback, anchors } = readPrompt(prompt);
+      return profileReply(section, fallback, anchors, raw => section === 'economy' ? { ...raw, debtRatioPct: 30 }
+        : section === 'national-state' ? { ...raw, population: 83_000_000 } : raw);
+    };
+    await expect(generateCountryInitialProfile(spec, copying, { requireEstimate: true }))
+      .rejects.toThrow(/popolazione storica non è stata stimata/i);
+    // Una stima davvero storica dello stesso paese resta accettata.
+    const distinct = async (_system: string, prompt: string) => {
+      const { section, fallback, anchors } = readPrompt(prompt);
+      return profileReply(section, fallback, anchors, raw => section === 'economy' ? { ...raw, debtRatioPct: 30 }
+        : section === 'national-state' ? { ...raw, population: 67_000_000 } : raw);
+    };
+    const result = await generateCountryInitialProfile(spec, distinct, { requireEstimate: true });
+    expect(result.population).toBe(67_000_000);
+  });
+
+  it('R1 (fix mirato 2) — pre-1950, la stima che copia un totale di mappa MODERNO è rifiutata con la tolleranza della mappa', async () => {
+    // Mappa mista 1939: le province della Germania portano già il valore 2024
+    // (84 000 000 contro un registro di 83 516 593, +0,58%), il resto del mondo
+    // è dell'epoca. Il verdetto complessivo è quindi «storica», ma il totale di
+    // mappa di QUESTO paese non è un'ancora distinta dal presente: una stima
+    // uguale alla mappa è una copia del 2024. Il confronto usa la tolleranza
+    // della mappa (3%), non il rumore di 0,5% che vale quando l'ancora è
+    // davvero storica — con quel rumore la copia passava (0,58% > 0,5%).
+    const regions = [
+      { id: 'DEU-r', owner: 'DEU', population: 84_000_000, gdp: 45, militaryPower: 80, objects: [] },
+      { id: 'FRA-r', owner: 'FRA', population: 39_000_000, gdp: 15, militaryPower: 40, objects: [] },
+      { id: 'ITA-r', owner: 'ITA', population: 35_000_000, gdp: 9, militaryPower: 30, objects: [] },
+      { id: 'ESP-r', owner: 'ESP', population: 25_000_000, gdp: 4, militaryPower: 20, objects: [] },
+    ];
+    const spec = { polityId: 'DEU', startDate: '1939-09-01', regions };
+    expect(referencePopulationForDate('DEU', '1939-09-01')).toBeNull();
+    expect(mapPopulationsAreModern(regions)).toBe(false);
+    expect(polityMapTotalIsModern('DEU', 84_000_000)).toBe(true);
+    const copying = async (_system: string, prompt: string) => {
+      const { section, fallback, anchors } = readPrompt(prompt);
+      return profileReply(section, fallback, anchors, raw => section === 'economy' ? { ...raw, debtRatioPct: 30 }
+        : section === 'national-state' ? { ...raw, population: 84_000_000 } : raw);
+    };
+    await expect(generateCountryInitialProfile(spec, copying, { requireEstimate: true }))
+      .rejects.toThrow(/popolazione storica non è stata stimata/i);
+    // La stima d'epoca dello stesso paese resta accettata (79,4 M per il 1939).
+    const distinct = async (_system: string, prompt: string) => {
+      const { section, fallback, anchors } = readPrompt(prompt);
+      return profileReply(section, fallback, anchors, raw => section === 'economy' ? { ...raw, debtRatioPct: 30 }
+        : section === 'national-state' ? { ...raw, population: 79_400_000 } : raw);
+    };
+    const result = await generateCountryInitialProfile(spec, distinct, { requireEstimate: true });
+    expect(result.population).toBe(79_400_000);
+  });
+
+  it('R1 (fix mirato 2) — la mappa storica di un paese a bassa crescita (BGR 1939) resta accettata', () => {
+    // Controprova della regola qui sopra: mappa 6 350 000 contro registro
+    // 6 441 421 (1,42%, quindi «moderna» per la polity) ma la stima 6 300 000
+    // non è il valore del registro (2,2%, oltre l'1% della tolleranza di
+    // copia): è una stima dell'epoca e la partita non deve morire.
+    expect(polityMapTotalIsModern('BGR', 6_350_000)).toBe(true);
+    expect(historicalPopulationEstimate(6_300_000, 6_350_000, '1939-09-01', false, 'BGR')).toBe(6_300_000);
+    // La stessa cifra sulla mappa moderna della Germania è invece una copia.
+    expect(historicalPopulationEstimate(84_000_000, 84_000_000, '1939-09-01', false, 'DEU')).toBeNull();
+  });
+
+  it('R1 — il verdetto dichiarato dal chiamante vince sulla mappa già riscritta (frase del prompt)', async () => {
+    // `countryProfileRegions` sostituisce le popolazioni con la serie del
+    // mondo: il verdetto va preso sulle regioni GREZZE e passato in input,
+    // altrimenti la riscrittura decide al posto della mappa. Qui la mappa
+    // (Italia 20 M, 1914) è storica, ma il chiamante dichiara «moderna»: la
+    // frase del prompt deve seguire il verdetto dichiarato.
+    //
+    // Review finale — il verdetto non decide più il **rifiuto** di una stima
+    // che non è il valore 2024 (20,4 M è a 38 M dal registro): decide come la
+    // stima viene chiesta e dichiarata. Il rifiuto lo decide
+    // `populationLooksLikeModernCopy` sul registro, non sulla mappa.
+    const spec = { ...input('ITA', 20_000_000), startDate: '1914-01-01', mapIsModern: true };
+    expect(referencePopulationForDate('ITA', '1914-01-01')).toBeNull();
+    const rules: string[] = [];
+    const complete = async (_system: string, prompt: string) => {
+      const payload = readPrompt(prompt);
+      if (payload.section === 'national-state') rules.push(payload.populationRule);
+      return profileReply(payload.section, payload.fallback, payload.anchors, raw => payload.section === 'economy'
+        ? { ...raw, debtRatioPct: 30 }
+        : payload.section === 'national-state' ? { ...raw, population: 20_400_000 } : raw);
+    };
+    const declared = await generateCountryInitialProfile(spec, complete, { requireEstimate: true });
+    expect(declared.population).toBe(20_400_000);
+    expect(rules[0]).toMatch(/ancora MODERNA della mappa/i);
+    // Lo stesso dato con il verdetto della mappa storica: la frase parla
+    // della data del mondo, non del presente.
+    const historical = await generateCountryInitialProfile({ ...spec, mapIsModern: false }, complete, { requireEstimate: true });
+    expect(historical.population).toBe(20_400_000);
+    expect(rules[1]).toMatch(/totale della mappa dello scenario per la data indicata/i);
+    expect(historical.provenance.confidence).toBe('low');
+  });
+
+  it('C9 — una sezione obbligatoria davvero ripiegata non diventa una partita ready llm-estimate', async () => {
+    // Misura 2026-12-07: EGY e MAR risultavano `source=llm-estimate` con
+    // `provenance.notes` = `economy: fallback-deterministico` e partita ready.
+    // Un campo portante dell'economia non può venire dal profilo
+    // deterministico senza che il bootstrap fallisca e dica quale.
+    const spec = input('EGY', 70_000_000);
+    const incomplete = async (_system: string, prompt: string) => {
+      const { section, fallback, anchors } = readPrompt(prompt);
+      if (section === 'economy') {
+        const { treasuryUsdBillions: _t, ...partial } = fallback;
+        return JSON.stringify({ economy: { ...partial, debtRatioPct: 40 } });
+      }
+      return profileReply(section, fallback, anchors);
+    };
+    await expect(generateCountryInitialProfile(spec, incomplete, { requireEstimate: true }))
+      .rejects.toThrow(/economia.*treasuryUsdBillions/i);
+  });
+
+  it('C9 — un campo secondario riparato è dichiarato, non spacciato per stima piena', async () => {
+    const spec = input('EGY', 70_000_000);
+    const complete = async (_system: string, prompt: string) => {
+      const { section, fallback, anchors } = readPrompt(prompt);
+      if (section === 'economy') {
+        return JSON.stringify({ economy: { ...fallback, debtRatioPct: 40, monthlyExpenses: 999_999 } });
+      }
+      return profileReply(section, fallback, anchors);
+    };
+    const result = await generateCountryInitialProfile(spec, complete, { requireEstimate: true });
+    const notes = result.provenance.notes.join(' ');
+    expect(notes).toContain('economy: llm-estimate');
+    expect(notes).toContain('monthlyExpenses');
+    expect(notes).not.toContain('economy: fallback-deterministico');
+    expect(validateCountryInitialProfile(result, spec)).not.toBeNull();
+  });
+
+  it('C9 — infrastrutture sotto l’inventario di mappa falliscono qui, nominando il campo', async () => {
+    // Il pavimento di `pickInfra` confrontava la chiave plurale del profilo
+    // (`factories`) con il tipo singolare degli oggetti di mappa (`factory`):
+    // `authored()` valeva sempre 0, quindi un `factories: 5` con 40 cantieri
+    // sulla mappa passava come `llm-estimate` e moriva dopo, nel firewall, con
+    // «profilo non conforme ai vincoli di validazione» — il messaggio generico
+    // che C10 toglie. Deve fallire qui, dicendo `factories`.
+    const spec = { ...input('UGA', 24_000_000),
+      regions: [{ id: 'UGA', owner: 'UGA', population: 24_000_000, gdp: 10, militaryPower: 20, coastal: false, objects: [{ type: 'factory' as const, level: 40 }] }] };
+    const stateWith = (factories: number) => async (_system: string, prompt: string) => {
+      const { section, fallback, anchors } = readPrompt(prompt);
+      return profileReply(section, fallback, anchors, raw => section === 'economy' ? { ...raw, debtRatioPct: 30 }
+        : section === 'national-state' ? { ...raw, infrastructure: { ...raw.infrastructure, factories } } : raw);
+    };
+    await expect(generateCountryInitialProfile(spec, stateWith(5), { requireEstimate: true }))
+      .rejects.toThrow(/stato nazionale.*factories/i);
+    // Il pavimento è l'inventario authored, non zero: a 40 il profilo passa.
+    const accepted = await generateCountryInitialProfile(spec, stateWith(40), { requireEstimate: true });
+    expect(accepted.infrastructure.factories).toBe(40);
+  });
+
+  it('C9 — un campo derivato ricalcolato non degrada la sezione a fallback deterministico', async () => {
+    // Il fabbisogno mensile è derivabile (PIL × aliquota / 12): un errore
+    // aritmetico del modello non rende deterministica tutta l'economia. Prima
+    // il profilo spediva i valori LLM dichiarando `fallback-deterministico`.
+    const spec = input('EGY', 70_000_000);
+    const complete = async (_system: string, prompt: string) => {
+      const { section, fallback, anchors } = readPrompt(prompt);
+      return profileReply(section, fallback, anchors, raw => section === 'economy'
+        ? { ...raw, debtRatioPct: 40, monthlyRevenue: 999 }
+        : raw);
+    };
+    const result = await generateCountryInitialProfile(spec, complete, { requireEstimate: true });
+    expect(result.provenance.notes.join(' ')).toContain('economy: llm-estimate');
+    expect(result.provenance.notes.join(' ')).not.toContain('economy: fallback-deterministico');
+    expect(result.economy.monthlyRevenue).toBeCloseTo(result.economy.nominalGdpUsdBillions * result.economy.taxRatePct / 1200, 6);
+    expect(validateCountryInitialProfile(result, spec)).not.toBeNull();
+  });
+
+  it('C10 — una risposta economia «bare» (senza wrapper economy) è accettata', async () => {
+    // Misura 2026-12-07: una risposta `{nominalGdp…}` senza wrapper veniva
+    // rifiutata con «dati economici minimi mancanti o non validi».
+    const spec = input('DEU', 86_064_855);
+    const complete = async (_system: string, prompt: string) => {
+      const { section, fallback, anchors } = readPrompt(prompt);
+      if (section === 'economy') return JSON.stringify({ ...fallback, debtRatioPct: 40 });
+      return profileReply(section, fallback, anchors);
+    };
+    const result = await generateCountryInitialProfile(spec, complete, { requireEstimate: true });
+    expect(result.economy.debtRatioPct).toBe(40);
+    expect(result.provenance.notes.join(' ')).toContain('economy: llm-estimate');
+    expect(validateCountryInitialProfile(result, spec)).not.toBeNull();
+  });
+
+  it('C10 — una risposta con fence e virgola finale viene riparata invece di perdere la partita', async () => {
+    const spec = input('DEU', 86_064_855);
+    const complete = async (_system: string, prompt: string) => {
+      const { section, fallback, anchors } = readPrompt(prompt);
+      if (section === 'economy') return '```json\n' + JSON.stringify({ economy: { ...fallback, debtRatioPct: 41 } }) + ',\n```';
+      return profileReply(section, fallback, anchors);
+    };
+    const result = await generateCountryInitialProfile(spec, complete, { requireEstimate: true });
+    expect(result.economy.debtRatioPct).toBe(41);
+    expect(validateCountryInitialProfile(result, spec)).not.toBeNull();
+  });
+
+  it('C10 — il messaggio d errore nomina la sezione e il campo che ha fallito', async () => {
+    const copied1914 = { ...input('UGA', 50_000_000), startDate: '1914-01-01' };
+    const copy = async (_system: string, prompt: string) => {
+      const { section, fallback, anchors } = readPrompt(prompt);
+      return profileReply(section, fallback, anchors, raw => section === 'economy' ? { ...raw, debtRatioPct: 30 }
+        : section === 'national-state' ? { ...raw, population: 50_000_000 } : raw);
+    };
+    await expect(generateCountryInitialProfile(copied1914, copy, { requireEstimate: true }))
+      .rejects.toThrow(/stato nazionale.*population/i);
+
+    const spec = input('UGA', 70_000_000);
+    const oversized = async (_system: string, prompt: string) => {
+      const { section, fallback, anchors } = readPrompt(prompt);
+      return profileReply(section, fallback, anchors, raw => section === 'economy' ? { ...raw, debtRatioPct: 30 }
+        : section === 'military-resources' ? { ...raw, military: { ...raw.military, activePersonnel: 10_000_000 } } : raw);
+    };
+    await expect(generateCountryInitialProfile(spec, oversized, { requireEstimate: true }))
+      .rejects.toThrow(/militare.*active_share_exceeded/i);
+  });
+
   it('H — the total bootstrap budget bounds three slow sections inside one POST', async () => {
     vi.useFakeTimers();
     try {
       const spec = input('UGA', 24_000_000);
-      // Ogni sezione risponde dopo 30s (< 35s): 3 × 30s = 90s > budget 80s.
+      // Ogni sezione risponde al limite del proprio timeout (35s): 3 × 35s = 105s
+      // supera il budget complessivo di 90s, che deve tagliare l'ultima.
       const complete = vi.fn((_system: string, prompt: string) => new Promise<string>(resolve => {
         setTimeout(() => {
           const { section, fallback, anchors } = readPrompt(prompt);
           resolve(profileReply(section, fallback, anchors, raw => section === 'economy' ? { ...raw, debtRatioPct: 30 } : raw));
-        }, 30_000);
+        }, BOOTSTRAP_SECTION_TIMEOUT_MS);
       }));
       const pending = generateCountryInitialProfile(spec, complete, { requireEstimate: true });
       const rejected = expect(pending).rejects.toThrow(/tempo limite|stato nazionale|profilo iniziale/i);
-      await vi.advanceTimersByTimeAsync(86_000);
+      await vi.advanceTimersByTimeAsync(100_000);
       await rejected;
     } finally { vi.useRealTimers(); }
   });
@@ -888,7 +1308,7 @@ describe('CountryInitialProfile', () => {
   const EMPTY = () => new LLMError('openai-compatible: risposta vuota dal modello', { provider: 'openai-compatible', retriable: true });
   const HTTP = () => new LLMError('openai-compatible: HTTP 503 — unavailable', { provider: 'openai-compatible', status: 503, retriable: true });
 
-  it('EMPTY-A — empty economy is repaired and succeeds with budgets [1200, 3000]', async () => {
+  it('EMPTY-A — empty economy is repaired and succeeds with budgets [3000, 6000]', async () => {
     const spec = input('UGA', 24_000_000);
     const budgets: number[] = [];
     let economyAttempts = 0;
@@ -901,12 +1321,12 @@ describe('CountryInitialProfile', () => {
     const result = await generateCountryInitialProfile(spec, complete, { requireEstimate: true });
     expect(economyAttempts).toBe(2);
     expect(complete).toHaveBeenCalledTimes(4);
-    expect(budgets.slice(0, 2)).toEqual([1_200, 3_000]);
+    expect(budgets.slice(0, 2)).toEqual([3_000, 6_000]);
     expect(result.economy.debtRatioPct).toBe(30);
     expect(validateCountryInitialProfile(result, spec)).not.toBeNull();
   });
 
-  it('EMPTY-B — empty national-state is repaired with budgets [1200, 3000]', async () => {
+  it('EMPTY-B — empty national-state is repaired with budgets [3000, 6000]', async () => {
     const spec = input('UGA', 24_000_000);
     const budgets: number[] = [];
     let stateAttempts = 0;
@@ -918,11 +1338,11 @@ describe('CountryInitialProfile', () => {
     });
     const result = await generateCountryInitialProfile(spec, complete, { requireEstimate: true });
     expect(stateAttempts).toBe(2);
-    expect(budgets).toEqual([1_200, 1_200, 3_000, 1_800]);
+    expect(budgets).toEqual([3_000, 3_000, 6_000, 4_500]);
     expect(validateCountryInitialProfile(result, spec)).not.toBeNull();
   });
 
-  it('EMPTY-C — empty military-resources is repaired with budgets [1800, 4500]', async () => {
+  it('EMPTY-C — empty military-resources is repaired with budgets [4500, 9000]', async () => {
     const spec = input('UGA', 24_000_000);
     const budgets: number[] = [];
     let militaryAttempts = 0;
@@ -934,7 +1354,7 @@ describe('CountryInitialProfile', () => {
     });
     const result = await generateCountryInitialProfile(spec, complete, { requireEstimate: true });
     expect(militaryAttempts).toBe(2);
-    expect(budgets).toEqual([1_200, 1_200, 1_800, 4_500]);
+    expect(budgets).toEqual([3_000, 3_000, 4_500, 9_000]);
     expect(validateCountryInitialProfile(result, spec)).not.toBeNull();
   });
 

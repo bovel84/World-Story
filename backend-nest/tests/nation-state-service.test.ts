@@ -4,6 +4,9 @@
  * material-economy/natural-resource-integration; qui si verifica il servizio.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { annualDebtServiceMld } from '../src/core/simulation/MaterialEconomy';
+import { naturalResourceRevenueMonthly } from '../src/core/simulation/FiscalBudget';
+import { naturalResourcesFor } from '../src/core/simulation/MilitaryIndustry';
 import os from 'os';
 import path from 'path';
 import fs from 'fs';
@@ -15,7 +18,7 @@ let db: any;
 let NationStateService: any;
 const GAME_ID = 'nation-game';
 
-function makeService(accounts: Record<string, any> = {}) {
+function makeService(accounts: Record<string, any> = {}, overrides: Record<string, any> = {}) {
   return new NationStateService({
     gameId: GAME_ID,
     currentTurn: () => 1,
@@ -25,6 +28,7 @@ function makeService(accounts: Record<string, any> = {}) {
     worldStateOptions: () => ({ modernFacts: false, startDate: '1951-01-01' }),
     initialAccounts: () => ({}),
     sessionAccounts: () => accounts,
+    ...overrides,
   });
 }
 
@@ -93,6 +97,39 @@ describe('NationStateService — avanzamento materiale', () => {
     expect(lines.some((l: string) => l.includes('🏭'))).toBe(true);
   });
 
+  it('un salto lungo dichiara i flussi effettivi del periodo, non la somma di tassi finali', () => {
+    const fiscal = {
+      ...accounts,
+      PLAYER: { ...accounts.PLAYER, monthlyRevenue: 2, monthlyExpenses: 1.5, monthlyBalance: 0.5 },
+    };
+    const svc = makeService(fiscal);
+    const lines = svc.advanceResources(60, fiscal, '1951-03-02');
+    const text = lines.join(' ');
+    expect(text).toContain('Bilancio ordinario del periodo (2 periodi)');
+    expect(text).toMatch(/entrate .*spese .*interessi .*saldo/);
+  });
+
+  it('un salto lungo riporta gli aggregati materiali anche senza flussi fiscali', () => {
+    // Review 3b: l'aggregato materiale preesistente («Nel periodo …») non
+    // appartiene al blocco fiscale e non deve sparire quando entrate e spese
+    // sono zero. Il rendiconto del periodo resta indipendente.
+    const flat = {
+      PLAYER: {
+        polityId: 'PLAYER', provinces: 3, population: 10_000_000,
+        nominalGdpUsdBillions: 100, monthlyRevenue: 0, monthlyExpenses: 0, monthlyBalance: 0,
+      },
+    };
+    const svc = makeService(flat, {
+      materialOverlay: () => ({ production: { food: 12 }, consumption: { food: 2 }, naturalInputs: {} }),
+    });
+    const text = svc.advanceResources(60, flat, '1951-03-02').join(' ');
+    expect(text).toContain('Nel periodo (2 periodi)');
+    expect(text).toContain('prodotti dagli impianti');
+    // Nessun flusso fiscale: la riga del bilancio ordinario del periodo non
+    // viene inventata, ma quella materiale resta.
+    expect(text).not.toContain('Bilancio ordinario del periodo');
+  });
+
   it('getResources espone stock, conto e debito', () => {
     const svc = makeService(accounts);
     const res = svc.getResources();
@@ -100,6 +137,67 @@ describe('NationStateService — avanzamento materiale', () => {
     expect(res.account).toBe(accounts.PLAYER);
     expect(typeof res.debt).toBe('number');
     expect(Array.isArray(res.debts)).toBe(true);
+  });
+
+  it('proietta il bilancio ordinario con la dotazione naturale di default, senza scrivere il ledger', () => {
+    const svc = makeService();
+    const count = () => (db.prepare('SELECT COUNT(*) AS n FROM game_natural_resources WHERE game_id = ?').get(GAME_ID) as any).n;
+    const before = count();
+    const account = {
+      polityId: 'USA', provinces: 3, population: 200_000_000, gdp: 500, militaryPower: 300,
+      factories: 4, ports: 2, universities: 3, forces: 6, mobilized: 0,
+      monthlyRevenue: 40, monthlyExpenses: 41, monthlyBalance: -1, annualGrowthRate: 0.02,
+      stability: 60, defenceBurdenPct: 2.4, warEffort: 30, socialTension: 20,
+      nominalGdpUsdBillions: 1_000, gdpPerCapitaUsd: 5_000, government: 'Repubblica',
+    };
+    const stock = {
+      money: 22.92, food: 100, clothing: 100, weapons: 100, fuel: 100, research: 0, technologies: [],
+      debts: [{ id: 'd', label: 'Titolo', principal: 100, annualRatePct: 2.4,
+        issuedDate: '1951-01-01', maturityDate: '1961-01-01', termYears: 10 }],
+    };
+    const projected = svc.ordinaryBudgetAccount(account, 'USA', { stock });
+    const extra = naturalResourceRevenueMonthly(naturalResourcesFor('USA'));
+    expect(extra).toBeGreaterThan(0);
+    expect(projected.monthlyRevenue).toBeCloseTo(40 + extra, 6);
+    expect(projected.monthlyExpenses).toBeCloseTo(41 + annualDebtServiceMld(stock as any) / 12, 6);
+    expect(projected.monthlyBalance).toBeCloseTo(projected.monthlyRevenue - projected.monthlyExpenses, 9);
+    expect(projected.ordinaryBudget.primaryRevenue).toBe(40);
+    expect(projected.ordinaryBudget.primaryExpenses).toBe(41);
+
+    // Riproiettare un conto già proiettato non somma due volte extra/interessi.
+    const twice = svc.ordinaryBudgetAccount(projected, 'USA', { stock });
+    expect(twice.monthlyRevenue).toBeCloseTo(projected.monthlyRevenue, 9);
+    expect(twice.monthlyBalance).toBeCloseTo(projected.monthlyBalance, 9);
+    // La lettura non ha materializzato un ledger: usa la dotazione di semina.
+    expect(count()).toBe(before);
+  });
+
+  it('senza magazzino noto non dichiara un bilancio composto con interessi a zero', () => {
+    // Review 3b: se il conto esiste ma il magazzino non è noto, gli interessi
+    // sono ignoti. Sommare i soli ricavi naturali e scrivere «interessi 0»
+    // produrrebbe un totale che il motore non ha misurato.
+    const svc = makeService();
+    const account = {
+      polityId: 'USA', provinces: 3, population: 200_000_000,
+      monthlyRevenue: 40, monthlyExpenses: 41, monthlyBalance: -1,
+      annualGrowthRate: 0.02, nominalGdpUsdBillions: 1_000,
+    };
+    const projected = svc.ordinaryBudgetAccount(account, 'USA', { stock: null });
+    expect(projected).toBe(account);
+    expect(projected.monthlyRevenue).toBe(40);
+    expect(projected.monthlyExpenses).toBe(41);
+    expect(projected.ordinaryBudget).toBeUndefined();
+  });
+
+  it('in strict il conto resta invariato anche con il magazzino noto', () => {
+    // Il percorso strict non compone un secondo bilancio: la correzione del
+    // magazzino ignoto non deve cambiare la sua proiezione (nulla).
+    const svc = makeService({}, { isStrictGame: () => true });
+    const account = {
+      polityId: 'USA', monthlyRevenue: 40, monthlyExpenses: 41, monthlyBalance: -1,
+    };
+    const stock = { money: 22.92, food: 0, clothing: 0, weapons: 0, fuel: 0, research: 0, technologies: [], debts: [] };
+    expect(svc.ordinaryBudgetAccount(account, 'USA', { stock })).toBe(account);
   });
 });
 

@@ -248,3 +248,24 @@ describe('WS-GOV-SITUATIONS-LOOP — compatibilità e composizione delle opzioni
     expect(composed.note).toBe('Prima. Seconda.');
   });
 });
+
+describe('carestia: la produzione conta quanto il magazzino', () => {
+  // Il difetto: «Carestia incombente» scattava per qualunque copertura < 2 mesi,
+  // anche per un paese che produce quanto consuma. Lo stesso predicato del
+  // segnale e della crisi decide qui.
+  const harvest = (snapshot: PressureSnapshot) =>
+    generatePressures(snapshot, { maxPressures: 4 }).some(pressure => pressure.template === 'harvest-failure');
+
+  it('un paese con 1,2 mesi di scorte ma produzione in attivo non ha carestia', () => {
+    expect(harvest({ ...base, foodCoverageMonths: 1.2, foodMonthlyBalance: 0.4 })).toBe(false);
+  });
+
+  it('un paese che non produce quanto consuma ha la carestia', () => {
+    expect(harvest({ ...base, foodCoverageMonths: 1.2, foodMonthlyBalance: -0.3 })).toBe(true);
+  });
+
+  it('senza il saldo del motore resta la soglia storica (< 2 mesi)', () => {
+    expect(harvest({ ...base, foodCoverageMonths: 1.2 })).toBe(true);
+    expect(harvest({ ...base, foodCoverageMonths: 5 })).toBe(false);
+  });
+});

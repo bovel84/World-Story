@@ -13,9 +13,24 @@ export interface SSEEvent {
   data: any;
 }
 
+/**
+ * Terminale di un turno.
+ *
+ * `simulationId` è additivo (PlaybackService): dichiara il run scaglionato
+ * appena chiuso, così il client azzera **solo** la pausa esatta di quel gioco
+ * e run. I server precedenti non lo inviano: in quel caso l'identità la
+ * conferma la GET del run, mai il timing o un ref indovinato.
+ */
+export interface TurnCompletePayload {
+  simulationId?: string;
+  /** Campi del contratto esistente (turno, narrazione, regioni, ecc.): il
+   *  client li legge come prima, senza una whitelist che li perda. */
+  [key: string]: any;
+}
+
 interface UseSSEOptions {
   onTurnStart?: (data: any) => void;
-  onTurnComplete?: (data: any) => void;
+  onTurnComplete?: (data: TurnCompletePayload) => void;
   onGeneratingNarration?: (data: any) => void;
   onLLMProgress?: (data: { mechanic: string; chars: number; eventsReady?: number }) => void;
   onJumpEvent?: (data: {

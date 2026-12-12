@@ -78,7 +78,10 @@
   color: var(--ws-text-primary);
   box-shadow: 0 12px 30px rgb(0 0 0 / 35%);
   font: 600 13px/1.35 system-ui, sans-serif;
-  pointer-events: auto;
+  /* La superficie della notifica non è un comando: non deve intercettare il
+     puntatore su ciò che sta sotto (roster del Governo, rail mobile). Restano
+     attivi solo i controlli, come per il banner di ripresa. */
+  pointer-events: none;
 }
 
 .ws-toast--success { border-left-color: #5fa978; }
@@ -93,6 +96,8 @@
   cursor: pointer;
   font-size: 20px;
   line-height: 1;
+  /* Unico punto attivo della notifica: la × resta cliccabile. */
+  pointer-events: auto;
 }
 
 .confirm-dialog-overlay,
@@ -1162,10 +1167,18 @@
     position: fixed;
     left: 0;
     right: 0;
-    bottom: 0;
+    /* La rail moduli è una barra fissa in fondo allo schermo: la scrivania
+       riserva quello spazio invece di arrivare a `bottom: 0`. Con la stessa
+       scala z e il desk dopo la rail nel DOM, arrivare a fondo pagina
+       significava coprire i pulsanti: il tocco apriva il pannello e non
+       cambiava modulo. Il desk resta un overlay sulla mappa, non sulla
+       navigazione. */
+    bottom: calc(var(--ws-rail-h, 56px) + env(safe-area-inset-bottom, 0px));
     top: auto;
     height: min(70dvh, 600px);
-    max-height: calc(100dvh - var(--ws-hud-h, 56px));
+    /* L'altezza massima si misura sullo spazio davvero libero: viewport meno
+       HUD e meno rail (più il safe area inferiore su iPhone). */
+    max-height: calc(100dvh - var(--ws-hud-h, 56px) - var(--ws-rail-h, 56px) - env(safe-area-inset-bottom, 0px));
     border-radius: var(--ws-radius-panel) var(--ws-radius-panel) 0 0;
     border-left: 0;
     border-top: 1px solid var(--ws-surface-command-raised);
@@ -1178,7 +1191,7 @@
   }
 
   .game-shell.desk-maximized .game-shell-desk {
-    height: calc(100dvh - var(--ws-hud-h, 56px));
+    height: calc(100dvh - var(--ws-hud-h, 56px) - var(--ws-rail-h, 56px) - env(safe-area-inset-bottom, 0px));
   }
 }
 

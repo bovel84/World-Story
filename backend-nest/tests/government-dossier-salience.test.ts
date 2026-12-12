@@ -92,6 +92,18 @@ describe('Government dossier salience — pure evidence, not normal bookkeeping'
     expect(agenda.voices[0].paths.every(p => /se |potrebbe|proposta/i.test(p.expected))).toBe(true);
   });
 
+  it('la soglia di revisione della prontezza è «sotto il 50%»: a 50 esatto nessun allarme, a 49 sì', () => {
+    // Il testo della voce dice «sotto la soglia operativa di revisione del
+    // 50%»: 50 non è sotto la soglia, quindi non è una crisi.
+    expect(ids(withContext({ readinessPct: 50 }))).toEqual([]);
+    const agenda = buildAgenda(withContext({ readinessPct: 49 }));
+    expect(agenda.voices.map(v => v.id)).toEqual(['defence_condition']);
+    const voice = agenda.voices[0];
+    expect(voice.because).toContain('49');
+    expect(voice.because).toContain('sotto la soglia operativa di revisione del 50%');
+    expect(voice.figures.some(f => f.label === 'Prontezza' && f.value === '49')).toBe(true);
+  });
+
   it('ERI2000-like explicit war and readiness35 mobilization lead to distinct priorities, not identity rules', () => {
     const war = buildAgenda(withContext({ activeConflicts: 1, hostileRelations: 1 })).voices[0];
     const readiness = buildAgenda({ ...normal, defence: { ...normal.defence!, mobilized: 50_000 }, salience: { readinessPct: 35 } }).voices[0];

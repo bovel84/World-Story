@@ -20,10 +20,19 @@ import type { Game } from '../types';
 import type { TemporalScar } from '../components/Map/TemporalScarLayer';
 import type { PlaybackReaderState } from '../components/Game/SimulationEventReader';
 import { useGameStore, useUIStore } from '../stores';
+import {
+  clearPausedRun,
+  completionAppliesToGame,
+  isClosedSimulationRunStatus,
+  pauseMatchesRun,
+} from './pausedSimulation';
 
 export interface RunCompletionOutcome {
   type: string;
   simulationId: string;
+  /** Partita in cui il run è stato chiuso. Obbligatoria: un esito senza
+   *  identità esatta non applica alcun effetto. */
+  gameId: string;
   actions?: any[];
   newDate: string;
   newTurn: number;
@@ -53,6 +62,9 @@ export function useSimulationPlayback(): SimulationPlayback {
   const [pausedReader, setPausedReader] = useState<PlaybackReaderState | null>(null);
   const [temporalScars, setTemporalScars] = useState<TemporalScar[]>([]);
   const scarTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  // Fence delle GET di ripristino: una richiesta partita prima di un terminale
+  // non può riaprire il lettore né resuscitare una pausa già chiusa.
+  const restoreRequestRef = useRef(0);
 
   const applyCheckpointRegions = (changedRegions: any[] | undefined) => {
     if (!changedRegions?.length) return;
@@ -100,6 +112,13 @@ export function useSimulationPlayback(): SimulationPlayback {
   /** Il run scaglionato è chiuso: finalizza cronaca, data e turno con gli
    * stessi percorsi di actions_processed/world_advanced. */
   const applyRunCompletion = async (outcome: RunCompletionOutcome) => {
+    // Fence esatto PRIMA di ogni effetto: un esito di un'altra partita non
+    // svuota questo lettore, non scrive nella cronaca aperta, non invalida i
+    // ripristini in volo e non pubblica la sua data/turno.
+    if (!completionAppliesToGame(useGameStore.getState().currentGame, outcome.gameId)) return;
+    // Da qui in poi ogni ripristino in volo è superato: il run non è più in
+    // pausa, quindi non deve tornare a chiedere una decisione.
+    restoreRequestRef.current += 1;
     setPausedReader(null);
     for (const action of outcome.actions || []) {
       if (action.result) {
@@ -125,21 +144,46 @@ export function useSimulationPlayback(): SimulationPlayback {
         periodEnd: outcome.result.periodEnd,
       });
     }
-    setCurrentGame(prev => prev ? { ...prev, currentTurn: outcome.newTurn, currentDate: outcome.newDate } : prev);
+    // Data, turno e pausa si aggiornano nello stesso commit: la pausa del run
+    // appena chiuso sparisce, una pausa di un altro run (o di un'altra
+    // partita) resta intatta e continua a possedere il turno.
+    setCurrentGame(prev => {
+      if (!prev) return prev;
+      if (prev.id !== outcome.gameId) return prev;
+      const closedPause = pauseMatchesRun(prev, outcome.gameId, outcome.simulationId);
+      return {
+        ...prev,
+        currentTurn: outcome.newTurn,
+        currentDate: outcome.newDate,
+        ...(closedPause ? { pausedSimulation: null } : {}),
+      };
+    });
   };
 
   /** Dopo refresh o ripristino, un run in pausa riapre il lettore al suo
    * checkpoint: il playback scaglionato è durevole (§9.2). */
   const restorePausedReader = async (game: Game) => {
-    const paused = (game as any).pausedSimulation;
+    const paused = game.pausedSimulation;
+    // Ogni chiamata è una generazione: solo l'ultima può pubblicare il lettore.
+    const requestId = ++restoreRequestRef.current;
     if (!paused?.simulationId) {
       setPausedReader(null);
       return;
     }
+    // Il fence vale per **entrambe** le uscite (risposta ed errore): una GET
+    // partita prima del terminale non appartiene più a questa partita.
+    const isCurrentRequest = () => requestId === restoreRequestRef.current
+      && completionAppliesToGame(useGameStore.getState().currentGame, game.id);
     try {
       const run = await gameApi.getSimulationRun(game.id, paused.simulationId);
+      if (!isCurrentRequest()) return;
+      const liveGame = useGameStore.getState().currentGame;
+      if (!liveGame || liveGame.id !== game.id) return;
+      const stillPaused = pauseMatchesRun(liveGame, game.id, paused.simulationId);
       const lastEvent = run.events?.[run.events.length - 1];
       if (run.awaitingNext && lastEvent) {
+        // Un run più nuovo può possedere il turno: la pausa vera resta sua.
+        if (!stillPaused) return;
         setPausedReader({
           simulationId: paused.simulationId,
           event: {
@@ -158,11 +202,20 @@ export function useSimulationPlayback(): SimulationPlayback {
             detail: event.detail, source: event.source,
           })),
         });
-      } else {
-        setPausedReader(null);
+        return;
+      }
+      // Il server ha chiuso il run (terminale perso): chiudere il lettore non
+      // basta, la pausa esatta va azzerata, altrimenti il salto successivo è
+      // rifiutato per sempre prima della POST. Solo un'identità confermata dal
+      // server (stato terminale del run) autorizza l'azzeramento.
+      if (stillPaused) setPausedReader(null);
+      if (isClosedSimulationRunStatus(run.run?.status)) {
+        clearPausedRun(game.id, paused.simulationId);
       }
     } catch (e) {
       console.warn('[App] Impossibile ricostruire il run in pausa:', e);
+      // Un errore di una GET superata non chiude il lettore del run corrente.
+      if (!isCurrentRequest()) return;
       setPausedReader(null);
     }
   };
@@ -180,6 +233,7 @@ export function useSimulationPlayback(): SimulationPlayback {
   /** «Continua»: autorizza il checkpoint per-evento successivo del run sospeso. */
   const handleContinueNext = async () => {
     if (!currentGame || !pausedReader || loading) return;
+    const gameId = currentGame.id;
     setLoading(true);
     try {
       const result = await gameApi.continueSimulation(currentGame.id, pausedReader.simulationId);
@@ -204,7 +258,7 @@ export function useSimulationPlayback(): SimulationPlayback {
         applyCheckpointRegions(result.changedRegions);
       } else {
         // run_completed / paused_budget / intervened: il salto è chiuso.
-        await applyRunCompletion(result);
+        await applyRunCompletion({ ...result, gameId });
       }
       // La coda autorevole dopo ogni decisione del lettore (G14/G15).
       const authoritativeQueue = await gameApi.getPendingActions(currentGame.id);
@@ -219,6 +273,7 @@ export function useSimulationPlayback(): SimulationPlayback {
   /** «Intervieni qui»: chiude il salto al checkpoint mostrato (§9.3). */
   const handleInterveneHere = async () => {
     if (!currentGame || !pausedReader || loading) return;
+    const gameId = currentGame.id;
     setLoading(true);
     try {
       const result = await gameApi.intervene(currentGame.id, pausedReader.simulationId,
@@ -226,7 +281,17 @@ export function useSimulationPlayback(): SimulationPlayback {
           ? { eventId: pausedReader.event.id, revision: pausedReader.revision }
           : undefined);
       if (result.intervened) {
-        await applyRunCompletion(result as any);
+        // Intervieni chiude lo stesso run del lettore: la pausa corrispondente
+        // va rimossa anche quando la risposta non ripete l'identificativo.
+        await applyRunCompletion({
+          type: result.type || 'intervened',
+          simulationId: result.simulationId || pausedReader.simulationId,
+          gameId,
+          actions: result.actions,
+          result: result.result,
+          newDate: result.newDate ?? result.result?.periodEnd ?? currentGame.currentDate ?? '',
+          newTurn: result.newTurn ?? currentGame.currentTurn,
+        });
         useUIStore.getState().openModule('orders');
       } else {
         setPausedReader(null);

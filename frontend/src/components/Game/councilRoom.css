@@ -80,7 +80,13 @@
 .council-board-section p { margin: 5px 0; }
 .council-board-question > p { font-size: 17px; font-weight: 500; }
 .council-board-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
-.council-board-measure { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; padding: 0 0 12px; border-bottom: 1px solid #cbd7de; }
+/* P0.2 — La colonna del valore era `auto`, quindi larga quanto il suo
+   contenuto: un valore in prosa (come lo scrive un ministro) si prendeva tutta
+   la riga e la colonna dell'articolo restava a larghezza zero — una lettera per
+   riga a ogni larghezza. `fit-content(55%)` tiene la misura naturale finché il
+   valore è breve e la limita a poco più di metà riga quando è lungo: l'articolo
+   conserva sempre il resto della riga e va a capo normalmente. */
+.council-board-measure { display: grid; grid-template-columns: minmax(0, 1fr) fit-content(55%); gap: 3px 12px; padding: 0 0 12px; border-bottom: 1px solid #cbd7de; }
 .council-board-measure-label { font-weight: 600; }
 .council-board-measure-value { font-variant-numeric: tabular-nums; font-weight: 700; }
 .council-board-measure-status, .council-board-provenance { font-size: 11px; color: #526a7b; }
@@ -366,6 +372,9 @@
 .government-roster-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
 .government-roster .government-roster-seat { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 46px; padding: 8px 10px; border: 1px solid #2c4254; border-radius: 6px; background: #10202e; color: #e8eef4; font: 600 13px/1.3 system-ui, sans-serif; cursor: pointer; text-align: left; }
 .government-roster-state { font: 500 11px/1.2 system-ui, sans-serif; color: #9fb2c4; }
+/* P1 — la posizione del ministro: più defilata dello stato e libera di
+   andare a capo dentro la sedia (a 390 px la riga non deve allargare il desk). */
+.government-roster-stance { display: block; max-width: 100%; font: 400 11px/1.3 system-ui, sans-serif; color: #8298ab; white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 767px), (max-width: 950px) and (max-height: 500px) {
   .government-office-bar { padding: max(6px, env(safe-area-inset-top)) 16px 8px; }
   .government-advisor { margin: 12px 16px; }
@@ -519,7 +528,7 @@
 .government-office.council-office :is(.advisor-focus-kind, .advisor-situation-deepen) {
   color: #315e4a;
 }
-.government-office.council-office :is(.advisor-situations-subheading, .advisor-question-ministers, .government-roster-state, .advisor-archive summary, .advisor-archive h4) {
+.government-office.council-office :is(.advisor-situations-subheading, .advisor-question-ministers, .government-roster-state, .government-roster-stance, .advisor-archive summary, .advisor-archive h4) {
   color: #566b60;
 }
 .government-office.council-office :is(.advisor-situation-card, .advisor-question-card, .government-roster-seat) {
@@ -943,3 +952,27 @@
   .council-room-board .act-draft-text { padding: 11px; font-size: 14px; }
   .council-room-board .consequence-board { padding: 10px; }
 }
+
+/* Task D2 — gli stati del Registro vengono dalle prove, non dalla sparizione. */
+.order-register-state {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border: 1px solid #b9cdb9;
+  border-radius: 12px;
+  background: #edf2e9;
+  color: #315e46;
+  font: 600 11px/1.6 system-ui, sans-serif;
+  white-space: nowrap;
+}
+.order-register-state-applied { border-color: #52816a; background: #e2eee2; color: #2e6346; }
+.order-register-state-skipped { border-color: #d9a58f; background: #fff2e7; color: #8c372f; }
+.order-register-state-unknown { border-color: #c9a46c; background: #fff0d5; color: #755224; }
+.order-register-receipt { margin: 4px 0 0; font: 400 12px/1.5 system-ui, sans-serif; color: #536a59; }
+.order-register-receipt p { margin: 1px 0; }
+.order-register-evidence { margin-top: 14px; padding-top: 10px; border-top: 1px dashed #c5d2c1; }
+.order-register-evidence-title { margin: 0; font: 700 12px/1.4 system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: #284534; }
+.order-register-evidence-note { margin: 4px 0 8px; font: 400 12px/1.5 system-ui, sans-serif; color: #536a59; }
+.government-office.council-office .order-register-receipt,
+.government-office.council-office .order-register-evidence-note { color: #536a59 !important; }
+.government-office.council-office .order-register-evidence-title { color: #284534 !important; }

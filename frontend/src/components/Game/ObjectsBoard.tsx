@@ -23,6 +23,9 @@ import {
   primaryProblem, sectorCards, sectionsOf, statusTone, type SectorCard,
 } from './operationalObjects';
 import { ActionImpact, UnitActionPanel, UNIT_ACTIONS, isOrderAction } from './UnitActionPanel';
+import { AirArmPanel } from './AirArmPanel';
+import { airArmView } from './airArm';
+import { formatNumber } from '../../utils/format';
 
 const tone = (value: string) => `tone-${value}`;
 
@@ -232,6 +235,9 @@ export function ObjectsBoard({ arsenal, onPreviewFormation, onRaiseFormation, on
   const [sector, setSector] = React.useState<string | null>(null);
   const [action, setAction] = React.useState<{ armyId: string | null; preview: FormationImpactPayload | null } | null>(null);
   const picture = arsenal.objects;
+  // Task F2 — l'Aeronautica è una scheda del modulo Forze: legge lo stesso
+  // payload dell'arsenale, senza chiamate nuove e senza scrivere nulla.
+  const air = airArmView(arsenal);
   const cards = sectorCards(picture, {
     capacityTotal: arsenal.industrialCapacity.total,
     capacityUsed: arsenal.industrialCapacity.used,
@@ -241,8 +247,22 @@ export function ObjectsBoard({ arsenal, onPreviewFormation, onRaiseFormation, on
     factories: arsenal.capacity.factories,
     ports: arsenal.capacity.ports,
     universities: arsenal.capacity.universities,
+    air,
   });
   const card = cards.find(item => item.id === sector) ?? null;
+  // P1 Forze: «524 linee tutte libere» non è «industria al 0%». La frase del
+  // riepilogo usa la riconciliazione del motore; il payload vecchio ricade
+  // sulla vecchia lettura senza inventare nulla.
+  const industry = picture.reconciliation?.industry ?? null;
+  const industryLine = industry
+    ? industry.blocked
+      ? 'produzione bloccata'
+      : industry.usedLines === 0 && industry.totalLines > 0
+        ? `${formatNumber(industry.freeLines)} linee libere su ${formatNumber(industry.totalLines)} · industria inattiva, non spenta`
+        : `industria al ${formatNumber(industry.utilizationPct)}%`
+    : arsenal.industrialCapacity.blocked
+      ? 'produzione bloccata'
+      : `industria al ${Math.round(arsenal.industrialCapacity.utilizationPct)}%`;
 
   const preview = async (armyId: string | null) => {
     if (!onPreviewFormation) return;
@@ -258,7 +278,9 @@ export function ObjectsBoard({ arsenal, onPreviewFormation, onRaiseFormation, on
   // Livello B: la gerarchia — schieramento → armate → reparti, flotte → navi.
   // I «capi» sono gli oggetti senza padre dentro il settore; i figli si seguono
   // nel quadro completo (un reparto vive sotto la sua armata).
-  const members = card ? picture.objects.filter(object => card.objectIds.includes(object.id)) : [];
+  const members = card && card.id !== 'aeronautica'
+    ? picture.objects.filter(object => card.objectIds.includes(object.id))
+    : [];
   const roots = members.filter(object => !object.parentId || !members.some(other => other.id === object.parentId));
 
   /** Un ramo della gerarchia: padre, poi figli (fino a tre livelli). */
@@ -285,9 +307,7 @@ export function ObjectsBoard({ arsenal, onPreviewFormation, onRaiseFormation, on
   return (
     <div className="obj-board">
       <p className="obj-intro">
-        {arsenal.epochLabel} · {picture.objects.length} oggetti · {arsenal.industrialCapacity.blocked
-          ? 'produzione bloccata'
-          : `industria al ${Math.round(arsenal.industrialCapacity.utilizationPct)}%`}
+        {arsenal.epochLabel} · {picture.objects.length} oggetti · {industryLine}
       </p>
 
       {!card && (
@@ -310,10 +330,14 @@ export function ObjectsBoard({ arsenal, onPreviewFormation, onRaiseFormation, on
               <div key={fact.label}><dt>{fact.label}</dt><dd>{fact.value}</dd></div>
             ))}
           </dl>
-          <div className="obj-list">
-            {roots.map(object => renderBranch(object, 0))}
-            {roots.length === 0 && <p className="obj-empty">Nessun oggetto in questo settore.</p>}
-          </div>
+          {card.id === 'aeronautica' ? (
+            <AirArmPanel view={air} />
+          ) : (
+            <div className="obj-list">
+              {roots.map(object => renderBranch(object, 0))}
+              {roots.length === 0 && <p className="obj-empty">Nessun oggetto in questo settore.</p>}
+            </div>
+          )}
         </div>
       )}
 

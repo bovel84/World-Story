@@ -1,0 +1,41 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": "."
+  },
+  "include": [
+    "src/**/*",
+    "tests/advisor-opening-stable.test.ts",
+    "tests/bootstrap-failed-date.test.ts",
+    "tests/bootstrap-queue.test.ts",
+    "tests/bootstrap-reasoning-budget.test.ts",
+    "tests/council-proposal-journal.test.ts",
+    "tests/council-proposals-retirement.test.ts",
+    "tests/council-proposals-routes.test.ts",
+    "tests/council-treasury-act.repository.test.ts",
+    "tests/country-initial-forces.test.ts",
+    "tests/country-profile-provenance.test.ts",
+    "tests/coverage-months-format.test.ts",
+    "tests/derived-infrastructure-legacy.test.ts",
+    "tests/food-magnitude-alarm.test.ts",
+    "tests/food-signal-production.test.ts",
+    "tests/helpers/politicalAdvisorFixture.ts",
+    "tests/infrastructure-unregistered.test.ts",
+    "tests/initial-military-supply.test.ts",
+    "tests/legacy-treasury-snapshot.test.ts",
+    "tests/military-p4-npc-units.test.ts",
+    "tests/military-stock-override.test.ts",
+    "tests/npc-initial-depot-bootstrap.test.ts",
+    "tests/npc-initial-estimate-service.test.ts",
+    "tests/npc-initial-profiles.test.ts",
+    "tests/pax-briefing-engine.test.ts",
+    "tests/pax-briefing-schema.test.ts",
+    "tests/pax-briefing-store.test.ts",
+    "tests/pax-briefing.test.ts",
+    "tests/preset-governments.test.ts",
+    "tests/treasury-act-execution.test.ts",
+    "tests/treasury-debt-retirement.test.ts",
+    "tests/verified-world-changes.test.ts"
+  ]
+}

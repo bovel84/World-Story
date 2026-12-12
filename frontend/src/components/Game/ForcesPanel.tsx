@@ -21,6 +21,7 @@
  * ordini) sono anche nel `ProvinceInspector` sulla mappa.
  */
 import type { ArsenalResponse, FormationImpactPayload, UnitActionImpactPayload, UnitActionRequest, UnitOrderImpactPayload, UnitOrderRequest } from '../../services/api';
+import { ForzeClosure } from './ForzeClosure';
 import { ObjectsBoard } from './ObjectsBoard';
 import { EmptyState } from './NationDock/widgets';
 import { countTroubledUnits } from './operationalObjects';
@@ -64,6 +65,8 @@ export function ForcesPanel({
           Ogni cifra e ogni azione sono del motore; qui si legge e si decide.
         </p>
       </header>
+
+      <ForzeClosure picture={objects} />
 
       {objects && arsenal ? (
         <ObjectsBoard

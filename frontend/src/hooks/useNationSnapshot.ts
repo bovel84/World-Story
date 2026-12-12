@@ -105,6 +105,13 @@ export interface NationSnapshot {
   /** Dossier Nazionale — baseline canonica del Turno 0 (sola lettura). */
   nationalInitialProfile: CountryInitialProfilePayload | null;
   setNationalInitialProfile: React.Dispatch<React.SetStateAction<CountryInitialProfilePayload | null>>;
+  /**
+   * Dossier Nazionale — la baseline **verificata**: la riga di
+   * `national_account_history` scritta dal bootstrap al giorno Mondo, turno 1.
+   * `null` per un salvataggio legacy: in quel caso resta il profilo stimato.
+   */
+  nationalOpeningSnapshot: NationalHistoryEntry | null;
+  setNationalOpeningSnapshot: React.Dispatch<React.SetStateAction<NationalHistoryEntry | null>>;
   nationalArms: NationalArms | null;
   setNationalArms: React.Dispatch<React.SetStateAction<NationalArms | null>>;
   nationalGovernment: GovernmentSnapshot | null;
@@ -206,6 +213,7 @@ export function useNationSnapshot({
   const [nationalHistory, setNationalHistory] = useState<NationalHistoryEntry[]>([]);
   const [nationalResources, setNationalResources] = useState<NationalResources>(null);
   const [nationalInitialProfile, setNationalInitialProfile] = useState<CountryInitialProfilePayload | null>(null);
+  const [nationalOpeningSnapshot, setNationalOpeningSnapshot] = useState<NationalHistoryEntry | null>(null);
   const [nationalArms, setNationalArms] = useState<NationalArms | null>(null);
   const [nationalGovernment, setNationalGovernment] = useState<GovernmentSnapshot | null>(null);
   const [nationalFiscalPolicy, setNationalFiscalPolicy] = useState<FiscalPolicyInfo | null>(null);
@@ -262,6 +270,7 @@ export function useNationSnapshot({
     setNationalHistory([]);
     setNationalResources(null);
     setNationalInitialProfile(null);
+    setNationalOpeningSnapshot(null);
     setNationalArms(null);
     setNationalGovernment(null);
     setNationalFiscalPolicy(null);
@@ -417,16 +426,20 @@ export function useNationSnapshot({
     setGovernmentVoices(null);
     setGovernmentVoicesError(null);
     let cancelled = false;
+    // Fence della lettura: una risposta partita in un turno/ramo precedente non
+    // pubblica la sua fotografia dentro quello corrente.
+    const epoch = snapshotEpoch.current;
     // Il conto nazionale è disponibile anche nei giochi legacy; le decisioni
     // mandato appartengono invece solo al percorso strict e un 409 significa
     // semplicemente «nessuna decisione applicabile», non un errore del dossier.
     gameApi.nationalState(gameId)
       .then((national) => {
-        if (!cancelled) {
+        if (!cancelled && epoch === snapshotEpoch.current) {
           setNationalAccounts(national.accounts || {});
           setNationalHistory(national.history || []);
           setNationalResources(normalizeResources(national.resources));
           setNationalInitialProfile(national.initialProfile ?? null);
+          setNationalOpeningSnapshot(national.openingSnapshot ?? null);
           setNationalGovernment(national.government ?? null);
           setNationalFiscalPolicy(national.fiscalPolicy ?? null);
           setNationalCrisis(national.crisis ?? null);
@@ -461,11 +474,16 @@ export function useNationSnapshot({
 
   const acknowledgeMandateDecision = useCallback(async (mandateId: string, kind: string) => {
     if (!gameId) return;
+    const epoch = snapshotEpoch.current;
     try {
       await gameApi.acknowledgeMandateDecision(gameId, mandateId, kind);
+      // Il promemoria appartiene al turno/ramo in cui è stato chiesto: una
+      // risposta che arriva dopo un cambio non deve aggiornare né avvisare.
+      if (epoch !== snapshotEpoch.current) return;
       setMandateDecisions((previous) => previous.filter((item) => !(item.mandateId === mandateId && item.kind === kind)));
       notify('Promemoria del mandato registrato.', 'success');
     } catch (error) {
+      if (epoch !== snapshotEpoch.current) return;
       console.error('[App] Impossibile registrare la decisione mandato:', error);
       notify('Impossibile registrare il promemoria del mandato.', 'error');
     }
@@ -481,12 +499,15 @@ export function useNationSnapshot({
     const requestKey = `${gameId}:${currentTurn ?? 0}:${currentDate ?? ''}:${worldRevision ?? 0}:${headBranchId ?? ''}`;
     if (governmentVoicesRequestedRef.current === requestKey) return;
     governmentVoicesRequestedRef.current = requestKey;
+    const epoch = snapshotEpoch.current;
     setGovernmentVoicesLoading(true);
     setGovernmentVoicesError(null);
     try {
       const voices = await gameApi.governmentVoices(gameId);
+      if (epoch !== snapshotEpoch.current) return;
       setGovernmentVoices(voices);
     } catch (error) {
+      if (epoch !== snapshotEpoch.current) return;
       console.warn('[App] Impossibile far parlare il consiglio:', error);
       setGovernmentVoicesError('Il consiglio non ha risposto: restano le richieste ufficiali.');
     } finally {
@@ -497,8 +518,14 @@ export function useNationSnapshot({
   // Costruisci o importa equipaggiamento: aggiorna arsenale e scorte.
   const procureEquipment = useCallback(async (mode: 'build' | 'buy', equipmentId: string, quantity = 1) => {
     if (!gameId) return;
+    const epoch = snapshotEpoch.current;
     try {
       const result = await gameApi.procure(gameId, mode, equipmentId, quantity);
+      // Il motore ha già applicato la mutazione; la notifica e la fotografia
+      // pubblicata appartengono però al turno/ramo che ha inviato la richiesta.
+      // Se nel frattempo è cambiato, non si annuncia un esito vecchio né si
+      // sovrascrive lo snapshot nuovo con il reload di quello precedente.
+      if (epoch !== snapshotEpoch.current) return;
       if (result.complete) {
         notify(`Importati ${result.quantity} × ${result.name}.`, 'success');
       } else {
@@ -511,12 +538,15 @@ export function useNationSnapshot({
         gameApi.arsenal(gameId),
         gameApi.nationalState(gameId),
       ]);
+      if (epoch !== snapshotEpoch.current) return;
       setNationalArms(arms);
       setNationalResources(normalizeResources(national.resources));
       setNationalInitialProfile(national.initialProfile ?? null);
+      setNationalOpeningSnapshot(national.openingSnapshot ?? null);
       setNationalAccounts(national.accounts || {});
       setNationalGovernment(national.government ?? null);
     } catch (error: any) {
+      if (epoch !== snapshotEpoch.current) return;
       console.error('[App] Procurement fallito:', error);
       const message = String(error?.message || '');
       const reason = message.includes('credit_exhausted') ? 'Cassa e credito insufficienti: debito al limite.'
@@ -539,8 +569,10 @@ export function useNationSnapshot({
 
   const raiseFormation = useCallback(async (options: FormationOptions = {}) => {
     if (!gameId) return;
+    const epoch = snapshotEpoch.current;
     try {
       const result = await gameApi.raiseFormation(gameId, options);
+      if (epoch !== snapshotEpoch.current) return;
       notify(
         `${result.formations > 1 ? `${result.formations} reparti` : result.name} in linea${result.regionName ? ` a ${result.regionName}` : ''}: ${result.spentMln >= 1000 ? `${(result.spentMln / 1000).toFixed(3)} mld` : `${Math.round(result.spentMln)} mln`} di materiale.`,
         'success',
@@ -553,12 +585,15 @@ export function useNationSnapshot({
         gameApi.nationalState(gameId),
         refreshMilitaryState(),
       ]);
+      if (epoch !== snapshotEpoch.current) return;
       setNationalArms(arms);
       setNationalResources(normalizeResources(national.resources));
       setNationalInitialProfile(national.initialProfile ?? null);
+      setNationalOpeningSnapshot(national.openingSnapshot ?? null);
       setNationalAccounts(national.accounts || {});
       setNationalGovernment(national.government ?? null);
     } catch (error: any) {
+      if (epoch !== snapshotEpoch.current) return;
       console.error('[App] Formazione reparto fallita:', error);
       const message = String(error?.message || '');
       const reason = message.includes('formation_blocked')
@@ -598,10 +633,12 @@ export function useNationSnapshot({
       setNationalArms(arms);
       setNationalResources(normalizeResources(national.resources));
       setNationalInitialProfile(national.initialProfile ?? null);
+      setNationalOpeningSnapshot(national.openingSnapshot ?? null);
       setNationalAccounts(national.accounts || {});
       setNationalGovernment(national.government ?? null);
       return result;
     } catch (error: any) {
+      if (epoch !== snapshotEpoch.current) throw error;
       console.error('[App] Ordine del reparto fallito:', error);
       const message = String(error?.message || '');
       const reason = message.includes('front_unknown')
@@ -636,10 +673,12 @@ export function useNationSnapshot({
       setNationalArms(arms);
       setNationalResources(normalizeResources(national.resources));
       setNationalInitialProfile(national.initialProfile ?? null);
+      setNationalOpeningSnapshot(national.openingSnapshot ?? null);
       setNationalAccounts(national.accounts || {});
       setNationalGovernment(national.government ?? null);
       return result;
     } catch (error: any) {
+      if (epoch !== snapshotEpoch.current) throw error;
       console.error('[App] Azione sul reparto fallita:', error);
       const message = String(error?.message || '');
       const reason = message.includes('unit_unknown')
@@ -657,17 +696,22 @@ export function useNationSnapshot({
   // Vendi o compra una risorsa naturale sul mercato: denaro ↔ magazzino.
   const tradeNaturalResource = useCallback(async (mode: 'sell' | 'buy', resourceId: string, quantity: number) => {
     if (!gameId) return;
+    const epoch = snapshotEpoch.current;
     try {
       const result = await gameApi.tradeResource(gameId, mode, resourceId, quantity);
+      if (epoch !== snapshotEpoch.current) return;
       notify(
         `${mode === 'sell' ? 'Vendute' : 'Comprate'} ${result.quantity} unità di ${result.quote.label} per ${result.total} mld.`,
         'success',
       );
       const national = await gameApi.nationalState(gameId);
+      if (epoch !== snapshotEpoch.current) return;
       setNationalResources(normalizeResources(national.resources));
       setNationalInitialProfile(national.initialProfile ?? null);
+      setNationalOpeningSnapshot(national.openingSnapshot ?? null);
       setNationalGovernment(national.government ?? null);
     } catch (error: any) {
+      if (epoch !== snapshotEpoch.current) return;
       console.error('[App] Scambio risorsa fallito:', error);
       const message = String(error?.message || '');
       const reason = message.includes('insufficient_stockpile') ? 'Magazzino insufficiente per vendere.'
@@ -682,18 +726,23 @@ export function useNationSnapshot({
   // La nazione fa debito: emette titoli per cassa, con interessi e scadenza.
   const borrowSovereignDebt = useCallback(async (amountMld: number, termYears: number) => {
     if (!gameId) return;
+    const epoch = snapshotEpoch.current;
     try {
       const result = await gameApi.borrowDebt(gameId, amountMld, termYears);
+      if (epoch !== snapshotEpoch.current) return;
       notify(
         `Emessi ${result.tranche.principal.toFixed(2)} mld al ${result.tranche.annualRatePct}% a ${termYears} anni: cassa in aumento, interessi ${result.annualInterest.toFixed(2)} mld/anno.`,
         'success',
       );
       const national = await gameApi.nationalState(gameId);
+      if (epoch !== snapshotEpoch.current) return;
       setNationalResources(normalizeResources(national.resources));
       setNationalInitialProfile(national.initialProfile ?? null);
+      setNationalOpeningSnapshot(national.openingSnapshot ?? null);
       setNationalAccounts(national.accounts || {});
       setNationalGovernment(national.government ?? null);
     } catch (error: any) {
+      if (epoch !== snapshotEpoch.current) return;
       console.error('[App] Emissione di debito fallita:', error);
       const message = String(error?.message || '');
       const reason = message.includes('credit_exhausted') ? 'Tetto di credito raggiunto: il mercato non presta oltre.'
@@ -708,16 +757,22 @@ export function useNationSnapshot({
   // un costo politico transitorio (modificatore che poi decade).
   const setFiscalPolicy = useCallback(async (taxRatePct: number) => {
     if (!gameId) return;
+    const epoch = snapshotEpoch.current;
     setFiscalPolicyBusy(true);
     try {
       const result = await gameApi.setFiscalPolicy(gameId, taxRatePct);
+      if (epoch !== snapshotEpoch.current) return;
       setNationalFiscalPolicy(result.policy);
       notify(result.note, 'success');
       const national = await gameApi.nationalState(gameId);
+      if (epoch !== snapshotEpoch.current) return;
       setNationalAccounts(national.accounts || {});
+      setNationalInitialProfile(national.initialProfile ?? null);
+      setNationalOpeningSnapshot(national.openingSnapshot ?? null);
       setNationalGovernment(national.government ?? null);
       setNationalFiscalPolicy(national.fiscalPolicy ?? result.policy);
     } catch (error: any) {
+      if (epoch !== snapshotEpoch.current) return;
       console.error('[App] Cambio della politica fiscale fallito:', error);
       notify('Modifica della pressione fiscale non riuscita.', 'error');
     } finally {
@@ -729,9 +784,11 @@ export function useNationSnapshot({
   // motore; poi si rilegge lo stato per allineare dossier e conti.
   const resolvePressure = useCallback(async (pressureId: string, optionId: string) => {
     if (!gameId) return;
+    const epoch = snapshotEpoch.current;
     setPressureBusy(true);
     try {
       const result = await gameApi.resolvePeacetimePressure(gameId, pressureId, optionId);
+      if (epoch !== snapshotEpoch.current) return;
       notify(result.effect?.note || 'Sfida affrontata.', 'success');
       setNationalPressures((previous) => previous.filter((item) => item.id !== pressureId));
       setRecentPressures((previous) => [result.pressure, ...previous].slice(0, 6));
@@ -739,13 +796,16 @@ export function useNationSnapshot({
         gameApi.nationalState(gameId),
         gameApi.peacetimePressures(gameId),
       ]);
+      if (epoch !== snapshotEpoch.current) return;
       setNationalAccounts(national.accounts || {});
       setNationalGovernment(national.government ?? null);
       setNationalResources(normalizeResources(national.resources));
       setNationalInitialProfile(national.initialProfile ?? null);
+      setNationalOpeningSnapshot(national.openingSnapshot ?? null);
       setNationalPressures(pressures.pressures || []);
       setRecentPressures(pressures.recent || []);
     } catch (error: any) {
+      if (epoch !== snapshotEpoch.current) return;
       console.error('[App] Risposta alla sfida fallita:', error);
       notify(String(error?.message || 'Non è stato possibile rispondere alla sfida.'), 'error');
     } finally {
@@ -758,6 +818,7 @@ export function useNationSnapshot({
     nationalHistory, setNationalHistory,
     nationalResources, setNationalResources,
     nationalInitialProfile, setNationalInitialProfile,
+    nationalOpeningSnapshot, setNationalOpeningSnapshot,
     nationalArms, setNationalArms,
     nationalGovernment, setNationalGovernment,
     nationalFiscalPolicy, setNationalFiscalPolicy,

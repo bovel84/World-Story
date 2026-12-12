@@ -31,6 +31,13 @@ import type { DiplomacyService } from './DiplomacyService';
 import type { OrderExecutionService } from './OrderExecutionService';
 import type { SessionStateStore } from './SessionStateStore';
 import type { ActionRecord, CompletedBatchResult, PausedBatchResult, PausedRunState, RegionState, TimelineEventRecord, TurnResultRecord } from '../game-session';
+import {
+  canonicalTreasuryActOutcomes,
+  describeExecutedTreasuryAct,
+  describeRejectedTreasuryAct,
+  describeRetainedTreasuryAct,
+  type TreasuryActCloseOutcome,
+} from '../repositories/council-treasury-act.repository';
 
 export interface PlaybackContext {
   gameId: string;
@@ -80,6 +87,22 @@ export interface PlaybackContext {
   getAdvisorUnchecked(...args: any[]): Promise<string>;
   refreshProjectProgress(asOfDate?: string): string[];
   settleOrderCosts(...args: any[]): any;
+  /**
+   * P1 Task C2b — atti tipizzati del Tesoro del lotto, in sola lettura: quelli
+   * con una firma già trascorsa sono eseguibili, gli altri si rimandano.
+   */
+  treasuryActBatch(
+    actionIds: readonly string[],
+    endDate: string,
+  ): { closableActionIds: string[]; retainedActionIds: string[] };
+  /** P1 C2b — esegue gli atti tipizzati dentro la transazione di chiusura. */
+  closeTreasuryActs(
+    actionIds: readonly string[],
+    endDate: string,
+    turn: number,
+  ): TreasuryActCloseOutcome;
+  /** P1 C2b — la cache RAM della scorta torna all'authority DB (rollback). */
+  invalidatePlayerStockCache(): void;
   reconcileAcceptedMoves(...args: any[]): any;
   /** ARMY-MOVE: motivazioni esplicite per i movimenti accettati non eseguiti. */
   movementNotices(...args: any[]): string[];
@@ -301,6 +324,7 @@ export class PlaybackService {
       const playerActionLinked = (state.completion.actionOutcomes || []).some((outcome: ActionOutcome) =>
         (outcome.status === 'accepted' || outcome.status === 'partial')
         && !!outcome.actionId && state.batchActionIds.includes(outcome.actionId)
+        && !this.ctx.orders.isTreasuryActAction(outcome.actionId)
         && outcome.eventHeadlines?.some(headline => headline.trim().toLocaleLowerCase('it') === eventKey));
       const reactionChatEffects = this.ctx.diplomacy.openSimulationChats(
         [...explicitStarts, ...this.ctx.reactionChatStarts([event], true)], {
@@ -544,13 +568,31 @@ export class PlaybackService {
     const linkedOutcomes = this.ctx.outcomesByActionId(
       queuedBatch, completion.actionOutcomes, completion.convertedActions,
     ) as Map<string, ActionOutcome>;
-    const settledActionIds = reason === 'diplomatic_contact'
-      ? state.batchActionIds.filter(id => {
-        const headlines = linkedOutcomes.get(id)?.eventHeadlines;
-        return !!headlines?.length
-          && headlines.every(headline => appliedHeadlines.has(this.ctx.publicText(headline)));
-      })
-      : state.batchActionIds;
+    // P1 Task C2b — atti tipizzati del Tesoro del lotto, in sola lettura: la
+    // regola (firma strettamente precedente alla data di chiusura) vive in
+    // `partitionTreasuryActs`. Solo la **chiusura** del run esegue: i
+    // checkpoint per-evento del playback non toccano la cassa.
+    const treasuryBatch = this.ctx.isStrictGame()
+      ? { closableActionIds: [] as string[], retainedActionIds: [] as string[] }
+      : this.ctx.treasuryActBatch(state.batchActionIds, finalDate);
+    const retainedTreasuryActionIds = new Set(treasuryBatch.retainedActionIds);
+    const settledActionIds = Array.from(new Set([
+      ...(reason === 'diplomatic_contact'
+        ? state.batchActionIds.filter(id => {
+          const headlines = linkedOutcomes.get(id)?.eventHeadlines;
+          return !!headlines?.length
+            && headlines.every(headline => appliedHeadlines.has(this.ctx.publicText(headline)));
+        })
+        : state.batchActionIds),
+      // Un atto tipizzato eseguibile è concluso dalla chiusura canonica anche
+      // se il provider non ha prodotto un esito per lui: il suo ordine va
+      // consumato con la ricevuta/rifiuto, non lasciato in coda per sempre.
+      ...treasuryBatch.closableActionIds,
+    ]))
+      // P1 Task C2b — un atto del Tesoro firmato alla data di chiusura non si
+      // liquida a zero giorni: l'atto e il suo ordine restano per il primo
+      // avanzamento che trascorre tempo. Il lotto eseguibile è già filtrato.
+      .filter(id => !retainedTreasuryActionIds.has(id));
     const settledIdSet = new Set(settledActionIds);
     const settledOutcomes = settledActionIds
       .map(id => linkedOutcomes.get(id))
@@ -559,22 +601,16 @@ export class PlaybackService {
       ? (completion.voided || []).filter((v: { action: string }) =>
         queuedBatch.some(action => settledIdSet.has(action.id) && action.text === v.action))
       : [...(completion.voided || [])];
-    // La cassa segue le scelte del giocatore: gli ordini che il run ha eseguito
-    // vengono regolati ora, prima che la cronaca li racconti. Chi non ha i
-    // soldi vede l'ordine annullato dal motore, non dal narratore.
     const orderTexts = new Map(settledActionIds
       .map(id => [id, this.ctx.orders.queue().find(action => action.id === id)?.text || ''] as const));
-    const orderCostSettlement = this.ctx.settleOrderCosts(settledOutcomes, settledActionIds, orderTexts);
-    for (const order of orderCostSettlement.unfunded) {
-      voided.push({ action: order.action, reason: order.reason });
-      this.ctx.broadcast('action_voided', {
-        turn: this.state.currentTurn,
-        action: this.ctx.publicText(order.action),
-        reason: order.reason,
-        polityName: this.ctx.publicPolityName(this.state.playerPolityId),
-      });
-    }
-    const voidedHeadlines = voided.map(v => `${this.ctx.publicPolityName(this.state.playerPolityId)} non attua la direttiva «${this.ctx.publicText(v.action)}»${v.reason ? `: ${this.ctx.publicText(v.reason)}` : '.'}`);
+
+    // P1 Task C2b — la cassa ordinaria si regola DENTRO la transazione canonica
+    // (come già faceva il turno ordinario): un errore successivo annulla anche
+    // l'addebito, invece di lasciare in RAM/DB una spesa di un run fallito.
+    let orderCostSettlement: { lines: string[]; unfunded: Array<{ actionId: string; action: string; reason: string }>; entries: OrderSettlementEntry[] } = {
+      lines: [], unfunded: [], entries: [],
+    };
+    let voidedHeadlines: string[] = [];
 
     // Gli effetti globali del record «complete» appartengono all'intero
     // periodo: si applicano soltanto quando la destinazione è raggiunta.
@@ -596,6 +632,18 @@ export class PlaybackService {
     // accettato) riporta il DB integro allo stato del checkpoint precedente.
     try {
     withCanonicalTransaction(() => {
+    // Cassa ordinaria: gli ordini eseguiti nel run vengono regolati qui (dentro
+    // il commit) prima della cronaca. Un atto tipizzato non entra mai in questa
+    // stima; chi non ha i soldi vede l'ordine annullato dal motore.
+    const settlementActionIds = settledActionIds
+      .filter(id => !this.ctx.orders.isTreasuryActAction(id));
+    const settlementOutcomes = settledOutcomes
+      .filter(outcome => !outcome.actionId || !this.ctx.orders.isTreasuryActAction(outcome.actionId));
+    orderCostSettlement = this.ctx.settleOrderCosts(settlementOutcomes, settlementActionIds, orderTexts);
+    for (const order of orderCostSettlement.unfunded) {
+      voided.push({ action: order.action, reason: order.reason });
+    }
+    voidedHeadlines = voided.map(v => `${this.ctx.publicPolityName(this.state.playerPolityId)} non attua la direttiva «${this.ctx.publicText(v.action)}»${v.reason ? `: ${this.ctx.publicText(v.reason)}` : '.'}`);
     if (destinationReached) {
       if (this.ctx.isStrictGame()) applyStagedStrictEffects(this.ctx.gameId, gameRepository.getHeadBranch(this.ctx.gameId)!, gameRepository.getWorldRevision(this.ctx.gameId), completion.effects || []);
       if (completion.worldChanges) this.ctx.applyWorldChanges(completion.worldChanges);
@@ -652,13 +700,47 @@ export class PlaybackService {
     // Anche a tempo invariato l'avanzamento dei progetti va rinfrescato: un
     // progetto non deve restare senza percentuale leggibile nel Dossier.
     bulletins.push(...this.ctx.refreshProjectProgress(finalDate));
+    // P1 Task C2b — la chiusura dell'atto tipizzato del Tesoro avviene QUI:
+    // dentro la transazione canonica del run, prima della pulizia della coda
+    // (l'ordine reale è ancora in `pending_actions`) e prima del checkpoint
+    // finale. Cassa, ricevuta e stato dell'atto entrano nello stesso commit del
+    // resto; un errore annulla tutto, cassa ordinaria compresa (regolata sopra
+    // dentro la stessa transazione).
+    const treasuryClose: TreasuryActCloseOutcome = this.ctx.isStrictGame()
+      ? { closed: [], retained: [], rejected: [] }
+      : this.ctx.closeTreasuryActs(treasuryBatch.closableActionIds, finalDate, state.jumpTurn);
+    bulletins.push(...treasuryClose.closed
+      .filter(act => !act.replayed)
+      .map(act => describeExecutedTreasuryAct(act.receipt)));
+    bulletins.push(...treasuryClose.rejected.map(act => describeRejectedTreasuryAct(act)));
+    bulletins.push(...treasuryClose.retained.map(act => describeRetainedTreasuryAct(act)));
+    // P1 Task C2b — un atto rimandato (firma senza giorno) non è concluso:
+    // l'ordine torna `pending/queued/not_started` in DB e in RAM **dentro** la
+    // stessa transazione, così il primo avanzamento che trascorre tempo lo
+    // ritrova invece di lasciarlo `processing` per sempre.
+    for (const act of treasuryClose.retained) retainedTreasuryActionIds.add(act.actionId);
+    if (retainedTreasuryActionIds.size > 0) {
+      for (const action of this.ctx.orders.queue()) {
+        if (!retainedTreasuryActionIds.has(action.id)) continue;
+        action.status = 'pending';
+        action.deliveryStatus = 'queued';
+        action.executionStatus = 'not_started';
+        delete action.result;
+      }
+      gameRepository.updatePendingActionStatus(
+        this.ctx.gameId, [...retainedTreasuryActionIds], 'pending',
+      );
+    }
     // La cassa segue le scelte del giocatore: gli ordini che il run ha eseguito
     // vengono regolati nella stessa transazione dell'esito (già calcolati sopra,
     // così gli ordini non finanziabili entrano anche fra i «voided»).
     bulletins.push(...orderCostSettlement.lines);
-    // Il punto storico della tesoreria va riscritto dopo la spesa ordinata:
-    // altrimenti la serie mostrata dal Dossier ignora le scelte del giocatore.
-    if (orderCostSettlement.lines.length > 0) this.ctx.recordAccountSnapshot(finalDate);
+    // Il punto storico della tesoreria va riscritto dopo la spesa ordinata e
+    // dopo l'atto tipizzato: altrimenti la serie mostrata dal Dossier ignora le
+    // scelte del giocatore (e la cassa prelevata dall'atto).
+    if (orderCostSettlement.lines.length > 0 || treasuryClose.closed.length > 0) {
+      this.ctx.recordAccountSnapshot(finalDate);
+    }
 
     // Record finale: riepilogo tecnico del periodo, non seconda fonte di
     // mutazioni. Gli eventi applicati vivono nei record per-evento.
@@ -737,6 +819,17 @@ export class PlaybackService {
     const outcomes = this.ctx.outcomesByActionId(
       batchActions, settledOutcomes, completion.convertedActions,
     );
+    // P1 Task C2b — l'esito di un atto tipizzato è solo quello della chiusura
+    // reale: `accepted` con i numeri della ricevuta, `rejected` con il codice
+    // stabile del rifiuto. Il provider non può fabbricare né smentire.
+    for (const [actionId, fact] of canonicalTreasuryActOutcomes(treasuryClose)) {
+      outcomes.set(actionId, {
+        actionId,
+        action: orderTexts.get(actionId) || '',
+        status: fact.status,
+        summary: fact.summary,
+      });
+    }
     const settlementByActionId = new Map<string, OrderSettlementEntry>(
       (orderCostSettlement.entries || []).map((entry: OrderSettlementEntry) => [String(entry.actionId), entry]),
     );
@@ -860,6 +953,16 @@ export class PlaybackService {
       turn: state.jumpTurn,
     });
       }); // fine transazione canonica (F02 passo 2)
+      // Gli ordini non finanziabili sono ormai committati: il broadcast è un
+      // effetto esterno alla transazione, non una scrittura del run.
+      for (const order of orderCostSettlement.unfunded) {
+        this.ctx.broadcast('action_voided', {
+          turn: this.state.currentTurn,
+          action: this.ctx.publicText(order.action),
+          reason: order.reason,
+          polityName: this.ctx.publicPolityName(this.state.playerPolityId),
+        });
+      }
       this.ctx.publishPendingOutbox();
     } catch (e) {
       // F02 passo 4: scarto dello staging — la RAM torna esattamente al
@@ -907,6 +1010,10 @@ export class PlaybackService {
       this.state.status = staging.status;
       this.state.pendingNationalNotes = staging.pendingNationalNotes;
       endingGuard.discard();
+      // P1 Task C2b — la transazione ha annullato anche la chiusura dell'atto
+      // del Tesoro: la cache RAM della scorta viene scartata e la prossima
+      // lettura torna alla riga autoritativa del DB.
+      this.ctx.invalidatePlayerStockCache();
       throw e;
     }
 
@@ -948,6 +1055,10 @@ export class PlaybackService {
     endingGuard.flush();
     this.ctx.broadcast('turn_complete', {
       turn: state.jumpTurn,
+      // REVIEW-FIX: identità additiva del run chiuso. Il client azzera la pausa
+      // solo se corrisponde a questo gioco e run: una risposta HTTP persa non
+      // lascia più lo stallo del salto successivo.
+      simulationId: runId,
       narration,
       events: runEvents,
       eventDetails: runEventDetails,

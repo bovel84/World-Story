@@ -61,20 +61,40 @@ class SimulationJobService {
     const payloadJson = JSON.stringify(payload);
     const payloadHash = this.hashPayload(hashInput ?? payload);
 
-    if (idempotencyKey) {
-      const existing = gameRepository.findJobByIdempotencyKey(gameId, idempotencyKey);
-      if (existing) {
-        if (existing.payload_hash !== payloadHash) {
-          throw new IdempotencyConflictError(existing.id);
-        }
-        return { id: existing.id, status: existing.status, replayed: true, runId: existing.run_id };
-      }
-    }
+    const existing = this.findReplay(gameId, idempotencyKey, payloadHash);
+    if (existing) return existing;
 
     const job = { id: shortId(), gameId, type, payloadJson, payloadHash, idempotencyKey };
     gameRepository.createJob(job);
     this.kick();
     return { id: job.id, status: 'queued', replayed: false, runId: null };
+  }
+
+  /**
+   * C09 / Task C — replay esatto **senza effetti**: la chiave già accettata è
+   * la risposta, anche quando la sessione dichiara un run attivo. Serve al
+   * client che ha perso la risposta della POST: riprende il suo job invece di
+   * creare un secondo run o di ricevere un 409 generico. `null` = nessuna
+   * chiave legata a questa partita; stesso hash obbligatorio, altrimenti
+   * conflitto esplicito.
+   */
+  peek(
+    gameId: string,
+    idempotencyKey: string | undefined,
+    hashInput?: Record<string, unknown>,
+  ): JobSubmission | null {
+    if (!idempotencyKey) return null;
+    return this.findReplay(gameId, idempotencyKey, this.hashPayload(hashInput ?? {}));
+  }
+
+  private findReplay(gameId: string, idempotencyKey: string | undefined, payloadHash: string): JobSubmission | null {
+    if (!idempotencyKey) return null;
+    const existing = gameRepository.findJobByIdempotencyKey(gameId, idempotencyKey);
+    if (!existing) return null;
+    if (existing.payload_hash !== payloadHash) {
+      throw new IdempotencyConflictError(existing.id);
+    }
+    return { id: existing.id, status: existing.status, replayed: true, runId: existing.run_id };
   }
 
   /** Risveglia il worker senza bloccare il chiamante (single-flight). */

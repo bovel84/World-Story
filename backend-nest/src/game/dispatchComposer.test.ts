@@ -107,6 +107,42 @@ describe('composeDispatch — le righe che SONO notizie', () => {
   });
 });
 
+describe('R5 — la magnitudine del saldo arriva al dispaccio', () => {
+  it('quattro milioni sono «4 milioni», non «0 miliardi»', () => {
+    const bollettino = 'Quadro nazionale: Repubblica federale; popolazione 1.000.000; PIL nominale stimato $10 mld '
+      + '(circa $10.000 pro capite). Bilancio mensile: entrate 12 mld, uscite 12 mld, saldo −4 mln '
+      + '(spesa militare 1% del PIL). Crescita annua 1%, stabilità 50/100. Riserve mobilitate: 0; sforzo bellico 0/100; tensione sociale 10/100.';
+    const esito = composeDispatch(`📊 ${bollettino}`);
+    expect(isComposedDispatch(esito)).toBe(true);
+    if (isComposedDispatch(esito)) {
+      expect(esito.body).toContain('4 milioni');
+      expect(esito.body).not.toMatch(/0 miliardi/);
+      expect(esito.title).toMatch(/disavanzo/i);
+    }
+  });
+
+  it('le migliaia hanno il nome dell’unità e il «meno di» non sparisce', () => {
+    // «disavanzo di 4 mila» non è italiano: l'unità in prosa è «mila dollari».
+    const migliaia = 'Quadro nazionale: Repubblica; popolazione 1.000.000; PIL nominale stimato $10 mld '
+      + '(circa $10.000 pro capite). Bilancio mensile: entrate 12 mld, uscite 12 mld, saldo −4 mila '
+      + '(spesa militare 1% del PIL). Crescita annua 1%, stabilità 50/100. Riserve mobilitate: 0; sforzo bellico 0/100; tensione sociale 10/100.';
+    const esito = composeDispatch(`📊 ${migliaia}`);
+    expect(isComposedDispatch(esito)).toBe(true);
+    if (isComposedDispatch(esito)) {
+      expect(esito.body).toContain('disavanzo di 4 mila dollari');
+      expect(esito.body).not.toMatch(/di 4 mila\b(?! dollari)/);
+    }
+    // Un saldo di pochi dollari non si stampa «0»: è «meno di 0,01 mila».
+    const spiccioli = migliaia.replace('saldo −4 mila', 'saldo −meno di 0,01 mila');
+    const altro = composeDispatch(`📊 ${spiccioli}`);
+    expect(isComposedDispatch(altro)).toBe(true);
+    if (isComposedDispatch(altro)) {
+      expect(altro.body).toContain('meno di 0,01 mila dollari');
+      expect(altro.body).not.toMatch(/disavanzo di 0/);
+    }
+  });
+});
+
 describe('composeDispatchLines — una riga sola di verità', () => {
   it('separa notizie e contabilità, senza perdere nulla', () => {
     const narrativa = ['Lunga deriva'];

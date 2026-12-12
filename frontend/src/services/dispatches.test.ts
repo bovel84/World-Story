@@ -64,8 +64,22 @@ describe('normalizzazione dispacci SSE', () => {
 describe('avanzamento asincrono attraverso il proxy', () => {
   it('accetta un job breve, ne interroga lo stato e recupera il risultato', () => {
     expect(apiSource).toContain('/simulation-jobs`');
-    expect(apiSource).toContain('/simulation-jobs/${accepted.jobId}`');
-    expect(apiSource).toContain('/simulation-jobs/${accepted.jobId}/result`');
-    expect(apiSource).toContain('window.setTimeout(resolve, 1500)');
+    expect(apiSource).toContain('const statusEndpoint = `/games/${gameId}/simulation-jobs/${jobId}`');
+    expect(apiSource).toContain('const resultEndpoint = `${statusEndpoint}/result`');
+    // Task C: attesa limitata (deadline) e passo di polling esplicito.
+    expect(apiSource).toContain('const interval = options.intervalMs ?? 1500');
+    expect(apiSource).toContain('const deadline = now() + (options.deadlineMs ?? 10 * 60_000)');
+    // Task C: una chiave già accettata riprende il suo job, non ne crea un altro.
+    expect(apiSource).toContain('onJobAccepted?.(jobId)');
+    // Task C round 2: l'identità del job arriva solo dalla POST accettata. Il
+    // replay esatto è 2xx, quindi un corpo d'errore non può adottare un job
+    // (era il modo per interrogare il job di un altro payload).
+    expect(apiSource).not.toContain('error.jobId');
+    expect(apiSource).not.toContain('function errorJobId');
+    // Task C round 2: i flag di lavoro si spengono per proprietà, non per
+    // «comando ancora corrente».
+    expect(worldAdvanceSource).toContain('releaseAdvanceLatch(latch)');
+    expect(worldAdvanceSource).toContain('useAdvanceLatchStore.getState().claim(lifecycle)');
+    expect(apiSource).toContain('awaitSimulationJob(gameId, jobId, onProgress, waitOptions)');
   });
 });

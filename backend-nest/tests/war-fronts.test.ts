@@ -534,10 +534,16 @@ describe('WAR-FRONTS — combattimento, perdite, ritirata, territorio (P8/P9)', 
     const ownUnits = units(session).filter(item => String(item.polityId) === PID);
     const onFront = ownUnits.filter(item => item.frontId && item.status !== 'destroyed');
     expect(onFront.length).toBeGreaterThan(0);
-    const expected = ownUnits.filter(item => item.status !== 'destroyed')
-      .reduce((total: number, item: any) => total + Number(item.monthlyNeeds.fuel || 0) * (item.frontId ? 1.8 : 1), 0);
-    const expectedFood = ownUnits.filter(item => item.status !== 'destroyed')
-      .reduce((total: number, item: any) => total + Number(item.monthlyNeeds.food || 0) * (item.frontId ? 1.8 : 1), 0);
+    // `setOrder` comanda l'armata a1; le formazioni del profilo stanno ormai in
+    // province reali e possono essere nel teatro con l'ordine di default: il
+    // coefficiente è quello del **loro** ordine, come nel motore.
+    const ORDER_FACTOR: Record<string, number> = { attack: 1.8, defend: 1.2, reserve: 0.8, withdraw: 1 };
+    const factorOf = (item: any) => (item.frontId ? ORDER_FACTOR[String(item.order)] ?? 1 : 1);
+    const round3 = (value: number) => Math.round(value * 1000) / 1000;
+    const expected = round3(ownUnits.filter(item => item.status !== 'destroyed')
+      .reduce((total: number, item: any) => total + Number(item.monthlyNeeds.fuel || 0) * factorOf(item), 0));
+    const expectedFood = round3(ownUnits.filter(item => item.status !== 'destroyed')
+      .reduce((total: number, item: any) => total + Number(item.monthlyNeeds.food || 0) * factorOf(item), 0));
     expect(expected).toBeGreaterThan(0);
     expect(store(session).militaryNeeds().fuel).toBeCloseTo(expected, 3);
     // Il tick materiale, sul motore puro: un periodo da 30 giorni consuma il

@@ -86,11 +86,16 @@ export const realityAdvisorSchema = z.object({
   // WS-CONSULENTE-SITUAZIONI — Focus canonico di un approfondimento: SOLO
   // riferimenti strutturali (id + signalKeys/evidenceKeys). Titolo e sintesi del
   // client vengono scartati: il server ricostruisce la Strategic Situation.
+  // WS-CONSULENTE-PAX — per una scheda `basis: 'story'` non ci sono chiavi: il
+  // client rimanda titolo e sintesi come presentazione, il server la accetta.
   focusSituation: z.object({
     id: z.string().trim().min(1).max(160).optional(),
     signalKey: z.string().min(1).max(240).optional(),
     signalKeys: z.array(z.string().min(1).max(240)).max(5).optional(),
     evidenceKeys: z.array(z.string().min(1).max(240)).min(1).max(8).optional(),
+    basis: z.literal('story').optional(),
+    title: z.string().trim().min(1).max(240).optional(),
+    summary: z.string().trim().min(1).max(600).optional(),
   }).optional(),
 });
 

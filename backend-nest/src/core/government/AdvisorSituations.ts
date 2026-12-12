@@ -31,8 +31,12 @@ export interface AdvisorSituation extends StrategicThread {
   signalKeys: string[];
   /** Derivata dai segnali; senza alert: 2 per problemi, 1 per opportunità. */
   importance: number;
-  /** Server-derived alert awaiting interpretation; not an authored political thread. */
-  basis?: 'signal';
+  /**
+   * `signal` — scheda nata da RealitySignals/evidence risolte dal server.
+   * `story` — scheda NARRATIVA: titolo, sintesi e mosse bastano, senza chiavi
+   * del motore. Il `basis` assente resta la scheda con chiavi (retrocompatibile).
+   */
+  basis?: 'signal' | 'story';
 }
 
 /**
@@ -70,6 +74,28 @@ function advisorOptions(raw: readonly CouncilOption[] | undefined): CouncilOptio
 export const MAX_ADVISOR_SITUATIONS = 24;
 
 const key = z.string().trim().min(1).max(240);
+/**
+ * WS-CONSULENTE-PAX — i limiti delle liste di chiavi valgono solo per le schede
+ * con segnali. Una scheda `story` ignora le chiavi: se lo schema ne validasse la
+ * forma, una lista vuota (o troppo lunga) la ucciderebbe prima del ramo che le
+ * scarta. I numeri sono quelli di sempre, applicati solo a `basis !== 'story'`.
+ */
+const SITUATION_KEY_BOUNDS = {
+  signalKeys: { min: 0, max: 5 },
+  evidenceKeys: { min: 1, max: 8 },
+} as const satisfies Record<string, { min: number; max: number }>;
+type SituationKeyField = keyof typeof SITUATION_KEY_BOUNDS;
+
+function checkSituationKeyBounds(value: Record<string, unknown>, ctx: z.RefinementCtx): void {
+  for (const field of Object.keys(SITUATION_KEY_BOUNDS) as SituationKeyField[]) {
+    const list = value[field];
+    if (!Array.isArray(list)) continue;
+    const { min, max } = SITUATION_KEY_BOUNDS[field];
+    if (list.length < min) ctx.addIssue({ code: 'too_small', origin: 'array', minimum: min, inclusive: true, message: `Array must contain at least ${min} element(s)` });
+    if (list.length > max) ctx.addIssue({ code: 'too_big', origin: 'array', maximum: max, inclusive: true, message: `Array must contain at most ${max} element(s)` });
+  }
+}
+
 /** Il modello fornisce titolo, sintesi e chiavi; la gravità è ricalcolata dal server.
  *  `signalKeys` va da 0 a 5 (zero richiede evidenceKeys verificate): una situazione politica può nascere da più fatti
  *  canonici (la sicurezza nel nord = stabilità + prontezza + rifornimenti +
@@ -81,10 +107,22 @@ export const advisorSituationInputSchema = z.object({
   summary: z.string().trim().min(1).max(600),
   // T02 — le mosse della situazione, same-form/same-schema delle proposte.
   options: advisorOptionsSchema,
-  signalKeys: z.array(key).max(5),
-  evidenceKeys: z.array(key).min(1).max(8).optional(),
+  // WS-CONSULENTE-PAX — `signalKeys` può mancare solo in una scheda `story`:
+  // il refine qui sotto continua a esigerlo per le schede con chiavi. I limiti
+  // di lunghezza li applica `checkSituationKeyBounds`, mai su una scheda story.
+  signalKeys: z.array(key).optional(),
+  evidenceKeys: z.array(key).optional(),
   kind: z.enum(['problem', 'opportunity']).optional(),
-}).refine(value => value.signalKeys.length > 0 || !!value.evidenceKeys?.length);
+  // WS-CONSULENTE-PAX — una scheda `story` è prosa politica, non un alert da
+  // interpretare: non richiede chiavi. Senza `basis` (o con `signal`) il refine
+  // resta quello di sempre (S-I4).
+  basis: z.literal('story').optional(),
+}).superRefine((value, ctx) => {
+  // Chiavi ignorate: nessun limite, nessuna presenza richiesta.
+  if (value.basis === 'story') return;
+  checkSituationKeyBounds(value, ctx);
+}).refine(value => value.basis === 'story' || value.signalKeys !== undefined)
+  .refine(value => value.basis === 'story' || (value.signalKeys?.length ?? 0) > 0 || !!value.evidenceKeys?.length);
 
 /** WS-CONSULENTE-SITUAZIONI — Focus canonico di un approfondimento. Il client
  *  invia solo riferimenti strutturali: id + signalKeys/evidenceKeys canoniche.
@@ -95,7 +133,15 @@ export const focusSituationInputSchema = z.object({
   signalKeys: z.array(key).max(5).optional(),
   evidenceKeys: z.array(key).min(1).max(8).optional(),
   signalKey: key.optional(),
-}).refine(value => (value.signalKeys?.length ?? 0) + (value.signalKey ? 1 : 0) > 0 || !!value.evidenceKeys?.length);
+  // WS-CONSULENTE-PAX — il focus di una scheda `story` non ha chiavi: il client
+  // rimanda titolo e sintesi come PRESENTAZIONE (mai come fatto).
+  basis: z.literal('story').optional(),
+  title: z.string().trim().min(1).max(240).optional(),
+  summary: z.string().trim().min(1).max(600).optional(),
+}).refine(value => value.basis === 'story'
+  ? !!value.title && !!value.summary
+  : (value.signalKeys?.length ?? 0) + (value.signalKey ? 1 : 0) > 0 || !!value.evidenceKeys?.length,
+{ message: 'Servono segnali canonici, prove del thread oppure titolo e sintesi di una scheda story' });
 
 export class InvalidAdvisorSituationError extends Error {
   constructor(message = 'Situazione non valida: servono segnali canonici o prove del thread') {
@@ -122,7 +168,20 @@ export function resolveAdvisorSituation(snapshot: VerifiedWorldSnapshot, raw: un
   const parsed = advisorSituationInputSchema.safeParse(raw);
   if (!parsed.success) throw new InvalidAdvisorSituationError();
   const input = parsed.data;
-  const { signalKeys, signals } = resolveSignalLinks(snapshot, input.signalKeys);
+  // WS-CONSULENTE-PAX — una scheda narrativa non risolve chiavi né evidenze:
+  // eventuali chiavi inviate restano fuori, la scheda vive di titolo e sintesi.
+  if (input.basis === 'story') {
+    const storyOptions = advisorOptions(input.options);
+    return {
+      id: input.id ?? `situation-${shortId()}`,
+      title: input.title, summary: input.summary, signalKeys: [],
+      ...(input.kind ? { kind: input.kind } : {}),
+      ...(storyOptions.length ? { options: storyOptions } : {}),
+      importance: input.kind === 'opportunity' ? 1 : 2,
+      basis: 'story',
+    };
+  }
+  const { signalKeys, signals } = resolveSignalLinks(snapshot, input.signalKeys ?? []);
   const evidence = resolveStrategicThreadEvidence(snapshot, input.evidenceKeys ?? [], context, signals.length > 0);
   if (!signals.length && !evidence.length) throw new InvalidAdvisorSituationError();
   const thread: StrategicThread = {
@@ -150,6 +209,16 @@ export function resolveFocusSituation(snapshot: VerifiedWorldSnapshot, raw: unkn
   const parsed = focusSituationInputSchema.safeParse(raw);
   if (!parsed.success) throw new InvalidAdvisorSituationError();
   const input = parsed.data;
+  // WS-CONSULENTE-PAX — focus di una scheda narrativa: titolo e sintesi sono
+  // presentazione, non fatti, e non esistono chiavi da ricalcolare.
+  if (input.basis === 'story') {
+    if (!input.title || !input.summary) throw new InvalidAdvisorSituationError();
+    return {
+      id: input.id ?? `situation-${shortId()}`,
+      title: input.title, summary: input.summary, signalKeys: [],
+      importance: 2, basis: 'story',
+    };
+  }
   const { signalKeys, signals } = resolveSignalLinks(snapshot, [...(input.signalKeys ?? []), ...(input.signalKey ? [input.signalKey] : [])]);
   const evidence = resolveStrategicThreadEvidence(snapshot, input.evidenceKeys ?? [], context, signals.length > 0);
   if (!signals.length && !evidence.length) throw new InvalidAdvisorSituationError();
@@ -408,8 +477,10 @@ export function parseAdvisorResponse(snapshot: VerifiedWorldSnapshot, text: stri
     reply: parsedIssues.reply,
     situations,
     // Il Consulente scarta le proposte solo istruttorie; i ministri restano invariati.
+    // Una proposta `story` non è un'attività istruttoria: la sua domanda è la
+    // decisione narrata e resta valida anche se il verbo sembra preparatorio.
     issues: origin === 'advisor' || origin === 'president'
-      ? parsedIssues.issues.filter(issue => !isPreparatoryCouncilIssue(issue)
+      ? parsedIssues.issues.filter(issue => (issue.basis === 'story' || !isPreparatoryCouncilIssue(issue))
         && (!issue.situationId || situations.some(situation => situation.id === issue.situationId)))
       : parsedIssues.issues,
   };

@@ -13,7 +13,10 @@ import os from 'os';
 import path from 'path';
 import fs from 'fs';
 import { addDays } from '../src/core/simulation/calendar';
-import { materializeNpcMilitary, unitReadiness } from '../src/core/simulation/OperationalState';
+import {
+  materializeNpcMilitary, unitReadiness,
+  type MilitaryUnitState, type NpcMilitarySeedInput,
+} from '../src/core/simulation/OperationalState';
 
 const TEST_DB = path.join(os.tmpdir(), `world-story-p4-${process.pid}-${Date.now()}.db`);
 process.env.OPEN_PAX_DB_PATH = TEST_DB;
@@ -34,7 +37,7 @@ let registry: any;
 let gamesRouter: any;
 let respondDomainError: any;
 let unitErrorCodes: string[];
-let createGame: () => { gameId: string; session: any };
+let createGame: () => { gameId: string; session: any; ready: Promise<string> };
 
 const stubProvider: any = {
   consolidation: { startRound: 25, chunkSize: 5, keepRawTail: 10 },
@@ -95,8 +98,8 @@ afterAll(() => {
 const store = (session: any) => session.operationalStoreFor();
 const units = (session: any): any[] => store(session).units();
 const fronts = (session: any): any[] => store(session).fronts();
-const unitOf = (session: any, id: string) => units(session).find(unit => String(unit.id) === String(id));
-const npcUnits = (session: any, polityId = AUT) => store(session).unitsForPolity(polityId);
+const unitOf = (session: any, id: string) => units(session).find((unit: any) => String(unit.id) === String(id));
+const npcUnits = (session: any, polityId = AUT): any[] => store(session).unitsForPolity(polityId);
 const stockOf = (session: any, polity = PID) => session.resourceStock(polity);
 const setStock = (session: any, patch: Record<string, number>, polity = PID) => {
   session.saveResourceStock(polity, { ...stockOf(session, polity), ...patch });
@@ -119,6 +122,84 @@ const oneTick = (session: any, date = '2026-01-31') => advance(session, 30, date
 const sumPersonnel = (list: readonly any[]) => list
   .filter(unit => unit.status !== 'destroyed')
   .reduce((total, unit) => total + Number(unit.personnel || 0), 0);
+/** Pezzi per id sull'insieme dei reparti (la conservazione si misura qui). */
+const equipmentBag = (list: readonly any[]): Record<string, number> => {
+  const bag: Record<string, number> = {};
+  for (const unit of list) for (const [id, quantity] of Object.entries(unit.equipment || {})) {
+    bag[id] = (bag[id] ?? 0) + Number(quantity);
+  }
+  return bag;
+};
+/**
+ * Due fixture **fittizie** (nessun paese reale, nessuna fonte storica) con
+ * dottrine diverse: il primo seed NPC deve usare la stessa assegnazione del
+ * giocatore e conservare `deposito + assegnato` in entrambe le epoche.
+ */
+const NPC_SEED_FIXTURES: Array<{
+  label: string;
+  polityId: string;
+  epoch: 'grande_guerra' | 'moderno';
+  startDate: string;
+  date: string;
+  readinessPct: number;
+  formations: number;
+  activePersonnel: number;
+  regions: Array<{ id: string; name: string; militaryPower: number }>;
+  frontRegionIds: string[];
+  depot: Record<string, number>;
+}> = [
+  {
+    label: 'grande guerra',
+    polityId: 'FIK',
+    epoch: 'grande_guerra' as const,
+    startDate: '1914-01-01',
+    date: '1914-01-01',
+    readinessPct: 48,
+    formations: 4,
+    activePersonnel: 40_000,
+    regions: [
+      { id: 'fik-front', name: 'Frontiera', militaryPower: 1 },
+      { id: 'fik-rear', name: 'Interno', militaryPower: 9 },
+    ],
+    frontRegionIds: ['fik-front'],
+    // Fucili sufficienti alla quota d'epoca (0,9 × 10 000 uomini × 4).
+    depot: { fucili: 36_000, artiglieria: 8, carri_3: 12 },
+  },
+  {
+    label: 'era moderna',
+    polityId: 'MOR',
+    epoch: 'moderno' as const,
+    startDate: '2020-01-01',
+    date: '2020-01-01',
+    readinessPct: 62,
+    formations: 3,
+    activePersonnel: 9_000,
+    regions: [
+      { id: 'mor-front', name: 'Frontiera', militaryPower: 2 },
+      { id: 'mor-rear', name: 'Interno', militaryPower: 8 },
+    ],
+    frontRegionIds: ['mor-front'],
+    // Fucili sufficienti alla quota d'epoca (0,75 × 3 000 uomini × 3).
+    depot: { fucili: 6_750, artiglieria: 6, apc: 9 },
+  },
+];
+/** Input puro di una fixture: nessuna partita, nessun mock interno. */
+const npcSeedInput = (
+  fixture: (typeof NPC_SEED_FIXTURES)[number],
+  patch: Partial<NpcMilitarySeedInput> = {},
+): NpcMilitarySeedInput => ({
+  polityId: fixture.polityId,
+  epoch: fixture.epoch,
+  date: fixture.date,
+  formations: fixture.formations,
+  activePersonnel: fixture.activePersonnel,
+  regions: fixture.regions,
+  frontRegionIds: fixture.frontRegionIds,
+  depot: { ...fixture.depot },
+  existing: [],
+  estimatedProfile: { startDate: fixture.startDate, readinessPct: fixture.readinessPct },
+  ...patch,
+});
 /** Fattore d'ordine **come lo applica il motore**: solo per chi è sul fronte. */
 const ORDER_FACTORS: Record<string, number> = { attack: 1.8, defend: 1.2, reserve: 0.8, withdraw: 1 };
 const consumptionFactor = (unit: any): number => (unit.frontId ? ORDER_FACTORS[String(unit.order)] ?? 1 : 1);
@@ -133,8 +214,9 @@ const callMilitaryRoute = (routePath: string, params: Record<string, string>, bo
     json(payload: any) { response = { status: this.statusCode, body: payload }; return this; },
   };
   layer.route.stack[0].handle({ method: 'POST', params, body }, res);
-  if (!response) throw new Error(`route did not respond: ${routePath}`);
-  return response;
+  const captured = response as { status: number; body: any } | null;
+  if (!captured) throw new Error(`route did not respond: ${routePath}`);
+  return captured;
 };
 
 describe('MILITARY P4 — unità NPC persistenti', () => {
@@ -156,6 +238,154 @@ describe('MILITARY P4 — unità NPC persistenti', () => {
     expect(repeated.units[0].establishmentPersonnel).toBe(3_000);
     expect(unitReadiness({ unit: repeated.units[0], epoch: 'moderno' })).toBeCloseTo(0.833, 3);
   });
+  it.each(NPC_SEED_FIXTURES)(
+    'uses the same assignment on initial NPC units without adding inventory — $label',
+    fixture => {
+      const seed = materializeNpcMilitary(npcSeedInput(fixture));
+      expect(seed.createdUnitIds).toHaveLength(fixture.formations);
+      const assigned = equipmentBag(seed.units);
+      // Conservazione: pezzi solo dal deposito, nessun inventario aggiunto.
+      for (const [id, quantity] of Object.entries(fixture.depot)) {
+        expect((assigned[id] ?? 0) + (seed.depot[id] ?? 0)).toBe(quantity);
+      }
+      // Mezzi organici d'epoca: la stessa assegnazione del giocatore, ai reparti.
+      expect(seed.units.every(unit => Number(unit.equipment?.artiglieria) > 0)).toBe(true);
+      // Il reparto di fronte resta dov'era: l'assegnazione non ricolloca.
+      expect(seed.units.filter(unit => unit.regionId === fixture.frontRegionIds[0])).toHaveLength(1);
+      // Prontezza: ancora del profilo stimato, alla data iniziale del profilo.
+      expect(seed.units.every(unit => unit.readinessAnchor === fixture.readinessPct / 100)).toBe(true);
+      expect(seed.units.every(unit => unit.readinessAnchorDate === fixture.startDate)).toBe(true);
+      expect(seed.units.every(unit => Math.abs(Number(unit.readiness) - fixture.readinessPct / 100) < 0.005)).toBe(true);
+      // Tipo di manovra nel nome con la stessa regola del giocatore.
+      expect(seed.units.every(unit => / di fanteria$/.test(String(unit.name)))).toBe(true);
+      if (fixture.epoch === 'grande_guerra') {
+        // La dottrina 1914 non prevede i corazzati: i carri restano in deposito.
+        expect(assigned.carri_3 ?? 0).toBe(0);
+        expect(seed.depot.carri_3).toBe(fixture.depot.carri_3);
+      } else {
+        expect(assigned.apc).toBe(fixture.depot.apc);
+        expect(seed.depot.apc ?? 0).toBe(0);
+      }
+    },
+  );
+
+  it('does not reassign existing or destroyed NPC units', () => {
+    const fixture = NPC_SEED_FIXTURES[1];
+    const first = materializeNpcMilitary(npcSeedInput(fixture));
+    const richer = { fucili: 30_000, artiglieria: 90, apc: 90 };
+    // Materializzazione parziale: il reparto distrutto resta distrutto.
+    const existing: MilitaryUnitState[] = first.units.slice(0, 2).map((unit, index): MilitaryUnitState => index === 1
+      ? { ...unit, status: 'destroyed' as const, personnel: 0, equipment: {} }
+      : { ...unit, personnel: 1_000, equipment: { fucili: 120 } });
+    const partial = materializeNpcMilitary(npcSeedInput(fixture, {
+      existing, depot: richer, estimatedProfile: { startDate: fixture.startDate, readinessPct: 99 },
+    }));
+    expect(partial.createdUnitIds).toHaveLength(1);
+    for (const before of existing) {
+      const after = partial.units.find(unit => unit.id === before.id)!;
+      expect(after.equipment).toEqual(before.equipment);
+      expect(after.personnel).toBe(before.personnel);
+      expect(after.status).toBe(before.status);
+    }
+    // La dotazione iniziale non si assegna a chi è già materializzato.
+    expect(equipmentBag(partial.units).artiglieria ?? 0).toBe(0);
+    expect(partial.depot.artiglieria).toBe(richer.artiglieria);
+
+    // Gruppo completo (anche distrutto): nessuna nuova unità e nessun riarmo.
+    const complete = materializeNpcMilitary(npcSeedInput(fixture, {
+      existing: first.units, depot: richer, estimatedProfile: { startDate: fixture.startDate, readinessPct: 99 },
+    }));
+    expect(complete.createdUnitIds).toEqual([]);
+    expect(complete.units).toEqual(first.units);
+    expect(complete.depot).toEqual(richer);
+  });
+
+  it('uses current inventory when first materialization is delayed', () => {
+    const fixture = NPC_SEED_FIXTURES[1];
+    // Ciò che la polity ha DAVVERO in deposito alla materializzazione tardiva:
+    // non i 6.000 fucili e i 6 pezzi dell'equipmentProfile iniziale.
+    const currentDepot = { fucili: 6_750, artiglieria: 2 };
+    const seed = materializeNpcMilitary(npcSeedInput(fixture, {
+      date: '2020-07-01', depot: { ...currentDepot },
+      estimatedProfile: { startDate: '2020-01-01', readinessPct: 50 },
+    }));
+    const assigned = equipmentBag(seed.units);
+    for (const [id, quantity] of Object.entries(currentDepot)) {
+      expect((assigned[id] ?? 0) + (seed.depot[id] ?? 0)).toBe(quantity);
+    }
+    expect(assigned.artiglieria).toBe(2);
+    expect(seed.depot.artiglieria ?? 0).toBe(0);
+    // Ancora: parte dalla data del profilo e converge; un NPC nato dopo non
+    // torna al valore iniziale (6 mesi su 24 ⇒ 0,5 → 0,625).
+    const converged = 0.5 + (1 - 0.5) * (6 / 24);
+    expect(seed.units.every(unit => unit.readinessAnchorDate === '2020-01-01')).toBe(true);
+    expect(seed.units.every(unit => Math.abs(Number(unit.readiness) - converged) < 0.005)).toBe(true);
+  });
+
+  it('strict and non-estimated NPCs retain the existing path', () => {
+    const fixture = NPC_SEED_FIXTURES[1];
+    const legacyInput = npcSeedInput(fixture, { depot: { fucili: 6_750, artiglieria: 6 } });
+    delete (legacyInput as { estimatedProfile?: unknown }).estimatedProfile;
+    const legacy = materializeNpcMilitary(legacyInput);
+    const explicitNull = materializeNpcMilitary({ ...legacyInput, estimatedProfile: null });
+    // Un mondo strict non persiste stime: il chiamante non passa il profilo e
+    // il seed resta identico al percorso precedente.
+    expect(explicitNull).toEqual(legacy);
+    expect(legacy.units.every(unit => unit.readinessAnchor === undefined)).toBe(true);
+    expect(legacy.units.every(unit => unit.readinessAnchorDate === undefined)).toBe(true);
+    expect(legacy.units.every(unit => unit.equipment.artiglieria === undefined)).toBe(true);
+    expect(legacy.units.every(unit => /^\d+ª Brigata$/.test(String(unit.name)))).toBe(true);
+    expect(legacy.depot.artiglieria).toBe(6);
+    expect(legacy.units.every(unit => unit.readiness === 1)).toBe(true);
+  });
+
+  it('P4-NPC: il profilo stimato persistito alimenta il primo seed, non il secondo', async () => {
+    const created = createGame();
+    await created.ready;
+    const session = created.session;
+    setRelationship(session, PID, AUT, 'hostile');
+    session.publicFronts();
+    const { worldRepository } = await import('../src/repositories/world.repository');
+    const { applyNpcMilitaryEstimate } = await import('../src/core/simulation/NpcInitialProfiles');
+    const regions = worldRepository.getRegions(WORLD_ID);
+    const base = countryInitialProfiles.get(session.id, AUT)!;
+    const input = { polityId: AUT, startDate: base.startDate, regions };
+    const estimated = applyNpcMilitaryEstimate(base, {
+      ...base.military, readinessPct: 40,
+      equipmentProfile: { ...base.military.equipmentProfile, artiglieria: 40 },
+    }, input);
+    expect(estimated).not.toBeNull();
+    db.prepare('UPDATE game_country_initial_profiles SET profile_json=? WHERE game_id=? AND polity_id=?')
+      .run(JSON.stringify(estimated), session.id, AUT);
+    // Il deposito della polity è quello persistito dal **bootstrap** per l'NPC
+    // stimato: la semina è esplicita, non un effetto collaterale della prima
+    // lettura di `MilitaryService.arsenalUnits`.
+    db.prepare('DELETE FROM game_arsenals WHERE game_id=? AND polity_id=?').run(session.id, AUT);
+    (session as any).military.invalidateArsenalCache();
+    (session as any).seedEstimatedNpcDepots([estimated]);
+    const depotRow = db.prepare('SELECT units FROM game_arsenals WHERE game_id=? AND polity_id=?').get(session.id, AUT) as any;
+    expect(JSON.parse(depotRow.units).artiglieria).toBe(40);
+
+    (session as any).warFronts.ensureNpcUnits(30);
+    const seeded = npcUnits(session);
+    expect(seeded.length).toBeGreaterThan(0);
+    expect(seeded.every(unit => unit.readinessAnchor === 0.4)).toBe(true);
+    expect(seeded.every(unit => unit.readinessAnchorDate === base.startDate)).toBe(true);
+    expect(seeded.reduce((sum, unit) => sum + Number(unit.equipment?.artiglieria || 0), 0)).toBe(40);
+    const before = seeded.map(unit => ({ id: unit.id, equipment: unit.equipment, readinessAnchor: unit.readinessAnchor }));
+
+    // Profilo cambiato dopo la prima materializzazione: nessun riarmo.
+    const changed = applyNpcMilitaryEstimate(base, {
+      ...base.military, readinessPct: 90,
+      equipmentProfile: { ...base.military.equipmentProfile, artiglieria: 400 },
+    }, input)!;
+    db.prepare('UPDATE game_country_initial_profiles SET profile_json=? WHERE game_id=? AND polity_id=?')
+      .run(JSON.stringify(changed), session.id, AUT);
+    (session as any).warFronts.ensureNpcUnits(30);
+    const after = npcUnits(session).map(unit => ({ id: unit.id, equipment: unit.equipment, readinessAnchor: unit.readinessAnchor }));
+    expect(after).toEqual(before);
+  });
+
   it('1: `polityId` è l\'authority: una conquista NON cambia la nazionalità dei reparti', () => {
     const session = warGame();
     oneTick(session);
@@ -281,6 +511,15 @@ describe('MILITARY P4 — unità NPC persistenti', () => {
     // Scorte abbondanti per entrambe le parti: la battaglia non è decisa dalla fame.
     setStock(session, { food: 500, weapons: 500, fuel: 500, clothing: 500 }, PID);
     setStock(session, { food: 500, weapons: 500, fuel: 500, clothing: 500 }, AUT);
+    // Le formazioni del profilo stanno ora in provincia reale: se tutto il paese
+    // scende in ITA1 la battaglia è già decisa e i reparti NPC si ricostituiscono
+    // senza perdite. Il teatro resta quello dell'armata `a1`, come nel resto
+    // della suite, così la battaglia misura ancora le perdite.
+    const inTheatre = units(session).filter(unit => String(unit.polityId) === PID
+      && String(unit.regionId) === String(R.ita1));
+    for (const unit of inTheatre.slice(4)) {
+      session.unitAction({ action: 'transfer', unitId: unit.id, regionId: R.ita2 });
+    }
     oneTick(session);
     const atStart = npcUnits(session).map(unit => ({
       id: unit.id,

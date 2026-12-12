@@ -1,8 +1,17 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildVerifiedWorldSnapshot } from '../src/core/government/VerifiedWorldSnapshot';
 import { resolveCouncilIssue, parseCouncilIssues } from '../src/core/government/CouncilIssue';
 import { isAdvisorBriefingRequest, buildRealityAdvisorContext, verifiedRequestCorrection, guardRealityAdvisorOutput, buildRealityAdvisorPrompt, withAdvisorStrategicContext } from '../src/core/government/RealityAdvisor';
 import { buildRealitySignals, renderRealityConcerns } from '../src/core/government/RealitySignals';
+
+// Questa suite esercita il briefing a due fasi (protocollo `advisor_situation`,
+// repair lato provider): resta sul ramo `legacy` ora che `pax` è il predefinito.
+const PREVIOUS_BRIEFING_ENGINE = process.env.ADVISOR_BRIEFING_ENGINE;
+beforeEach(() => { process.env.ADVISOR_BRIEFING_ENGINE = 'legacy'; });
+afterEach(() => {
+  if (PREVIOUS_BRIEFING_ENGINE === undefined) delete process.env.ADVISOR_BRIEFING_ENGINE;
+  else process.env.ADVISOR_BRIEFING_ENGINE = PREVIOUS_BRIEFING_ENGINE;
+});
 
 const snapshot = () => buildVerifiedWorldSnapshot({ gameData: {
   id: 'uganda-game', playerPolityId: 'UGA', playerPolityName: 'Uganda', currentDate: '1951-01-01', currentTurn: 1,
@@ -94,7 +103,7 @@ describe('verified reality boundary', () => {
   });
   it('WS-GOV-REALITY-ADVISOR-HARDENING: nessuna issue automatica; il briefing legge i segnali misurati', () => {
     const result = buildRealityAdvisorContext(snapshot());
-    expect(result.reply).toContain('0,8 mesi');
+    expect(result.reply).toContain('24 giorni');
     expect(result.reply).not.toMatch(/\b(?:sfida|quest|pressione|sces[aeo])\b/i);
     // Il Consulente PARLA della copertura alimentare ma NON crea una quest:
     // la questione nasce solo se il modello la propone o il Presidente la chiede.
@@ -269,8 +278,12 @@ describe('deterministic fiscal and military salience signals', () => {
 
   it('uses the shared 50% unit-readiness review threshold, without upgrading an unknown national metric', () => {
     const world = measured({});
+    // «Sotto la soglia … del 50%»: 50 esatto non è sotto, quindi nessun segnale.
     world.military.readiness = [{ unitId: 'u', value: 0.5 }];
     world.facts['military.units.u.readiness'] = { key: 'military.units.u.readiness', rawValue: 0.5, label: 'Prontezza', value: '50%', source: 'military_inventory', sourceRef: 'units.u.readiness' };
+    expect(buildRealitySignals(world).filter(signal => signal.domain === 'military')).toEqual([]);
+    world.military.readiness = [{ unitId: 'u', value: 0.49 }];
+    world.facts['military.units.u.readiness'] = { key: 'military.units.u.readiness', rawValue: 0.49, label: 'Prontezza', value: '49%', source: 'military_inventory', sourceRef: 'units.u.readiness' };
     const signal = buildRealitySignals(world).find(signal => signal.domain === 'military')!;
     expect(signal.importance).toBe(2);
     expect(signal.sourceRefs).toContain('units.u.readiness');
