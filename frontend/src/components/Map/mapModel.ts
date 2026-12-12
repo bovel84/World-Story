@@ -3,6 +3,12 @@ import type { Region, MapObject } from '../../types';
 import citiesRegistry from '../../data/cities.json';
 import capitalsRegistry from '../../data/capitals.json';
 import { displayPlaceName, displayPolityName } from '../../utils/displayNames';
+import {
+  NEUTRAL_WORK,
+  WORK_PRESENTATIONS,
+  codesForLayer,
+  workPresentationForObject,
+} from './workPresentation';
 
 /**
  * Viste tematiche della mappa. Ogni layer risponde a una domanda diversa ma
@@ -57,55 +63,38 @@ export const EMPTY_IDS: string[] = [];
 /**
  * Classificazione dei tipi oggetto per i layer tematici. Unità e opere restano
  * insiemi distinti: nel layer Infrastrutture un reparto non deve mai diventare
- * un'opera, e viceversa.
+ * un'opera, e viceversa. Le liste derivano dallo stesso catalogo che assegna
+ * nome e glifo: aggiungere un `ft_*` reale non richiede tre tabelle allineate.
  */
-export const MILITARY_OBJECT_TYPES = ['army', 'battalion', 'fleet', 'missile', 'mobilization'] as const;
+export const MILITARY_OBJECT_TYPES = codesForLayer('military');
 /** Opere civili/industriali che rispondono «dove sono le capacità territoriali». */
-export const INFRASTRUCTURE_OBJECT_TYPES = [
-  'factory', 'port', 'infrastructure', 'power_plant', 'university',
-  'construction_site', 'exchange', 'clearing',
-] as const;
+export const INFRASTRUCTURE_OBJECT_TYPES = codesForLayer('infrastructure');
 /** Installazioni strategiche: infrastruttura, ma gated dal filtro unità. */
-export const STRATEGIC_OBJECT_TYPES = [
-  'base', 'airbase', 'naval_base', 'radar', 'fortification', 'missile_site',
-] as const;
+export const STRATEGIC_OBJECT_TYPES = codesForLayer('strategic');
 
 /** Icone degli oggetti di gioco sulla mappa: glifo monocromatico + colore opera. */
 export interface MapIcon { color: string; label: string }
-export const OBJECT_ICONS: Record<string, MapIcon> = {
-  city: { color: '#ffffff', label: '●' },
-  capital: { color: '#ffd700', label: '★' },
-  // Contatori operativi: simboli compatti e leggibili anche a vista mondo.
-  army: { color: '#cf433d', label: 'Ⅱ' },
-  battalion: { color: '#d95a47', label: 'Ⅰ' },
-  fleet: { color: '#3978bb', label: '≋' },
-  missile: { color: '#d7792a', label: '➤' },
-  // Opere territoriali: ogni tipo mantiene una silhouette riconoscibile.
-  radar: { color: '#5a9b70', label: '◎' },
-  port: { color: '#3978bb', label: '⚓' },
-  factory: { color: '#c68a32', label: '⚙' },
-  university: { color: '#8b62ad', label: '◆' },
-  base: { color: '#7f8793', label: '■' },
-  airbase: { color: '#708aa3', label: '✈' },
-  naval_base: { color: '#32678e', label: '⚓' },
-  fortification: { color: '#85806f', label: '⬟' },
-  missile_site: { color: '#a65d36', label: '↑' },
-  infrastructure: { color: '#9a8060', label: '═' },
-  power_plant: { color: '#b59b3b', label: 'ϟ' },
-  construction_site: { color: '#b3aa8c', label: '⋯' },
-  mobilization: { color: '#b56b4f', label: '↟' },
-};
+/**
+ * Ripiego neutro per un tipo non pubblicato: né città (puntino bianco) né
+ * opera operativa. Il rombo grigio dice «oggetto presente, tipo non noto».
+ */
+export const NEUTRAL_OBJECT_ICON: MapIcon = { color: NEUTRAL_WORK.color, label: NEUTRAL_WORK.glyph };
+/** Un'unica tabella: lo stesso codice ha lo stesso glifo in ogni renderer. */
+export const OBJECT_ICONS: Record<string, MapIcon> = Object.fromEntries(
+  Object.entries(WORK_PRESENTATIONS).map(([code, presentation]) => [
+    code, { color: presentation.color, label: presentation.glyph },
+  ]),
+);
 
 /**
  * L'icona dipende da cosa si costruisce o mobilita: un cantiere navale
  * mostra l'ancora, una leva di fanteria il glifo del battaglione. Il bordo
  * tratteggiato (stile cantiere) segnala comunque lo stato in preparazione.
+ * Un tipo sconosciuto riceve il ripiego neutro, mai il glifo di una città.
  */
 export function objectIconFor(obj: Pick<MapObject, 'type'> & { metadata?: Record<string, unknown> | null }): MapIcon {
-  const planned = typeof obj.metadata?.plannedType === 'string' ? obj.metadata.plannedType : '';
-  if (obj.type === 'construction_site' && OBJECT_ICONS[planned]) return OBJECT_ICONS[planned];
-  if (obj.type === 'mobilization' && OBJECT_ICONS[planned]) return OBJECT_ICONS[planned];
-  return OBJECT_ICONS[obj.type] ?? OBJECT_ICONS.city;
+  const presentation = workPresentationForObject(obj);
+  return { color: presentation.color, label: presentation.glyph };
 }
 
 // Limiti di validità GeoJSON/WGS84: una coordinata fuori intervallo non è

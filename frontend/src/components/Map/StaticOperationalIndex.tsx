@@ -3,6 +3,8 @@
 import type { Region } from '../../types';
 import type { MilitaryUnitPayload } from '../../services/api';
 import type { CanonicalFacilitySite } from './thematicMapModel';
+import { buildObjectInspector } from './mapObjectPresentation';
+import { isMapWork, workTypeLabel } from './workPresentation';
 import { displayPlaceName } from '../../utils/displayNames';
 
 export interface StaticOperationalEntry {
@@ -12,19 +14,16 @@ export interface StaticOperationalEntry {
   name: string;
   regionName: string;
   status: string;
+  /** Riga breve che spiega l'opera (tipo, tipo previsto, fase): mai un id tecnico. */
+  detail?: string;
 }
-
-const INFRA_TYPES = new Set([
-  'factory', 'port', 'airport', 'airfield', 'road', 'railway',
-  'rail', 'power_plant', 'powerplant', 'dam', 'university',
-  'construction_site', 'construction', 'hospital', 'mine',
-]);
 
 export function staticOperationalEntries(
   regions: readonly Region[],
   units: readonly MilitaryUnitPayload[],
   worldFacilities: readonly CanonicalFacilitySite[],
   playerPolityId: string,
+  currentDate?: string,
 ): StaticOperationalEntry[] {
   const regionById = new Map(regions.map(region => [region.id, region]));
   const result: StaticOperationalEntry[] = [];
@@ -46,13 +45,16 @@ export function staticOperationalEntries(
     if (!region) continue;
     const controller = facility.controllerPolityId || facility.polityId || region.owner;
     if (controller !== playerPolityId) continue;
-    const label = facility.typeName.trim() || facility.typeId;
+    const label = facility.typeName.trim() || workTypeLabel(facility.typeId);
     const fingerprint = [region.id, label.toLowerCase()].join(':');
     knownInfrastructure.add(fingerprint);
     result.push({
       id: facility.id, kind: 'facility', regionId: region.id,
       regionName: displayPlaceName(region.name, region.flag || region.owner), name: label,
-      status: facility.operational ? 'operativo' : 'non operativo',
+      // `operational` può mancare: il silenzio non è una prova di fermo.
+      status: facility.operational === undefined
+        ? 'stato operativo non pubblicato'
+        : facility.operational ? 'operativo' : 'non operativo',
     });
   }
 
@@ -61,15 +63,29 @@ export function staticOperationalEntries(
   for (const region of regions) {
     if (region.owner !== playerPolityId) continue;
     for (const object of region.objects ?? []) {
-      if (!INFRA_TYPES.has(object.type.toLowerCase())) continue;
+      // Stesso catalogo del layer Infrastrutture: infrastrutture civili **e**
+      // installazioni strategiche; i codici `ft_*` reali (ft_road, ft_airbase,…)
+      // non sono «opere non classificate».
+      if (!isMapWork(object.type)) continue;
       if (object.owner && object.owner !== playerPolityId) continue;
-      const name = object.name || object.type;
+      const name = object.name || workTypeLabel(object.type);
       const fingerprint = [region.id, name.toLowerCase()].join(':');
       if (knownInfrastructure.has(fingerprint)) continue;
       knownInfrastructure.add(fingerprint);
+      // Il ripiego statico deve **spiegare** l'opera: tipo leggibile, tipo
+      // previsto e fase vengono dallo stesso modello dell'ispettore della mappa.
+      const inspector = buildObjectInspector(object, {
+        regionName: displayPlaceName(region.name, region.flag || region.owner), currentDate,
+      });
+      const phase = inspector.rows.find(row => row.label === 'Fase')?.value;
+      const detail = [
+        inspector.plannedLabel ? `previsto: ${inspector.plannedLabel}` : inspector.typeLabel,
+        phase ? `fase: ${phase}` : '',
+      ].filter(Boolean).join(' · ');
       result.push({
         id: object.id, kind: 'infrastructure', regionId: region.id,
-        regionName: displayPlaceName(region.name, region.flag || region.owner), name, status: 'registrato sulla mappa',
+        regionName: displayPlaceName(region.name, region.flag || region.owner), name,
+        status: inspector.state, detail,
       });
     }
   }
@@ -96,7 +112,7 @@ export function StaticOperationalIndex({ entries, onRegionClick, onUnitClick }: 
               ? onUnitClick(entry.id) : onRegionClick?.(entry.regionId)}
               disabled={!onRegionClick && !(entry.kind === 'unit' && onUnitClick)}>
               <strong>{entry.name}</strong>
-              <span>{entry.regionName} · {entry.status}</span>
+              <span>{entry.regionName} · {entry.status}{entry.detail ? ` · ${entry.detail}` : ''}</span>
             </button>
           </li>)}</ul>
         </section>)}

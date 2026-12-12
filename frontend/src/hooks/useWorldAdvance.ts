@@ -218,7 +218,7 @@ export function useWorldAdvance({
       if (!alreadyApplied && result.type === 'world_advanced' && result.revision) {
         const details = result.result?.eventDetails || [];
         for (const detail of details) {
-          sim.dispatch({ scope: 'timeline', worldRevision: result.revision, sequence: result.revision, eventId: detail.id, payload: { event: { id: detail.id, date: detail.date, headline: detail.headline, detail: detail.detail, source: detail.source }, changedRegions: [] } });
+          sim.dispatch({ scope: 'timeline', worldRevision: result.revision, sequence: result.revision, eventId: detail.id, payload: { event: { id: detail.id, date: detail.date, headline: detail.headline, detail: detail.detail, source: detail.source, ...(detail.regionIds?.length ? { regionIds: detail.regionIds } : {}) }, changedRegions: [] } });
         }
         publishEventDetails(details);
         if (!result.result?.eventDetails?.length && result.simulationId) {
@@ -228,12 +228,12 @@ export function useWorldAdvance({
       if (!alreadyApplied && result.type === 'actions_processed' && result.revision) {
         const details = (result.actions || []).flatMap(a => a.result?.eventDetails || []);
         for (const detail of details) {
-          sim.dispatch({ scope: 'timeline', worldRevision: result.revision, sequence: result.revision, eventId: detail.id, payload: { event: { id: detail.id, date: detail.date, headline: detail.headline, detail: detail.detail, source: detail.source }, changedRegions: [] } });
+          sim.dispatch({ scope: 'timeline', worldRevision: result.revision, sequence: result.revision, eventId: detail.id, payload: { event: { id: detail.id, date: detail.date, headline: detail.headline, detail: detail.detail, source: detail.source, ...(detail.regionIds?.length ? { regionIds: detail.regionIds } : {}) }, changedRegions: [] } });
         }
         publishEventDetails(details);
       }
       if (!alreadyApplied && result.type === 'awaiting_next' && result.event) {
-        sim.dispatch({ scope: 'timeline', worldRevision: result.revision, sequence: result.revision, eventId: result.event.id, payload: { event: { id: result.event.id, date: result.event.date, headline: result.event.headline, detail: result.event.detail, source: result.event.source }, awaitingNext: { remaining: result.remaining ?? 0, destination: result.destination }, checkpointId: result.checkpointId, changedRegions: result.changedRegions } });
+        sim.dispatch({ scope: 'timeline', worldRevision: result.revision, sequence: result.revision, eventId: result.event.id, payload: { event: { id: result.event.id, date: result.event.date, headline: result.event.headline, detail: result.event.detail, source: result.event.source, ...(result.event.regionIds?.length ? { regionIds: result.event.regionIds } : {}) }, awaitingNext: { remaining: result.remaining ?? 0, destination: result.destination }, checkpointId: result.checkpointId, changedRegions: result.changedRegions } });
       }
 
       if (alreadyApplied) {

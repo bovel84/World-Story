@@ -125,7 +125,12 @@ export function useSimulationStream({
           sequence: data.revision ?? data.index + 1,
           eventId: data.eventId || (data.simulationId ? `${data.simulationId}-${data.index}` : undefined),
           payload: {
-            event: { id: data.eventId || (data.simulationId ? `${data.simulationId}-${data.index}` : ''), date: data.event?.date || '', headline: data.event?.headline || '', detail: data.event?.description, source: 'world' },
+            event: {
+              id: data.eventId || (data.simulationId ? `${data.simulationId}-${data.index}` : ''),
+              date: data.event?.date || '', headline: data.event?.headline || '',
+              detail: data.event?.description, source: 'world',
+              ...(data.event?.regionIds?.length ? { regionIds: data.event.regionIds } : {}),
+            },
             changedRegions: data.changedRegions,
             awaitingNext: data.awaitingNext ? { remaining: data.awaitingNext.remaining, destination: data.awaitingNext.destination } : undefined,
             checkpointId: data.checkpointId,
@@ -137,8 +142,13 @@ export function useSimulationStream({
         applyCheckpointRegions(data.changedRegions);
         if (data.event?.headline) {
           // Il checkpoint che richiede decisione è già presentato dal lettore
-          // G22: non sovrapponiamo una seconda notizia centrale.
-          pushFeed(data.event.headline, 'world', data.event.date, data.event.description, data.eventId, !data.awaitingNext, (data.changedRegions || []).map((r: any) => r.id));
+          // G22: non sovrapponiamo una seconda notizia centrale. La geografia
+          // del dispaccio è quella **dell'evento**, mai il diff del lotto.
+          pushFeed(
+            data.event.headline, 'world', data.event.date, data.event.description, data.eventId,
+            !data.awaitingNext,
+            data.event.regionIds?.length ? data.event.regionIds : undefined,
+          );
         }
         if (data.awaitingNext && data.simulationId) {
           const event = {
@@ -147,17 +157,26 @@ export function useSimulationStream({
             headline: data.event.headline,
             detail: data.event.description,
             source: 'world',
+            ...(data.event.regionIds?.length ? { regionIds: data.event.regionIds } : {}),
           };
           setPausedReader((previous: any) => {
             const earlier = previous && previous.simulationId === data.simulationId
               ? (previous.disclosedEvents || [previous.event])
               : [];
+            // B1 — se la stessa pagina è già arrivata con l'attribuzione
+            // autorevole (HTTP/GET) e l'ordine di arrivo SSE non la ripete,
+            // il luogo **della stessa pagina** resta. Mai una geografia presa
+            // da un altro evento o dal cambiamento del lotto.
+            const known = earlier.find((item: any) => item.id === event.id);
+            const attributed = event.regionIds?.length
+              ? event
+              : known?.regionIds?.length ? { ...event, regionIds: known.regionIds } : event;
             return {
-              simulationId: data.simulationId!, event,
+              simulationId: data.simulationId!, event: attributed,
               remaining: data.awaitingNext!.remaining,
               destination: data.awaitingNext!.destination,
               checkpointId: data.checkpointId, revision: data.revision,
-              disclosedEvents: [...earlier.filter((item: any) => item.id !== event.id), event],
+              disclosedEvents: [...earlier.filter((item: any) => item.id !== attributed.id), attributed],
             };
           });
         }
@@ -350,6 +369,9 @@ export function useSimulationStream({
             detail: body,
             kind: 'world' as const,
             actionText: actionTextFor(detail?.sourceActionIds),
+            // B2 — la conferma canonica porta la geografia provata per questo
+            // evento; il diff `changedRegions` del lotto resta solo mappa.
+            regionIds: detail?.regionIds?.length ? detail.regionIds : undefined,
           };
         });
         return mergeConfirmedFeed(prev, confirmed);
@@ -441,7 +463,11 @@ export function useSimulationStream({
             scope: 'timeline',
             eventId: event.id,
             payload: {
-              event: { id: event.id, date: event.date, headline: event.headline, detail: event.detail, source: event.source || 'world' },
+              event: {
+                id: event.id, date: event.date, headline: event.headline, detail: event.detail,
+                source: event.source || 'world',
+                ...(event.regionIds?.length ? { regionIds: event.regionIds } : {}),
+              },
               changedRegions: [],
               checkpointId: event.checkpointId,
               awaitingNext: data.awaitingNext && data.awaitingNext.eventId === event.id

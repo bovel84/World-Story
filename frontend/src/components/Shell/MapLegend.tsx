@@ -112,8 +112,9 @@ export function MapLegend({
             </div>
             : activeLayer === 'infrastructure'
               ? <div className="map-key">
-                <span><i className="map-key-industry" /> Opera industriale (fabbrica, porto, centrale, università)</span>
-                <span><i className="map-key-construction" /> Cantiere in costruzione</span>
+                <span><i className="map-key-industry" /> Opere esistenti: ⚙ fabbrica · ⚓ porto · ϟ energia · ◆ ricerca · ═ lavori pubblici</span>
+                <span><i className="map-key-construction" /> Cantiere: bordo tratteggiato e glifo del tipo previsto</span>
+                <span><i className="map-key-neutral" /> ◇ opera di tipo non pubblicato (ripiego neutro)</span>
                 <span><i className="map-key-strategic" /> Installazione strategica (base, radar, difesa)</span>
               </div>
               : activeLayer === 'resources'

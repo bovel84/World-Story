@@ -87,6 +87,17 @@ describe('F06 µ1 — coda e job: le versioni più vecchie non sovrascrivono', (
 });
 
 describe('F06 µ1 — playback privato fuori dai canali pubblici', () => {
+  it('conserva solo la geografia attribuita al singolo evento commesso', () => {
+    const payload = {
+      event: { id: 'ev-6', date: '1951-01-15', headline: 'Svolta', regionIds: ['ITA', 'ITA', 'FRA'] },
+      changedRegions: [{ regionId: 'DEU' }],
+    };
+    const accepted = applyEnvelope(BASE, timelineEnvelope({ payload }));
+    expect(accepted.timeline[0].regionIds).toEqual(['ITA', 'FRA']);
+    const invalid = applyEnvelope(BASE, timelineEnvelope({ payload: { ...payload, event: { ...payload.event, regionIds: ['ITA', null] } } }));
+    expect(invalid.timeline[0]).not.toHaveProperty('regionIds');
+  });
+
   it('le proposte sigillate non entrano mai in newsQueue/timeline', () => {
     const proposed = applyEnvelope(BASE, {
       scope: 'timeline',

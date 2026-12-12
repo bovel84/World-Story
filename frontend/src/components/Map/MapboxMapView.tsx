@@ -43,7 +43,6 @@ import {
   type ThematicMapModel,
 } from './thematicMapModel';
 import './map.css';
-import { constructionReport } from '../../utils/construction';
 import type { FeedItem } from '../Game/EventFeed';
 import { TacticalOverlay } from './TacticalOverlay';
 import { MarkerMotion } from './MarkerMotion';
@@ -51,6 +50,8 @@ import { createMilitarySymbol } from './militarySymbol';
 import { MILITARY_TYPES } from './tacticalModel';
 import { buildThematicAssetMarkers, markerAriaLabel, markerSlotOffset } from './thematicAssetMarkers';
 import { markerObjectGlyphScale, markerZoomProfile } from './markerPresentation';
+import { buildObjectInspector, objectChangeEvidence } from './mapObjectPresentation';
+import { isMapWork } from './workPresentation';
 import { layoutMapLabels, mapCityLabelBudget, mapLabelPadding, type MapLabelCandidate, type MapLabelRect } from './mapLabelLayout';
 import { displayPlaceName, displayPolityName } from '../../utils/displayNames';
 
@@ -158,6 +159,8 @@ interface MapboxMapViewProps {
   onUnitClick?: (unitId: string) => void;
   onFrontClick?: (frontId: string) => void;
   focusRegionRequest?: MapRegionFocusRequest | null;
+  /** L'inquadratura resta, nessuna regione viene evidenziata (passo senza luogo). */
+  focusHighlight?: boolean;
   onRegionHover?: (regionId: string | null) => void;
   changedRegionIds?: string[];
   /** G4-C: cicatrici temporali — confini precedenti appena mutati. */
@@ -197,32 +200,57 @@ interface MapboxMapViewProps {
 
 
 /** Contenuto sicuro per i popup degli oggetti importati da preset/salvataggi. */
-const createObjectPopupContent = (obj: MapObject, displayName?: string): HTMLDivElement => {
+const createObjectPopupContent = (
+  obj: MapObject & { regionName?: string },
+  displayName?: string,
+  regionName?: string,
+  currentDate?: string,
+): HTMLDivElement => {
   const content = document.createElement('div');
-  content.style.cssText = 'color:#e8e8ee;padding:4px;background:#141420;';
+  content.style.cssText = 'color:#e8e8ee;padding:4px;background:#141420;min-width:190px;';
 
-  const title = document.createElement('strong');
+  // Lo **stesso** modello del marker: nome, regione e stato non possono
+  // divergere fra etichetta accessibile e popup.
+  const inspector = buildObjectInspector(obj, {
+    displayName: displayName || obj.name,
+    regionName: regionName || obj.regionName || '',
+    currentDate,
+  });
   const ownerCode = obj.owner ? String(obj.owner).toUpperCase() : '';
   const ownerFlag = hasFlagCode(ownerCode) ? `${codeToEmoji(ownerCode)} ` : '';
-  title.textContent = `${ownerFlag}${displayName || obj.name}`;
 
-  const meta = document.createElement('span');
-  meta.style.cssText = 'color:#aaa;font-size:11px;line-height:1.45;';
-  const status = typeof obj.metadata?.status === 'string' ? ` · ${obj.metadata.status}` : '';
-  const planned = typeof obj.metadata?.plannedType === 'string' ? ` → ${obj.metadata.plannedType}` : '';
-  const owner = obj.owner ? ` · ${obj.owner}` : '';
-  meta.textContent = `${obj.type}${planned}${status}${owner}${obj.pop ? ` · ${obj.pop.toFixed(1)}M ab.` : ''}`;
+  const title = document.createElement('strong');
+  title.style.cssText = 'display:block;font-size:13px;line-height:1.35;overflow-wrap:anywhere;';
+  title.textContent = `${ownerFlag}${inspector.name}`;
+  content.append(title);
 
-  const report = constructionReport(obj);
-  if (report.length) {
-    content.append(title);
-    for (const row of report) {
-      const line = document.createElement('div');
-      line.style.cssText = 'font-size:12px;line-height:1.5;margin-top:5px;overflow-wrap:anywhere;';
-      line.textContent = `${row.label}: ${row.value}`;
-      content.append(line);
-    }
-  } else content.append(title, document.createElement('br'), meta);
+  // Tipo leggibile (mai `construction_site → factory`), regione che pubblica
+  // l'oggetto, proprietario e — solo per le città — la popolazione nota.
+  const meta = document.createElement('div');
+  meta.style.cssText = 'color:#b7c0c8;font-size:11px;line-height:1.45;margin-top:3px;overflow-wrap:anywhere;';
+  meta.textContent = [
+    inspector.typeLabel,
+    inspector.plannedLabel ? `previsto: ${inspector.plannedLabel}` : '',
+    inspector.regionName,
+    ownerCode,
+    obj.pop ? `${obj.pop.toFixed(1)}M ab.` : '',
+  ].filter(Boolean).join(' · ');
+  content.append(meta);
+
+  if (inspector.state) {
+    const state = document.createElement('div');
+    state.style.cssText = 'margin-top:6px;font-size:12px;font-weight:600;line-height:1.45;overflow-wrap:anywhere;';
+    state.textContent = `Stato: ${inspector.state}`;
+    content.append(state);
+  }
+
+  for (const row of inspector.rows) {
+    const line = document.createElement('div');
+    line.style.cssText = 'font-size:12px;line-height:1.5;margin-top:4px;overflow-wrap:anywhere;';
+    line.textContent = `${row.label}: ${row.value}`;
+    content.append(line);
+  }
+
   if (MILITARY_TYPES.has(obj.type) && obj.metadata?.movedDate) {
     const movement = document.createElement('div');
     movement.style.cssText = 'margin-top:8px;border-top:1px solid #496071;padding-top:8px;font-size:12px;line-height:1.5;';
@@ -403,6 +431,7 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
   onUnitClick,
   onFrontClick,
   focusRegionRequest,
+  focusHighlight = true,
   onRegionHover,
   changedRegionIds = EMPTY_IDS,
   temporalScars = [],
@@ -428,7 +457,7 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
   const mapContainer = useRef<HTMLDivElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
   const objectMarkers = useRef<maplibregl.Marker[]>([]);
-  type ObjectMarkerEntry = { signature: string; marker: maplibregl.Marker; el: HTMLDivElement; baseWidth: number; baseHeight: number; label: HTMLDivElement | null };
+  type ObjectMarkerEntry = { signature: string; marker: maplibregl.Marker; el: HTMLButtonElement; baseWidth: number; baseHeight: number; label: HTMLDivElement | null };
   const objectEntries = useRef(new Map<string, ObjectMarkerEntry>());
   const labelEntries = useRef(new Map<string, { signature: string; geometry: GeoJSON.Geometry; area: number; marker: maplibregl.Marker }>());
   const labelMarkers = useRef<maplibregl.Marker[]>([]);
@@ -440,7 +469,7 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
   // il testo affollerebbe la mappa
   const objectLabelEls = useRef<HTMLDivElement[]>([]);
   // Dimensioni base dei marker oggetti (per lo scaling con lo zoom)
-  const objectBaseSizes = useRef<{ el: HTMLDivElement; baseWidth: number; baseHeight: number; label: HTMLDivElement | null; marker: maplibregl.Marker }[]>([]);
+  const objectBaseSizes = useRef<{ el: HTMLButtonElement; baseWidth: number; baseHeight: number; label: HTMLDivElement | null; marker: maplibregl.Marker }[]>([]);
   // Info area per etichette regioni: id → area (gradi²) — le province piccole
   // mostrano il nome solo da zoom 3.2, le grandi sempre
   const regionAreas = useRef<Record<string, number>>({});
@@ -759,8 +788,14 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
         },
       });
 
-      // Clic sulla regione
+      // Clic sulla regione. Solo un tocco su un'**opera** appartiene all'opera:
+      // il popup nativo di MapLibre continua ad aprirsi (l'evento arriva alla
+      // mappa), ma la provincia sottostante non apre la scrivania che a
+      // 390 px coprirebbe mappa e popup. Città, reparti e capitali conservano
+      // l'interazione precedente (popup + selezione del territorio).
       m.on('click', FILL_LAYER_ID, (e) => {
+        const target = e.originalEvent?.target;
+        if (target instanceof Element && target.closest('[data-object-work="true"]')) return;
         const id = e.features?.[0]?.properties?.id;
         if (id && onRegionClickRef.current) {
           onRegionClickRef.current(id);
@@ -852,13 +887,15 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
   useEffect(() => {
     if (!map.current || !mapLoaded) return;
     const m = map.current;
-    const ids = regionIdsForFocus(focusRegionRequest, featuresRef.current);
+    // Una pagina senza luogo conserva la camera ma spegne l'evidenziazione del
+    // passo precedente (il cleanup dell'effetto precedente la rimuove).
+    const ids = focusHighlight ? regionIdsForFocus(focusRegionRequest, featuresRef.current) : [];
     ids.forEach(id => m.setFeatureState({ source: REGIONS_SOURCE_ID, id }, { focused: true }));
     return () => {
       if (map.current !== m) return;
       ids.filter(id => featuresRef.current.has(id)).forEach(id => m.setFeatureState({ source: REGIONS_SOURCE_ID, id }, { focused: false }));
     };
-  }, [focusRegionRequest, mapLoaded, sourceRevision]);
+  }, [focusRegionRequest, focusHighlight, mapLoaded, sourceRevision]);
 
   useEffect(() => {
     if (!map.current || !mapLoaded) return;
@@ -1126,7 +1163,7 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
       const glyph = document.createElement('span');
       glyph.className = 'openpax-map-asset-glyph';
       glyph.setAttribute('aria-hidden', 'true');
-      glyph.textContent = asset.kind === 'resource' ? '◆' : '▣';
+      glyph.textContent = asset.glyph;
       button.appendChild(glyph);
       button.addEventListener('click', event => {
         event.stopPropagation();
@@ -1527,7 +1564,10 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
       // must keep the same marker and an already-open popup.
       const key = obj.id;
       liveObjects.add(key);
-      const signature = JSON.stringify(obj);
+      // La recenza della decorazione dipende dalla data di gioco: la firma la
+      // include, così un completamento che invecchia perde il ✓ anche se
+      // l'oggetto non è cambiato.
+      const signature = `${JSON.stringify(obj)}|${objectChangeEvidence(obj, currentDate)?.kind ?? ''}`;
       const previous = objectEntries.current.get(key);
       if (previous?.signature === signature) {
         objectMarkers.current.push(previous.marker);
@@ -1541,9 +1581,12 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
       const militaryTypes = new Set(['army', 'battalion', 'fleet', 'missile']);
       const isMobilizing = obj.type === 'mobilization';
       const isMilitary = militaryTypes.has(obj.type) || isMobilizing;
-      const isInProgress = obj.type === 'construction_site' || isMobilizing;
+      const isInProgress = obj.type === 'construction_site' || obj.type === 'construction' || isMobilizing;
       const isSmallDot = obj.type === 'city';
       const isFacility = !isSmallDot && !isMilitary && obj.type !== 'capital';
+      // Un marker è «opera» solo se il catalogo lo classifica come tale: la
+      // guardia del click sulla provincia non deve inghiottire città o reparti.
+      const isWorkObject = isFacility && isMapWork(obj.type);
       // Dimensioni base contenute: a vista mondo lo scaling le riduce ancora,
       // così le icone non coprono i confini e le etichette delle nazioni.
       const baseWidth = isMilitary ? 26 : obj.type === 'capital' ? 13 : isSmallDot ? 7 : 13;
@@ -1552,19 +1595,31 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
       // Contatori in stile atlante operativo: unità rettangolari col bordo
       // della nazione, opere quadrate, cantieri tratteggiati. Il doppio bordo
       // mantiene leggibilità tanto sul satellite quanto sui colori politici.
-      const el = previous?.el || document.createElement('div');
+      const el = previous?.el || document.createElement('button');
+      el.type = 'button';
       el.replaceChildren();
       el.className = 'openpax-map-object';
       el.dataset.objectId = obj.id;
-      el.setAttribute('role', 'button');
       const objectLabel = displayPlaceName(obj.name, obj.regionCountry);
-      el.setAttribute('aria-label', `${objectLabel} · ${plannedType || obj.type}`);
+      // Nome, regione e stato da un unico modello: il marker e il popup non
+      // possono raccontare due versioni diverse dello stesso oggetto.
+      const inspector = buildObjectInspector(obj, {
+        displayName: objectLabel,
+        regionName: displayPlaceName(obj.regionName, obj.regionCountry),
+        currentDate,
+      });
+      el.setAttribute('aria-label', inspector.accessibleLabel);
       el.dataset.objectType = obj.type;
       el.dataset.military = String(isMilitary);
+      el.dataset.objectWork = String(isWorkObject);
       el.dataset.regionId = obj.regionId;
       el.dataset.population = String(obj.pop || 0);
       el.dataset.objectStatus = String(obj.metadata?.status || '');
-      el.title = plannedType ? `${objectLabel} · ${plannedType}` : `${objectLabel} · ${obj.type}`;
+      // Stato leggibile e prova oggetto-specifica: `changedRegionIds` non entra
+      // mai qui. Il cambio di una provincia non decora le opere che contiene.
+      el.dataset.objectState = inspector.stateKind;
+      el.dataset.objectEvidence = inspector.change?.kind ?? '';
+      el.title = inspector.accessibleLabel;
       const isMine = !!playerCountryCode && obj.objectOwnerCode === playerCountryCode;
       const borderColor = isMilitary
         ? (isMine ? '#ffffff' : obj.objectOwnerColor)
@@ -1585,6 +1640,11 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
         align-items: center;
         justify-content: center;
         box-sizing: border-box;
+        padding: 0;
+        margin: 0;
+        min-width: 0;
+        min-height: 0;
+        appearance: none;
         font-size: 8px;
         font-weight: 800;
         line-height: 1;
@@ -1603,6 +1663,18 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
         echelon.textContent = isMobilizing ? '⋯' : obj.type === 'army' ? 'Ⅱ' : 'Ⅰ';
         el.appendChild(echelon);
       } else if (!isSmallDot) el.textContent = icon.label;
+
+      // Decorazione «completata di recente»: solo con prova oggetto-specifica
+      // (completedDate recente). È un ornamento assoluto: non sposta il marker,
+      // non cambia l'hitbox e non consuma spazio nella vista panoramica.
+      if (inspector.change?.kind === 'completed') {
+        const completed = document.createElement('span');
+        completed.className = 'openpax-object-completed';
+        completed.textContent = '✓';
+        completed.title = inspector.state;
+        completed.setAttribute('aria-hidden', 'true');
+        el.appendChild(completed);
+      }
 
       // Bandiera dell'unità: distingue a colpo d'occhio le forze proprie da
       // quelle dell'avversario, che spesso hanno colori politici simili.
@@ -1665,9 +1737,22 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
       }
       if (previous) {
         // Keep the popup open and update its content as a unit moves/changes.
-        marker.getPopup()?.setDOMContent(createObjectPopupContent(obj, objectLabel));
+        marker.getPopup()?.setDOMContent(createObjectPopupContent(
+          obj, objectLabel, displayPlaceName(obj.regionName, obj.regionCountry), currentDate));
       } else {
-        marker.setPopup(new maplibregl.Popup({ offset: 12 }).setDOMContent(createObjectPopupContent(obj, objectLabel))).addTo(m);
+        marker.setPopup(new maplibregl.Popup({ offset: 12 }).setDOMContent(createObjectPopupContent(
+          obj, objectLabel, displayPlaceName(obj.regionName, obj.regionCountry), currentDate))).addTo(m);
+        // Tastiera: un bottone vero riceve già il focus con Tab. Gestiamo
+        // Enter/Spazio noi e annulliamo il default, altrimenti il click
+        // sintetico del bottone + il keypress di MapLibre aprirebbero e
+        // chiuderebbero il popup nello stesso gesto.
+        el.addEventListener('keydown', (event) => {
+          // Un tasto tenuto premuto non deve aprire/chiudere il popup a raffica.
+          if (event.repeat || (event.key !== 'Enter' && event.key !== ' ')) return;
+          event.preventDefault();
+          event.stopPropagation();
+          marker.togglePopup();
+        });
       }
       const entry = { signature, el, baseWidth, baseHeight, label, marker, regionId: obj.regionId };
       objectEntries.current.set(key, entry);
@@ -1683,7 +1768,7 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
       }
     }
     updateVisibilityRef.current();
-  }, [allObjects, mapLoaded, markerViewportRevision, filters]);
+  }, [allObjects, mapLoaded, markerViewportRevision, filters, currentDate]);
 
   return (
     <div className="world-map" data-map-layer={activeLayer}

@@ -11,12 +11,18 @@ import { worldRepository } from './world.repository';
 import { ministerMemoryRepository } from './minister-memory.repository';
 import { jevMemoryRepository } from './jev-memory.repository';
 import { semanticStateHash } from '../domain/semantic-hash';
+import { sanitizeEventRegionIds } from '../domain/event-regions';
 import { randomUUID } from 'node:crypto';
 import {
   pressureDeadline, pressureDurationDays,
   type Pressure, type PressureEffect, type PressureKind, type PressureOption,
 } from '../core/simulation/PeacetimePressures';
 import type { CrisisDimension, CrisisLevel, EndingKind } from '../core/simulation/NationCrisis';
+
+/** Data di gioco canonica (`YYYY-MM-DD`) oppure `null` se non confrontabile. */
+function isoGameDate(value: unknown): string | null {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
+}
 
 /**
  * MG02 µ5 — La dichiarazione d'opera letta dal database.
@@ -476,6 +482,105 @@ export const gameRepository = {
       source: row.source,
       sourceActionIds: (() => { try { return JSON.parse(row.source_action_ids || '[]'); } catch { return []; } })(),
     }));
+  },
+
+  /**
+   * B2 — prova geografica per evento nel percorso di **rilettura**.
+   *
+   * `simulation_events` non ha una colonna per le regioni mutate (e non se ne
+   * aggiunge una): la prova per evento vive nel JSON di `turn_results`
+   * (`timeline_events`), scritto nella stessa transazione canonica con lo
+   * **stesso id** dell'evento. Qui si recupera solo per gli eventi di **questo
+   * run**, senza dedurre la geografia dal testo e senza ereditarla da un ramo
+   * vicino:
+   *  - la riga deve essere della stessa partita (`turn_results.game_id`);
+   *  - l'evento deve dichiarare lo stesso run (`simulationId`), così un altro
+   *    run con date sovrapposte non attribuisce il proprio luogo a un evento
+   *    omonimo;
+   *  - la riga deve cadere nel periodo del run, ricavato dalle date canoniche
+   *    del run (`start_date`/`target_date`/`checkpoint_date`) e dalle date degli
+   *    eventi richiesti. Il `date` di `turn_results` è la fine del periodo nel
+   *    turno ordinario e la data del passo nel playback: entrambi restano
+   *    nell'intervallo, quindi il filtro non perde la prova. Se gli estremi
+   *    mancano (run legacy o date invalide) si ricade sul solo `simulationId`,
+   *    che è comunque corretto e prefiltrato.
+   *
+   * Il lavoro resta in SQLite (JSON1): non si materializzano le cronache grezze
+   * di tutti i turni né si allocano elenchi per riga, si estrae solo l'evento
+   * della riga utile. La mappa è a prototipo nullo: un id non può inquinare
+   * `Object.prototype`. Un evento senza prova resta fuori dalla mappa.
+   */
+  getTimelineEventRegionIds: (
+    gameId: string,
+    runId: string,
+    events: ReadonlyArray<{ id: string; date?: string | null }>,
+  ): Record<string, string[]> => {
+    const found: Record<string, string[]> = Object.create(null);
+    if (!gameId || !runId || !events?.length) return found;
+
+    const wanted = new Set<string>();
+    const requestedDates: string[] = [];
+    for (const event of events) {
+      const id = typeof event?.id === 'string' ? event.id : '';
+      if (id) wanted.add(id);
+      const date = isoGameDate(event?.date);
+      if (date) requestedDates.push(date);
+    }
+    if (wanted.size === 0) return found;
+
+    // Estremi canonici del run: il `date` della riga può essere la data
+    // dell'evento (playback) o la fine del periodo (turno ordinario), quindi il
+    // limite superiore deve comprendere checkpoint/destinazione, non solo le
+    // date degli eventi richiesti.
+    const run = db.prepare(
+      'SELECT start_date, target_date, checkpoint_date FROM simulation_runs WHERE game_id = ? AND id = ?',
+    ).get(gameId, runId) as {
+      start_date?: string | null; target_date?: string | null; checkpoint_date?: string | null;
+    } | undefined;
+    const lowerCandidates = [isoGameDate(run?.start_date), ...requestedDates].filter(Boolean) as string[];
+    const upperCandidates = [
+      isoGameDate(run?.target_date), isoGameDate(run?.checkpoint_date), ...requestedDates,
+    ].filter(Boolean) as string[];
+    const from = lowerCandidates.length ? lowerCandidates.reduce((a, b) => (a < b ? a : b)) : null;
+    const to = upperCandidates.length ? upperCandidates.reduce((a, b) => (a > b ? a : b)) : null;
+
+    const where = [
+      'game_id = ?',
+      // Validato nella CTE materializzata: `json_each` non deve mai aprire una
+      // cronaca malformata (dato legacy/corrotto) e far fallire la rilettura.
+      'json_valid(timeline_events)',
+    ];
+    const params: Array<string> = [gameId];
+    if (from) { where.push('date >= ?'); params.push(from); }
+    if (to) { where.push('date <= ?'); params.push(to); }
+    params.push(runId);
+
+    // `MATERIALIZED` fissa l'ordine: prima si selezionano le righe del periodo
+    // (indice `game_id,date`), poi si apre solo il loro JSON. `row_ord` è
+    // l'ordine canonico della cronaca, `event.key` quello dentro la riga.
+    const rows = db.prepare(`
+      WITH rows AS MATERIALIZED (
+        SELECT turn, rowid AS row_ord, timeline_events
+        FROM turn_results
+        WHERE ${where.join(' AND ')}
+      )
+      SELECT json_extract(event.value, '$.id') AS event_id, event.value AS event_json
+      FROM rows tr
+      JOIN json_each(tr.timeline_events) AS event
+      WHERE json_extract(event.value, '$.simulationId') = ?
+      ORDER BY tr.turn ASC, tr.row_ord ASC, event.key ASC
+    `).all(...params) as Array<{ event_id: unknown; event_json: string }>;
+
+    for (const row of rows) {
+      const id = row.event_id;
+      if (typeof id !== 'string' || !wanted.has(id) || found[id]) continue;
+      let parsed: unknown;
+      try { parsed = JSON.parse(row.event_json); } catch { continue; }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
+      const regionIds = sanitizeEventRegionIds((parsed as { regionIds?: unknown }).regionIds);
+      if (regionIds) found[id] = regionIds;
+    }
+    return found;
   },
 
   addSimulationActionOutcomes: (outcomes: Array<{

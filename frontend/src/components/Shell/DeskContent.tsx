@@ -89,8 +89,8 @@ interface DeskContentProps {
   feedItems: any[];
   /** Conteggio da leggere derivato da `useFeed`: stessa fonte di HUD e rail. */
   unreadFeedCount?: number;
-  /** G4-C: seleziona una regione sulla mappa (da «Mostra sulla mappa»). */
-  onFocusRegion: (regionId: string) => void;
+  /** G4-C: inquadra le regioni dell'evento aperto (da «Mostra sulla mappa»). */
+  onFocusRegion: (regionIds: readonly string[]) => void;
   /** Segna un dispaccio come letto all'apertura dell'articolo. */
   onMarkFeedRead?: (id: string) => void;
   /** «Segna tutti come letti» dal pannello Dispacci. */

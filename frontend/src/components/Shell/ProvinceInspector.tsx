@@ -18,6 +18,7 @@ import type { MapLayer } from '../Map/mapModel';
 import {
   buildRegionThematicContext,
   infrastructureGroupOf,
+  infrastructurePresentation,
   layerHasThematicSection,
   showsPolityContext,
   type RegionThematicContext,
@@ -197,25 +198,33 @@ function LayerThematicBlock({ context }: { context: RegionThematicContext }) {
     }
     const group = (title: string, items: RegionThematicContext['infrastructure']['items']) => items.length > 0 && (
       <div className="thematic-group"><h4>{title} <b>{items.length}</b></h4>
-        <ul className="context-link-list">{items.map(item => <li key={item.id} data-infrastructure-item={item.id}
-          data-infrastructure-kind={item.underConstruction ? 'construction' : 'operative'}
-          data-infrastructure-state={infrastructureGroupOf(item)}
-          data-infrastructure-source={item.source ?? 'territory'}>
-          <span><strong>{item.name}</strong><small>{item.source === 'canonical'
-            ? `impianto canonico${item.facilityTypeId ? ` · ${item.facilityTypeId}` : ''} · ${item.operational ? 'operativo' : 'non operativo'}`
-            : `${item.type}${item.strategic ? ' · installazione strategica' : ''}`}</small></span>
-          {item.source === 'canonical' && <span className="thematic-ownership">
-            Proprietario: {item.ownerActorName || item.ownerActorId || '—'}
-            {' · '}Controllore: {item.controllerActorName || item.controllerActorId || '—'}
-            {' · '}Potenza: {item.polityId || '—'}
-            {item.controllerPolityId && item.controllerPolityId !== item.polityId ? ` · Controllo: ${item.controllerPolityId}` : ''}
-          </span>}
-        </li>)}</ul>
+        <ul className="context-link-list">{items.map(item => {
+          // Tipo e stato vengono dal catalogo: mai `facilityTypeId` o `factory`.
+          const presentation = infrastructurePresentation(item);
+          const detail = [
+            presentation.typeLabel,
+            item.strategic ? 'installazione strategica' : '',
+            presentation.stateLabel,
+          ].filter(Boolean).join(' · ');
+          return <li key={item.id} data-infrastructure-item={item.id}
+            data-infrastructure-kind={item.underConstruction ? 'construction' : 'operative'}
+            data-infrastructure-state={infrastructureGroupOf(item)}
+            data-infrastructure-source={item.source ?? 'territory'}>
+            <span><strong>{item.name}</strong>{detail && <small>{detail}</small>}</span>
+            {item.source === 'canonical' && <span className="thematic-ownership">
+              Proprietario: {item.ownerActorName || item.ownerActorId || '—'}
+              {' · '}Controllore: {item.controllerActorName || item.controllerActorId || '—'}
+              {' · '}Potenza: {item.polityId || '—'}
+              {item.controllerPolityId && item.controllerPolityId !== item.polityId ? ` · Controllo: ${item.controllerPolityId}` : ''}
+            </span>}
+          </li>;
+        })}</ul>
       </div>
     );
     return <>
       {group('Operative', context.infrastructure.operative)}
       {group('Non operative', context.infrastructure.inactive)}
+      {group('Stato non pubblicato', context.infrastructure.unknownState)}
       {group('In costruzione', context.infrastructure.underConstruction)}
       {group('Installazioni strategiche', context.infrastructure.strategic)}
       <p className="thematic-hint">Le opere sono oggetti del territorio pubblicati dal motore; un reparto non è un'opera.</p>
@@ -320,6 +329,7 @@ function RegionContext({ region, index, allRegions, playerPolityId, activeLayer,
   }, [region.objects]);
   const units = (index.unitsByRegion.get(region.id) || []).filter(unit => unit.status !== 'destroyed');
   const fronts = index.frontsByRegion.get(region.id) || [];
+  const constructionSites = (region.objects ?? []).filter(object => object.type === 'construction_site' || object.type === 'construction');
   const metadata = region.metadata || {};
   const infrastructureLevel = metadata.infrastructure_level
     ? Number(metadata.infrastructure_level)
@@ -352,9 +362,9 @@ function RegionContext({ region, index, allRegions, playerPolityId, activeLayer,
 
     {showsPolityContext(activeLayer) && <PolityContextBlock context={thematic} />}
 
-    {region.objects?.some(object => object.type === 'construction_site') && <section className="province-construction" aria-label="Cantieri nel territorio">
+    {constructionSites.length > 0 && <section className="province-construction" aria-label="Cantieri nel territorio">
       <h3>Cantieri nel territorio</h3><p>Un’opera entra in servizio solo dopo il completamento confermato.</p>
-      {region.objects.filter(object => object.type === 'construction_site').map(object => <article key={object.id}>
+      {constructionSites.map(object => <article key={object.id}>
         <h4>{object.name}</h4><dl>{constructionReport(object).map(row => <div key={row.label}><dt>{row.label}</dt><dd>{row.value}</dd></div>)}</dl>
       </article>)}
     </section>}

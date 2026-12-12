@@ -19,11 +19,14 @@
  *    news, chat, advisor e reader; l'archivio è scoped al ramo.
  */
 
+import { readEventRegionIds } from '../services/dispatches';
+
 export interface TimelineEntry {
   id: string;
   date: string;
   headline: string;
   detail?: string;
+  regionIds?: string[];
   source: string;
   revision?: number;
   sequence?: number;
@@ -133,12 +136,14 @@ function branchMatches(state: SimulationUiState, envelope: SimulationEnvelope): 
 function toPublicEntry(payload: any, revision: number, sequence: number): TimelineEntry | null {
   const event = payload?.event;
   if (!event?.id || !event?.headline) return null;
+  const regionIds = readEventRegionIds(event.regionIds);
   return {
     id: String(event.id),
     date: String(event.date ?? ''),
     headline: String(event.headline),
     detail: event.detail == null ? undefined : String(event.detail),
     source: String(event.source ?? 'world'),
+    ...(regionIds.length ? { regionIds } : {}),
     revision,
     sequence,
   };

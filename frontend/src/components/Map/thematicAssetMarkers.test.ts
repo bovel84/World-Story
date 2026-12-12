@@ -11,8 +11,10 @@ import {
   markerAriaLabel,
   markerSlotOffset,
   MARKER_SLOT_SPACING,
+  NEUTRAL_FACILITY_GLYPH,
   type BuildThematicAssetMarkersInput,
 } from './thematicAssetMarkers';
+import { NEUTRAL_WORK } from './workPresentation';
 import {
   buildThematicMapModel,
   type CanonicalFacilitySite,
@@ -45,6 +47,11 @@ const build = (patch: Partial<BuildThematicAssetMarkersInput> = {}) => buildThem
   ...patch,
 });
 
+const facilityOf = (facilityTypeId: string): InfrastructureMapItem => ({
+  id: `facility-${facilityTypeId}`, regionId: 'FRA', type: 'facility',
+  name: facilityTypeId, strategic: false, source: 'canonical', facilityTypeId, operational: true,
+});
+
 describe('MAP P6.1 — marker derivati dal modello tematico', () => {
   it('il layer Risorse produce marker risorsa dal modello, non dall’API', () => {
     const markers = build();
@@ -58,6 +65,65 @@ describe('MAP P6.1 — marker derivati dal modello tematico', () => {
     const markers = build({ activeLayer: 'infrastructure' });
     expect(markers.map(marker => marker.id)).toEqual(['fac_foundry_fra']);
     expect(markers[0]).toMatchObject({ kind: 'facility', regionId: 'FRA', label: 'Altoforno', detail: 'operativo' });
+  });
+
+  it('gli impianti canonici si distinguono per famiglia, il non noto resta neutro', () => {
+    const byId = new Map(buildThematicAssetMarkers({
+      activeLayer: 'infrastructure', resourceSites: [],
+      infrastructureByRegion: { FRA: [
+        facilityOf('coal_power_plant'), facilityOf('steel_plant'), facilityOf('refinery'),
+        facilityOf('deep_water_port'), facilityOf('international_airport'),
+        facilityOf('polytechnic_university'), facilityOf('ft_mystery'),
+      ] },
+      regionIds: new Set(['FRA']),
+    }).map(marker => [marker.id, marker.glyph]));
+    expect(byId.get('facility-coal_power_plant')).toBe('ϟ');
+    expect(byId.get('facility-steel_plant')).toBe('⚙');
+    expect(byId.get('facility-refinery')).toBe('⚙');
+    expect(byId.get('facility-deep_water_port')).toBe('⚓');
+    expect(byId.get('facility-international_airport')).toBe('✈');
+    expect(byId.get('facility-polytechnic_university')).toBe('◆');
+    expect(byId.get('facility-ft_mystery')).toBe('◇');
+    // La risorsa conserva il suo rombo: nessuna collisione con gli impianti.
+    expect(build()[0].glyph).toBe('◆');
+  });
+
+  it('riconosce i codici ft_* reali del catalogo, non la prosa del nome', () => {
+    const byId = new Map(buildThematicAssetMarkers({
+      activeLayer: 'infrastructure', resourceSites: [],
+      infrastructureByRegion: { FRA: [
+        facilityOf('ft_road'), facilityOf('ft_university'), facilityOf('ft_power'),
+        facilityOf('ft_mine'), facilityOf('ft_hospital'), facilityOf('ft_airfield'),
+        facilityOf('ft_railway'), facilityOf('ft_port'),
+      ] },
+      regionIds: new Set(['FRA']),
+    }).map(marker => [marker.id, marker.glyph]));
+    expect(byId.get('facility-ft_road')).toBe('═');
+    expect(byId.get('facility-ft_university')).toBe('◆');
+    expect(byId.get('facility-ft_power')).toBe('ϟ');
+    expect(byId.get('facility-ft_mine')).toBe('◈');
+    expect(byId.get('facility-ft_hospital')).toBe('✚');
+    expect(byId.get('facility-ft_airfield')).toBe('✈');
+    expect(byId.get('facility-ft_railway')).toBe('═');
+    expect(byId.get('facility-ft_port')).toBe('⚓');
+
+    // Un id non pubblicato dal catalogo resta neutro anche se il nome
+    // dell'impianto contiene una parola di famiglia: il nome non è un tipo.
+    const disguised = buildThematicAssetMarkers({
+      activeLayer: 'infrastructure', resourceSites: [],
+      infrastructureByRegion: { FRA: [{
+        ...facilityOf('ft_mystery'), name: 'Centrale elettrica del porto',
+      }] },
+      regionIds: new Set(['FRA']),
+    });
+    expect(disguised[0].glyph).toBe('◇');
+  });
+
+  it('il ripiego neutro coincide con quello di mappa e legenda', () => {
+    // Legenda e marker devono dire lo stesso glifo; `▣` appartiene già a due
+    // famiglie reali (quartiere residenziale, raggruppamento).
+    expect(NEUTRAL_FACILITY_GLYPH).toBe(NEUTRAL_WORK.glyph);
+    expect(NEUTRAL_FACILITY_GLYPH).toBe('◇');
   });
 
   it('gli altri layer non hanno marker: il layer controlla l’enfasi (P3)', () => {
@@ -208,6 +274,24 @@ describe('MAP P6.1 — marker, tooltip e dossier sono la stessa lista', () => {
     expect(stopped).toMatchObject({ kind: 'facility', regionId: 'NLNH', detail: 'non operativo' });
   });
 
+  it('un bool di funzionamento assente non diventa «non operativo»', () => {
+    // Il catalogo può non pubblicare `operational`: il silenzio non è una prova
+    // di fermo. Il marker deve dichiarare che lo stato non è pubblicato.
+    const unknown = buildThematicAssetMarkers({
+      activeLayer: 'infrastructure',
+      resourceSites: [],
+      infrastructureByRegion: {
+        NLNH: [{
+          id: 'facility:NLNH:refinery:3', regionId: 'NLNH', type: 'facility',
+          name: 'Raffineria senza stato', strategic: false, source: 'canonical',
+          facilityTypeId: 'refinery', operational: undefined,
+        }],
+      },
+      regionIds: new Set(['NLNH']),
+    });
+    expect(unknown[0].detail).toBe('stato operativo non pubblicato');
+  });
+
   it('un asset fuori dal mondo non compare in nessuna delle tre superfici', () => {
     expect(markersOn('resources').map(marker => marker.id)).not.toContain('deposit:GHOST:coal:1');
     expect(model.resources.byRegion['GHOST-region']).toBeUndefined();
@@ -215,7 +299,7 @@ describe('MAP P6.1 — marker, tooltip e dossier sono la stessa lista', () => {
 
   it('il modello dei marker non contiene coordinate: l’anchor è del renderer, non del dato', () => {
     for (const marker of [...markersOn('resources'), ...markersOn('infrastructure')]) {
-      expect(Object.keys(marker).sort()).toEqual(['detail', 'id', 'kind', 'label', 'regionId', 'slot']);
+      expect(Object.keys(marker).sort()).toEqual(['detail', 'glyph', 'id', 'kind', 'label', 'regionId', 'slot']);
       expect(Number.isInteger(marker.slot)).toBe(true);
     }
   });

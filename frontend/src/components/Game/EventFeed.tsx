@@ -36,7 +36,7 @@ export interface FeedItem {
   /** Corpo completo del dispaccio, quando disponibile dalla timeline/LLM. */
   detail?: string;
   kind: 'timeline' | 'world' | 'live';
-  /** G4-C: regioni toccate dall'evento, per «Mostra sulla mappa». */
+  /** B2 — regioni **attribuite a questo evento** dal motore (mai il diff del lotto). */
   regionIds?: string[];
   /** Letto dal giocatore: i dispacci nuovi arrivano senza questo flag. */
   read?: boolean;
@@ -78,8 +78,8 @@ interface EventFeedProps {
   items: FeedItem[];
   processing: boolean;
   focusedRegionName?: string;
-  /** G4-C: seleziona una regione sulla mappa e chiude l'articolo. */
-  onFocusRegion?: (regionId: string) => void;
+  /** G4-C: inquadra le regioni **dell'evento** (anche più d'una) e chiude l'articolo. */
+  onFocusRegion?: (regionIds: readonly string[]) => void;
   /** Segna un singolo dispaccio come letto (all'apertura dell'articolo). */
   onMarkRead?: (id: string) => void;
   /** Segna tutti i dispacci come letti. */
@@ -343,7 +343,10 @@ In attesa del prossimo dispaccio. Invia un ordine per registrare le sue consegue
                     type="button"
                     className="btn-article-show-map"
                     onClick={() => {
-                      onFocusRegion?.(openArticle.regionIds![0]);
+                      // La geografia è quella attribuita a *questo* evento: se
+                      // sono più regioni si inquadrano tutte, senza sceglierne
+                      // una arbitraria; un ID non più valido non muove nulla.
+                      onFocusRegion?.(openArticle.regionIds!);
                       setOpenArticleRef(null);
                     }}
                   >

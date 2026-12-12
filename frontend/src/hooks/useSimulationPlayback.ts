@@ -192,6 +192,9 @@ export function useSimulationPlayback(): SimulationPlayback {
             headline: lastEvent.headline,
             detail: lastEvent.detail,
             source: lastEvent.source,
+            // B1/B2: l'attribuzione opzionale viaggia con la stessa pagina
+            // ripristinata; se il motore non l'ha pubblicata resta assente.
+            ...(lastEvent.regionIds ? { regionIds: lastEvent.regionIds } : {}),
           },
           remaining: run.awaitingNext.remaining,
           destination: run.awaitingNext.destination,
@@ -200,6 +203,7 @@ export function useSimulationPlayback(): SimulationPlayback {
           disclosedEvents: run.events.map(event => ({
             id: event.id, date: event.date, headline: event.headline,
             detail: event.detail, source: event.source,
+            ...(event.regionIds ? { regionIds: event.regionIds } : {}),
           })),
         });
         return;

@@ -65,6 +65,19 @@ router.get('/:id/simulations/:runId', (req, res) => {
     const checkpoint = run.checkpoint_id
       ? gameRepository.getSimulationCheckpoint(req.params.id, run.checkpoint_id)
       : null;
+    // B2: la riga di `simulation_events` non conserva la geografia applicata,
+    // ma l'evento omonimo della cronaca (`turn_results.timeline_events`, stessa
+    // transazione e stesso id) ha la prova per evento. Il lettore in pausa e il
+    // replay ricevono così lo stesso `regionIds` della timeline; senza prova il
+    // campo resta assente (nessuna deduzione dal testo).
+    const events = gameRepository.getSimulationEvents(req.params.id, run.id);
+    const regionIdsByEventId = gameRepository.getTimelineEventRegionIds(
+      req.params.id, run.id, events,
+    );
+    const publicEvents = events.map((event: { id: string }) => {
+      const regionIds = regionIdsByEventId[event.id];
+      return regionIds?.length ? { ...event, regionIds } : event;
+    });
     // §9.3: il lettore sa sempre se il run attende la conferma del giocatore.
     let awaitingNext: any = null;
     try {
@@ -80,7 +93,7 @@ router.get('/:id/simulations/:runId', (req, res) => {
         turn: checkpoint.turn,
         date: checkpoint.game_date,
       } : null,
-      events: gameRepository.getSimulationEvents(req.params.id, run.id),
+      events: publicEvents,
       actionOutcomes: gameRepository.getSimulationActionOutcomes(req.params.id, run.id),
       ongoingProcesses: gameRepository.getOngoingProcesses(req.params.id),
     });

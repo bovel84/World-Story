@@ -46,6 +46,8 @@ export interface GameMapProps {
   onFrontClick: (frontId: string) => void;
   /** Solo un comando esplicito muove la camera; cambiare contesto non la resetta. */
   focusRegionRequest?: MapRegionFocusRequest | null;
+  /** L'inquadratura resta, ma nessuna regione viene evidenziata (passo senza luogo). */
+  focusHighlight?: boolean;
   changedRegionIds: string[];
   temporalScars: TemporalScar[];
   events: FeedItem[];
@@ -80,6 +82,7 @@ export function GameMap({
   onUnitClick,
   onFrontClick,
   focusRegionRequest,
+  focusHighlight = true,
   changedRegionIds,
   temporalScars,
   events,
@@ -112,10 +115,12 @@ export function GameMap({
           changedRegionIds={changedRegionIds}
           reason={webgl.reason}
           focusRegionRequest={focusRegionRequest}
+          focusHighlight={focusHighlight}
           militaryUnits={militaryUnits}
           worldFacilities={worldFacilities}
           playerPolityId={playerCountryCode}
           onUnitClick={onUnitClick}
+          currentDate={currentDate}
         />
       );
     }
@@ -130,10 +135,12 @@ export function GameMap({
           changedRegionIds={changedRegionIds}
           reason="context_failed"
           focusRegionRequest={focusRegionRequest}
+          focusHighlight={focusHighlight}
           militaryUnits={militaryUnits}
           worldFacilities={worldFacilities}
           playerPolityId={playerCountryCode}
           onUnitClick={onUnitClick}
+          currentDate={currentDate}
         />
       }>
         <Suspense fallback={<div className="map-loading-fallback" role="status">Caricamento mappa…</div>}>
@@ -149,6 +156,7 @@ export function GameMap({
             onUnitClick={onUnitClick}
             onFrontClick={onFrontClick}
             focusRegionRequest={focusRegionRequest}
+            focusHighlight={focusHighlight}
             changedRegionIds={changedRegionIds}
             temporalScars={temporalScars}
             events={events}
@@ -178,6 +186,8 @@ export function GameMap({
         changedRegionIds={changedRegionIds}
         activeLayer={activeLayer}
         focusRegionRequest={focusRegionRequest}
+        focusHighlight={focusHighlight}
+        currentDate={currentDate}
       />
     );
   }

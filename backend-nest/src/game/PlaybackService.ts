@@ -21,6 +21,7 @@ import { projectProgress } from '../core/simulation/MilitaryProduction';
 import { shortId } from '../utils/short-id';
 import { composeDispatchLines } from './dispatchComposer';
 import { buildActionLinkIndex, lookupActionIds } from './dispatchLink';
+import { eventRegionIds, withoutProposedRegionIds } from '../domain/event-regions';
 import type { RelationshipType } from '../core/RelationshipMatrix';
 import type { ActionOutcome, SimulationChatStart, SimulationEvent } from '../prompts/types';
 import type { MovementIntent } from '../utils/movement-orders';
@@ -264,6 +265,9 @@ export class PlaybackService {
     // l'indice: un titolo scritto due volte in modo leggermente diverso non
     // perde più il collegamento con l'ordine.
     const sourceActionIds = lookupActionIds(state.headlineToActionIds, event.headline);
+    // B2: il luogo del passo è la regione che questo evento ha davvero mutato;
+    // un evento senza effetti resta senza campo (niente geografia del lotto).
+    const regionIds = eventRegionIds(changedRegions);
     const timelineEvents: TimelineEventRecord[] = [{
       id: `${stepId}-0`,
       date: eventDate,
@@ -272,6 +276,7 @@ export class PlaybackService {
       source: 'world',
       simulationId: runId,
       sourceActionIds,
+      ...(regionIds ? { regionIds } : {}),
     }];
     const turnResult: TurnResultRecord = {
       id: stepId,
@@ -444,7 +449,16 @@ export class PlaybackService {
     this.ctx.broadcast('jump_event', {
       turn: state.jumpTurn,
       index: eventOrdinal,
-      event: { ...event, headline: this.ctx.publicText(event.headline), description: this.ctx.publicText(event.description) },
+      // B2: evento **committato**, quindi la geografia provata dal motore può
+      // viaggiare. Si parte da una copia senza `regionIds` del modello: solo la
+      // regione realmente mutata da questo evento è attribuibile, mai una
+      // proposta narrativa né il diff del lotto (`changedRegions`).
+      event: {
+        ...withoutProposedRegionIds(event),
+        headline: this.ctx.publicText(event.headline),
+        description: this.ctx.publicText(event.description),
+        ...(regionIds ? { regionIds } : {}),
+      },
       eventId: state.currentEventId,
       checkpointId: state.checkpointId,
       revision: state.revision,
@@ -469,6 +483,7 @@ export class PlaybackService {
         detail: this.ctx.publicText(event.description),
         source: 'world',
         sourceActionIds,
+        ...(regionIds ? { regionIds } : {}),
       },
       remaining,
       destination: state.destination,

@@ -1,10 +1,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { objectIconFor } from '../Map/mapModel';
 
 const scarLayerSource = fs.readFileSync(path.resolve(__dirname, '..', 'Map', 'TemporalScarLayer.tsx'), 'utf8');
 const mapSource = fs.readFileSync(path.resolve(__dirname, '..', 'Map', 'MapboxMapView.tsx'), 'utf8');
-const mapModelSource = fs.readFileSync(path.resolve(__dirname, '..', 'Map', 'mapModel.ts'), 'utf8');
 const appSource = fs.readFileSync(path.resolve(__dirname, '..', '..', 'App.tsx'), 'utf8');
 // Fase 2: il wiring HUD/mappa/desk della partita vive in `GameScreen`.
 const gameScreenSource = fs.readFileSync(path.resolve(__dirname, 'GameScreen.tsx'), 'utf8');
@@ -40,13 +40,19 @@ describe('G4-C — cicatrice temporale e dispacci con causa e mappa', () => {
 
   it('il dispaccio porta le regioni toccate dall’evento', () => {
     expect(feedSource).toContain('regionIds?: string[]');
-    expect(streamSource).toContain('(data.changedRegions || []).map((r: any) => r.id)');
+    // B2: la geografia del dispaccio viene dall'evento applicato, mai dal
+    // cambiamento dell'intero lotto (`changedRegions` resta solo sulla mappa).
+    expect(streamSource).toContain('data.event.regionIds?.length ? data.event.regionIds : undefined');
+    expect(streamSource).not.toContain('(data.changedRegions || []).map((r: any) => r.id)');
   });
 
   it('l’articolo mostra «Perché è accaduto» e «Mostra sulla mappa»', () => {
     expect(feedSource).toContain('Perché è accaduto:');
     expect(feedSource).toContain('Mostra sulla mappa');
-    expect(feedSource).toContain('onFocusRegion?.(openArticle.regionIds![0])');
+    // La geografia multipla dell'evento si inquadra tutta: niente prima regione
+    // scelta a caso fra quelle toccate dal lotto.
+    expect(feedSource).toContain('onFocusRegion?.(openArticle.regionIds!)');
+    expect(feedSource).not.toContain('openArticle.regionIds![0]');
   });
 
   it('«Mostra sulla mappa» seleziona la regione senza mutare il mondo', () => {
@@ -54,13 +60,10 @@ describe('G4-C — cicatrice temporale e dispacci con causa e mappa', () => {
   });
 
   it('mostra unità, fortificazioni e cantieri come contatori territoriali distinti', () => {
-    expect(mapModelSource).toContain("fortification: { color:");
-    expect(mapModelSource).toContain("construction_site: { color:");
-    expect(mapSource).toContain("const militaryTypes = new Set(['army', 'battalion', 'fleet', 'missile'])");
-    expect(mapSource).toContain("obj.type === 'construction_site'");
-    expect(mapModelSource).toContain("mobilization: { color:");
-    expect(mapModelSource).toContain('plannedType');
-    expect(mapSource).toContain("anchor: 'center', offset");
-    expect(mapSource).toContain('objectOwnerColor');
+    const icons = ['battalion', 'fortification', 'construction_site', 'mobilization']
+      .map(type => objectIconFor({ type }).label);
+    expect(new Set(icons).size).toBe(icons.length);
+    expect(objectIconFor({ type: 'construction_site', metadata: { plannedType: 'ft_port' } }))
+      .toEqual(objectIconFor({ type: 'ft_port' }));
   });
 });

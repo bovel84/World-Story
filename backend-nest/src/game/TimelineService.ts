@@ -17,6 +17,7 @@
 
 import { gameRepository } from '../repositories';
 import { projectProgress } from '../core/simulation/MilitaryProduction';
+import { sanitizeEventRegionIds } from '../domain/event-regions';
 
 export interface TimelineEventRecord {
   id: string;
@@ -28,6 +29,12 @@ export interface TimelineEventRecord {
   simulationId?: string;
   /** Ordini del lotto che il server ha associato all'evento. */
   sourceActionIds?: string[];
+  /**
+   * Regioni che il motore ha **davvero mutato** applicando la `mapChanges` di
+   * questo evento (B2): prova per evento, mai il diff del lotto né il nome
+   * grezzo proposto dal modello. Assente = nessuna prova geografica.
+   */
+  regionIds?: string[];
   chatId?: string;
   speakerName?: string;
 }
@@ -83,11 +90,16 @@ export class TimelineService {
       turn: r.turn,
       date: r.date || '',
       events: r.timelineEvents?.length
-        ? r.timelineEvents.map(event => ({
-            ...event,
-            headline: this.publicText(event.headline),
-            detail: this.publicText(event.detail),
-          }))
+        ? r.timelineEvents.map(event => {
+            const { regionIds: storedRegionIds, ...rest } = event;
+            const regionIds = sanitizeEventRegionIds(storedRegionIds);
+            return {
+              ...rest,
+              ...(regionIds ? { regionIds } : {}),
+              headline: this.publicText(event.headline),
+              detail: this.publicText(event.detail),
+            };
+          })
         : (r.events || []).map((headline, index) => ({
             id: `${r.id}-${index}`,
             date: r.date || '',

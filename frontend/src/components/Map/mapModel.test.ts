@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Region } from '../../types';
-import { RegionFeatureIndex, diffRegionFeatures, parseRegionGeometry, objectIconFor, objectIsVisible, objectMinZoom, objectQualifiesAtZoom, DEFAULT_MAP_FILTERS, buildMapSearchIndex, searchMap, fixedCityCoordinate, resolveMapObjectCoordinate, regionLabelVisible, REGION_LABEL_BUDGET } from './mapModel';
+import { RegionFeatureIndex, diffRegionFeatures, parseRegionGeometry, objectIconFor, objectIsVisible, objectMinZoom, objectQualifiesAtZoom, DEFAULT_MAP_FILTERS, buildMapSearchIndex, searchMap, fixedCityCoordinate, resolveMapObjectCoordinate, regionLabelVisible, REGION_LABEL_BUDGET, INFRASTRUCTURE_OBJECT_TYPES } from './mapModel';
 
 const geometry = { type: 'Polygon', coordinates: [[[0, 0], [5, 0], [5, 5], [0, 0]]] };
 const region = (id: string, overrides: Partial<Region> = {}): Region => ({
@@ -72,6 +72,12 @@ describe('Incremental game map', () => {
     expect(objectIsVisible('capital', { ...DEFAULT_MAP_FILTERS, showCities: false })).toBe(false);
     expect(objectIsVisible('future_facility', { ...DEFAULT_MAP_FILTERS, showIndustry: false })).toBe(false);
     expect(objectIsVisible('port', { ...DEFAULT_MAP_FILTERS, showCities: false })).toBe(true);
+    // Le opere consegnate dal motore usano gli id reali del catalogo.
+    for (const code of ['ft_road', 'ft_university', 'ft_power', 'ft_mine', 'ft_foundry', 'ft_hospital']) {
+      expect(INFRASTRUCTURE_OBJECT_TYPES).toContain(code);
+      expect(objectIsVisible(code, { ...DEFAULT_MAP_FILTERS, showIndustry: false })).toBe(false);
+      expect(objectIsVisible(code, DEFAULT_MAP_FILTERS)).toBe(true);
+    }
   });
 
   it('finds military formations and construction sites, including new live objects', () => {
@@ -122,6 +128,7 @@ describe('Incremental game map', () => {
   it('icona personalizzata per cantieri e mobilitazioni in preparazione', () => {
     expect(objectIconFor({ type: 'construction_site', metadata: { plannedType: 'factory' } }).label).toBe('⚙');
     expect(objectIconFor({ type: 'construction_site', metadata: { plannedType: 'naval_base' } }).label).toBe('⚓');
+    expect(objectIconFor({ type: 'construction_site', metadata: { plannedType: 'exchange' } }).label).toBe('⇄');
     expect(objectIconFor({ type: 'mobilization', metadata: { plannedType: 'fleet' } }).label).toBe('≋');
     expect(objectIconFor({ type: 'mobilization', metadata: { plannedType: 'battalion' } }).label).toBe('Ⅰ');
     // Fallback: cantiere/leva senza tipo noto mantengono il glifo generico.
@@ -131,7 +138,28 @@ describe('Incremental game map', () => {
     expect(objectIconFor({ type: 'fleet' }).label).toBe('≋');
     expect(objectIconFor({ type: 'airbase' }).label).toBe('✈');
     expect(objectIconFor({ type: 'missile' }).label).toBe('➤');
-    expect(objectIconFor({ type: 'kind_inesistente' }).label).toBe('●');
+  });
+
+  it('ogni opera ha un glifo riconoscibile; lo sconosciuto è neutro, non una città', () => {
+    const city = objectIconFor({ type: 'city' });
+    const neutral = objectIconFor({ type: 'kind_inesistente' });
+    // Il ripiego non riusa il puntino bianco delle città: sarebbe una bugia
+    // visiva e sparirebbe sulla carta chiara.
+    expect(neutral.label).not.toBe(city.label);
+    expect(neutral.color).not.toBe(city.color);
+    expect(neutral.label).toBe('◇');
+    // Anche i tipi legacy non diventano città per omissione.
+    for (const type of ['exchange', 'clearing', 'grouping']) {
+      expect(objectIconFor({ type }).label, type).not.toBe(city.label);
+    }
+    // Il sinonimo legacy del cantiere conserva lo stato in preparazione.
+    expect(objectIconFor({ type: 'construction' }).label).toBe('⋯');
+    // Le famiglie richieste dalla scheda restano distinte fra loro: porto e
+    // base navale condividono l'ancora (stessa famiglia), le altre no.
+    const labels = ['factory', 'port', 'power_plant', 'university', 'infrastructure']
+      .map(type => objectIconFor({ type }).label);
+    expect(new Set(labels).size).toBe(labels.length);
+    expect(objectIconFor({ type: 'naval_base' }).label).toBe(objectIconFor({ type: 'port' }).label);
   });
 });
 

@@ -183,6 +183,14 @@ describe('MAP P3 — infrastructure (geolocated objects only)', () => {
     expect(model.available).toBe(false);
     expect(model.total).toBe(0);
   });
+
+  it('un impianto canonico senza `typeName` usa la presentazione, mai il `typeId`', () => {
+    const model = buildInfrastructureMapModel([region('a')], [{
+      id: 'fac-road', regionId: 'a', typeId: 'ft_road', typeName: '  ', operational: true,
+    }]);
+    expect(model.byRegion.a[0]).toMatchObject({ name: 'Strada', facilityTypeId: 'ft_road' });
+    expect(model.byRegion.a[0].name).not.toBe('ft_road');
+  });
 });
 
 describe('MAP P3 — resources (no invented geography)', () => {

@@ -13,8 +13,8 @@ const date = (value: unknown): string => {
 };
 
 /** Only saved qualitative facts: elapsed time is not a completion percentage. */
-export function constructionReport(object: MapObject): { label: string; value: string }[] {
-  if (object.type !== 'construction_site') return [];
+export function constructionReport(object: Pick<MapObject, 'type'> & { metadata?: Record<string, any> | null }): { label: string; value: string }[] {
+  if (object.type !== 'construction_site' && object.type !== 'construction') return [];
   const meta = object.metadata || {};
   return [
     { label: 'Stato', value: meta.status === 'paused' ? 'Lavori sospesi' : 'Cantiere aperto' },

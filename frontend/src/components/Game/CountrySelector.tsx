@@ -10,7 +10,44 @@
 
 import React, { useMemo, useState } from 'react';
 import type { WorldTemplate, Country } from '../../types';
+import { displayPolityName } from '../../utils/displayNames';
 import { WorldSelectMap } from './WorldSelectMap';
+
+/**
+ * Etichetta di presentazione di una politia: il preset Pax porta le etichette
+ * Natural Earth in inglese («Dem. Rep. Congo»), gli altri preset i nomi
+ * storici già in italiano (che nessun alias tocca). Il codice resta visibile
+ * accanto al nome: è l'identità che il motore usa per generare il mondo.
+ */
+export const countryDisplayName = (country: Pick<Country, 'code' | 'name'>): string =>
+  displayPolityName(country.name, country.code);
+
+/**
+ * Chiave di ricerca: accenti, apostrofi e punteggiatura non contano, così
+ * «costa d avorio», «costa d’avorio» e «Costa d'Avorio» sono lo stesso termine.
+ * Serve **solo** a filtrare: il nome mostrato resta quello verificato da
+ * `countryDisplayName` (nessuna riscrittura visibile).
+ */
+// Lettere che NFD non scompone (`ø`, `æ`, `ß`…) e che la ricerca deve comunque
+// attraversare: «Faeroe» trova «Isole Fær Øer».
+const FOLDED_LETTERS: Readonly<Record<string, string>> = Object.freeze({
+  æ: 'ae', œ: 'oe', ø: 'o', đ: 'd', ð: 'd', ł: 'l', ß: 'ss', þ: 'th', ı: 'i',
+});
+
+const searchKey = (value: string): string => value
+  .normalize('NFD')
+  .replace(/\p{M}+/gu, '')
+  .toLowerCase()
+  .replace(/[æœøđðłßþı]/g, letter => FOLDED_LETTERS[letter])
+  .replace(/[^\p{L}\p{N}]+/gu, '');
+
+/** La ricerca accetta il nome mostrato, il nome grezzo del dataset e il codice. */
+export const countryMatchesQuery = (country: Pick<Country, 'code' | 'name'>, query: string): boolean => {
+  const term = searchKey(query);
+  if (!term) return true;
+  return [countryDisplayName(country), country.name, country.code]
+    .some(value => searchKey(value).includes(term));
+};
 
 interface CountrySelectorProps {
   template: WorldTemplate;
@@ -41,17 +78,12 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({ template, onSe
   // Paesi filtrati dalla ricerca — le nazioni consigliate restano in cima
   // (ordine stabile: prima chi ha un ruolo storico nello scenario).
   const filteredCountries = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const base = q
-      ? countries.filter(c =>
-          c.name.toLowerCase().includes(q) ||
-          c.code.toLowerCase().includes(q))
-      : countries;
+    const base = search.trim() ? countries.filter(c => countryMatchesQuery(c, search)) : countries;
     return [...base].sort((a, b) => {
       const ra = recommendedCodes.has(a.code.toUpperCase()) ? 0 : 1;
       const rb = recommendedCodes.has(b.code.toUpperCase()) ? 0 : 1;
       if (ra !== rb) return ra - rb;
-      return a.name.localeCompare(b.name);
+      return countryDisplayName(a).localeCompare(countryDisplayName(b), 'it');
     });
   }, [countries, search, recommendedCodes]);
 
@@ -129,7 +161,7 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({ template, onSe
                   className="country-color"
                   style={{ backgroundColor: country.color }}
                 />
-                <div className="country-name">{country.name}</div>
+                <div className="country-name">{countryDisplayName(country)}</div>
                 {recommendedCodes.has(country.code.toUpperCase()) && (
                   <span className="country-recommended" title="Nazione consigliata per questo scenario">★</span>
                 )}
@@ -153,7 +185,7 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({ template, onSe
                 className="country-color"
                 style={{ backgroundColor: country.color }}
               />
-              <div className="country-name">{country.name}</div>
+              <div className="country-name">{countryDisplayName(country)}</div>
               {recommendedCodes.has(country.code.toUpperCase()) && (
                 <span className="country-recommended" title="Nazione consigliata per questo scenario">★</span>
               )}
@@ -169,7 +201,7 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({ template, onSe
           <div className="country-dossier-header">
             <div className="country-dossier-color" style={{ backgroundColor: selectedCountry.color }} />
             <div>
-              <div className="country-dossier-name">{selectedCountry.name}</div>
+              <div className="country-dossier-name">{countryDisplayName(selectedCountry)}</div>
               <div className="country-dossier-code">
                 {selectedCountry.code}
                 {recommendedCodes.has(selectedCountry.code.toUpperCase()) && (
@@ -194,7 +226,7 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({ template, onSe
       <div className="country-confirm-bar">
         <span className="country-confirm-label">
           {selectedCountry
-            ? `Selezionato: ${selectedCountry.name} (${selectedCountry.code})`
+            ? `Selezionato: ${countryDisplayName(selectedCountry)} (${selectedCountry.code})`
             : 'Scegli un paese sulla mappa o nell\'elenco'}
         </span>
         <button
@@ -202,7 +234,7 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({ template, onSe
           disabled={!selectedCode}
           onClick={confirmSelection}
         >
-          {selectedCountry ? 'Avvia come ' + selectedCountry.name : 'Gioca'}
+          {selectedCountry ? 'Avvia come ' + countryDisplayName(selectedCountry) : 'Gioca'}
         </button>
       </div>
     </div>

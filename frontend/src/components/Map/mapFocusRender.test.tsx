@@ -48,4 +48,22 @@ describe('Explicit main-map focus in real SVG fallbacks', () => {
     expect(viewBox(html)).toBe('0 0 2000 1500');
     expect(whiteBorders(html)).toBe(0);
   });
+
+  it('a placeless step keeps the framing but clears the previous highlight on every SVG renderer', () => {
+    const model = buildStaticMap(regions);
+    const framed = focusViewBox(model.paths.map(path => ({ id: path.id, svgPath: path.path })), focus.regionIds, 20);
+    // Stessa richiesta (stessa identità ⇒ nessun salto di camera) ma pittura spenta.
+    const staticHtml = renderToStaticMarkup(
+      <StaticGeoMap regions={regions} focusRegionRequest={focus} focusHighlight={false} />,
+    );
+    expect(viewBox(staticHtml)).toBe(framed);
+    expect(whiteBorders(staticHtml)).toBe(0);
+    const mapHtml = renderToStaticMarkup(
+      <MapView regions={regions} focusRegionRequest={focus} focusHighlight={false} />,
+    );
+    expect(viewBox(mapHtml)).toBe(focusViewBox(regions, focus.regionIds, 40));
+    expect(whiteBorders(mapHtml)).toBe(0);
+    // La stessa richiesta con la pittura accesa resta la prova di non-regressione.
+    expect(whiteBorders(renderToStaticMarkup(<MapView regions={regions} focusRegionRequest={focus} />))).toBe(2);
+  });
 });

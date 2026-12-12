@@ -9,6 +9,12 @@ export interface WorldEventPayload {
   detail?: string;
   source?: string;
   sourceActionIds?: string[];
+  /**
+   * B2 — regioni che il motore ha mutato applicando **questo** evento. Il campo
+   * è per evento: assente = nessuna prova. Non va mai confuso con il diff del
+   * lotto (`changedRegions`), che resta solo una notizia sulla mappa.
+   */
+  regionIds?: string[];
   events?: string[];
   eventDetails?: Array<{
     id?: string;
@@ -17,9 +23,12 @@ export interface WorldEventPayload {
     detail?: string;
     source?: string;
     sourceActionIds?: string[];
+    /** B2: stessa prova geografica per evento del formato canonico. */
+    regionIds?: string[];
   }>;
   newTurn?: number;
   newDate?: string;
+  /** Diff dell'intero lotto: aggiorna la mappa, non attribuisce luoghi. */
   changedRegions?: Array<{ id: string; [key: string]: unknown }>;
 }
 
@@ -37,11 +46,21 @@ export interface NormalizedDispatch {
   sourceActionIds?: string[];
 }
 
+/**
+ * ID canonici e non vuoti, deduplicati. Tutto-o-niente anche nel trasporto:
+ * un elenco con un elemento malformato non può diventare una mappa ridotta.
+ */
+export function readEventRegionIds(value: unknown): string[] {
+  if (!Array.isArray(value) || !value.length) return [];
+  if (!value.every((id): id is string => typeof id === 'string' && id.length > 0)) return [];
+  return [...new Set(value)];
+}
+
 export function normalizeWorldEventPayload(data: WorldEventPayload): NormalizedDispatch[] {
   if (!data || typeof data !== 'object') return [];
-  const regionIds = (data.changedRegions || [])
-    .map(region => typeof region?.id === 'string' ? region.id : '')
-    .filter(Boolean);
+  // Il diff del lotto non è mai la geografia di un singolo evento: qui non si
+  // legge `changedRegions`, si legge solo il campo per evento già pubblicato.
+  const regionIds = readEventRegionIds(data.regionIds);
 
   // F02: una riga outbox committata equivale a un singolo dispaccio.
   if (typeof data.headline === 'string' && data.headline.trim()) {
@@ -57,6 +76,8 @@ export function normalizeWorldEventPayload(data: WorldEventPayload): NormalizedD
   }
 
   // Compatibilità con advanceDate/vecchi server: eventi e dettagli aggregati.
+  // Ogni evento conserva solo la **propria** attribuzione; il diff del lotto
+  // non viene prestato al primo evento.
   return (Array.isArray(data.events) ? data.events : []).flatMap((headline, index) => {
     if (typeof headline !== 'string' || !headline.trim()) return [];
     const detail = data.eventDetails?.[index];
@@ -66,7 +87,7 @@ export function normalizeWorldEventPayload(data: WorldEventPayload): NormalizedD
       headline: (detail?.headline || headline).trim(),
       detail: detail?.detail,
       source: detail?.source || 'world',
-      regionIds: index === 0 ? regionIds : [],
+      regionIds: readEventRegionIds(detail?.regionIds),
       sourceActionIds: Array.isArray(detail?.sourceActionIds) ? detail.sourceActionIds : undefined,
     }];
   });
