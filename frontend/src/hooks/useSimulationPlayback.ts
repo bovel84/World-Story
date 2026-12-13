@@ -49,6 +49,10 @@ export interface SimulationPlayback {
   applyRunCompletion: (outcome: RunCompletionOutcome) => Promise<void>;
   restorePausedReader: (game: Game) => Promise<void>;
   handleContinueNext: () => Promise<void>;
+  /** Prova del 13/12 — un click autorizza i checkpoint rimanenti fino alla destinazione. */
+  handleSkipToDestination: () => Promise<void>;
+  /** Vero mentre «Salta al …» sta autorizzando i checkpoint uno per uno. */
+  skippingToDestination: boolean;
   handleInterveneHere: () => Promise<void>;
 }
 
@@ -234,6 +238,64 @@ export function useSimulationPlayback(): SimulationPlayback {
     }
   }, [currentGame?.id, currentGame?.pausedSimulation?.simulationId, pausedReader?.simulationId]);
 
+  /** Un checkpoint successivo arrivato da `/next`: stessa pagina, stessa data. */
+  type ContinueResult = Awaited<ReturnType<typeof gameApi.continueSimulation>>;
+  const applyAwaitingNext = (result: ContinueResult): void => {
+    setPausedReader(previous => {
+      const earlier = previous?.simulationId === result.simulationId
+        ? (previous.disclosedEvents || [previous.event])
+        : [];
+      return {
+        simulationId: result.simulationId,
+        event: result.event!,
+        remaining: result.remaining ?? 0,
+        destination: result.destination ?? '',
+        checkpointId: result.checkpointId,
+        revision: result.revision,
+        disclosedEvents: [...earlier.filter(event => event.id !== result.event!.id), result.event!],
+      };
+    });
+    setCurrentGame(prev => prev ? { ...prev, currentDate: result.newDate, currentTurn: result.newTurn } : prev);
+    applyCheckpointRegions(result.changedRegions);
+  };
+
+  /**
+   * Prova del 13/12 — «Salta al …»: un solo click al posto di un «Evento
+   * successivo» per ogni dispaccio. Ogni checkpoint resta autorizzato dalla
+   * stessa POST canonica `/next`, in ordine; gli eventi restano nelle Notizie.
+   * Si ferma se la partita o il run cambiano, o al primo errore.
+   */
+  const [skippingToDestination, setSkippingToDestination] = useState(false);
+  const handleSkipToDestination = async () => {
+    if (!currentGame || !pausedReader || loading) return;
+    const gameId = currentGame.id;
+    const runId = pausedReader.simulationId;
+    const stillOurs = () => useGameStore.getState().currentGame?.id === gameId;
+    setLoading(true);
+    setSkippingToDestination(true);
+    try {
+      // Tetto difensivo: un run ha al più qualche decina di checkpoint.
+      for (let step = 0; step < 64; step += 1) {
+        const result = await gameApi.continueSimulation(gameId, runId);
+        if (!stillOurs() || result.simulationId !== runId) return;
+        if (result.type === 'awaiting_next' && result.event) {
+          applyAwaitingNext(result);
+          continue;
+        }
+        await applyRunCompletion({ ...result, gameId });
+        break;
+      }
+      if (!stillOurs()) return;
+      const authoritativeQueue = await gameApi.getPendingActions(gameId);
+      setPendingActions(authoritativeQueue.pendingActions || []);
+    } catch (e) {
+      console.error('Skip to destination failed:', e);
+    } finally {
+      setSkippingToDestination(false);
+      setLoading(false);
+    }
+  };
+
   /** «Continua»: autorizza il checkpoint per-evento successivo del run sospeso. */
   const handleContinueNext = async () => {
     if (!currentGame || !pausedReader || loading) return;
@@ -317,6 +379,8 @@ export function useSimulationPlayback(): SimulationPlayback {
     applyRunCompletion,
     restorePausedReader,
     handleContinueNext,
+    handleSkipToDestination,
+    skippingToDestination,
     handleInterveneHere,
   };
 }

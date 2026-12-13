@@ -33,6 +33,7 @@ export interface NpcTurnContext {
   seed?: () => string;
   /** Nome pubblico di una polity (eventi causali, GAMEPLAY-LONG). */
   publicPolityName?(polityId: string): string;
+  scenarioPolityName?(polityId: string): string | null;
   /** Potenza militare effettiva di una polity (eventi causali, GAMEPLAY-LONG). */
   nationalMilitaryPower?(polityId: string): number;
   /** Degrada la relazione (matrix.degrade): apre il conflitto fra due politie. */
@@ -113,7 +114,7 @@ export class NpcTurnService {
         nationalRegions.reduce((total, region) => total + region[key], 0);
       const npcContext = {
         polityId: owner,
-        polityName: polityDisplayNameIt(owner, countryRepository.findByCode(owner)?.name),
+        polityName: this.polityName(owner),
         turn: this.ctx.currentTurn(),
         population: sum('population'), gdp: sum('gdp'), militaryPower: sum('militaryPower'),
         neighbors,
@@ -245,7 +246,8 @@ export class NpcTurnService {
   }
 
   private polityName(polityId: string): string {
-    return polityDisplayNameIt(polityId, countryRepository.findByCode(polityId)?.name);
+    return this.ctx.scenarioPolityName?.(polityId)
+      ?? polityDisplayNameIt(polityId, countryRepository.findByCode(polityId)?.name);
   }
 
   /**

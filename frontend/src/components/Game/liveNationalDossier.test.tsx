@@ -259,9 +259,9 @@ describe('NationalDossierLive — fonte della baseline', () => {
       openingSnapshot: ITA_OPENING,
     });
     const markup = renderToStaticMarkup(<NationalDossierLive live={live} part="finanze" />);
-    expect(markup).toContain('Inizio verificato (2000-01-01)');
+    expect(markup).toContain('Inizio verificato (01/01/2000)');
     // La tesoreria porta il delta del giorno, non l'affermazione di stabilità.
-    expect(markup).toContain('Inizio verificato (2000-01-01): 22,92 mld · −0,61 mld');
+    expect(markup).toContain('Inizio verificato (01/01/2000): 22,92 mld · −0,61 mld');
     expect(markup).not.toContain('stima dal profilo');
   });
 
@@ -271,7 +271,7 @@ describe('NationalDossierLive — fonte della baseline', () => {
       initialProfile: itaProfile(), openingSnapshot: ITA_OPENING,
     });
     const markup = renderToStaticMarkup(<NationalDossierLive live={live} part="finanze" />);
-    expect(markup).toContain('Inizio verificato (2000-01-01)');
+    expect(markup).toContain('Inizio verificato (01/01/2000)');
     expect(markup).toContain('invariato');
   });
 
@@ -294,7 +294,7 @@ describe('NationalDossierLive — fonte della baseline', () => {
       initialProfile: itaProfile(), openingSnapshot: ITA_OPENING,
     });
     const militare = renderToStaticMarkup(<NationalDossierLive live={live} part="militare" />);
-    expect(militare).toContain('Inizio verificato (2000-01-01): non registrato');
+    expect(militare).toContain('Inizio verificato (01/01/2000): non registrato');
     expect(militare).toContain('inizio: non registrato');
     const tecnologia = renderToStaticMarkup(<NationalDossierLive live={live} part="tecnologia" />);
     expect(tecnologia).toContain('Tecnologie iniziali non registrate nel punto di partenza');
@@ -340,6 +340,6 @@ describe('NationalDossierLive — bilancio ordinario nella scheda finanze', () =
     const markup = renderToStaticMarkup(<NationalDossierLive live={live} part="finanze" />);
     expect(markup).toContain('non registra le voci del bilancio ordinario');
     // La cassa resta confrontabile e non viene nascosta dalla nota.
-    expect(markup).toContain('Inizio verificato (2000-01-01): 22,92 mld');
+    expect(markup).toContain('Inizio verificato (01/01/2000): 22,92 mld');
   });
 });

@@ -123,6 +123,12 @@ export function buildMapPolities(
     curated?: PolityOverride[];
     /** Palette curata del preset (`country_colors`). */
     countryColors?: Record<string, string>;
+    /**
+     * Nomi autorevoli del registro di scenario (proiezione storica). Hanno la
+     * precedenza sui nomi del preset: la stessa identità deve valere per elenco,
+     * raccomandazioni e mondo generato. Assente → comportamento storico.
+     */
+    names?: Record<string, string>;
   } = {},
 ): MapPolity[] {
   const curated = new Map((options.curated ?? []).map(entry => [entry.code, entry]));
@@ -135,13 +141,14 @@ export function buildMapPolities(
     seen.add(code);
     const override = curated.get(code);
     const registry = getCountry(code);
+    const scenarioName = String(options.names?.[code] ?? '').trim();
     // «Nome italiano curato» ha la precedenza sul registro inglese; il registro
     // e il nome della feature fanno da ripiego (`polityDisplayNameIt` restituisce
     // il fallback quando il codice non è nel dizionario).
     const fallbackName = String(
       registry?.name || entry?.featureName || standardMapNames().get(code) || code,
     ).trim() || code;
-    const name = String(override?.name || polityDisplayNameIt(code, fallbackName)).trim() || code;
+    const name = String(scenarioName || override?.name || polityDisplayNameIt(code, fallbackName)).trim() || code;
     const curatedColor = options.countryColors?.[code];
     const color = String(
       override?.color || curatedColor || registry?.color || colorForPolity(code),
@@ -166,16 +173,23 @@ export interface PresetMapPolitySource {
 export function mapPolitiesFromFeatures(
   preset: PresetMapPolitySource,
   features: MapFeature[] | undefined,
+  options: { names?: Record<string, string> } = {},
 ): MapPolity[] {
   return buildMapPolities(polityEntriesFromFeatures(features), {
     curated: preset.countries,
     countryColors: preset.country_colors,
+    names: options.names,
   });
 }
 
 /**
  * Politie di un preset caricando la sua sorgente geometrica con la stessa
  * precedenza della generazione (map.geojson proprio → `map_base` → standard).
+ *
+ * NOTA: questo è il percorso GREZZO, senza proiezione storica. I consumatori
+ * che devono rispettare un registro di scenario (elenco, raccomandazioni,
+ * generazione) usano `buildScenarioMapPlan` in `scenario/identity`: stessa
+ * sorgente, ma con owner e nomi proiettati alla data del mondo.
  */
 export function mapPolitiesForPreset(preset: PresetMapPolitySource): MapPolity[] {
   const source = resolveMapSource({ hasCustomMap: !!preset.has_custom_map, mapBase: preset.map_base });

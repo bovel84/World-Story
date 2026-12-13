@@ -619,7 +619,7 @@ const INITIAL_FILL: Record<DevelopmentClass, number> = {
  * partire Italia, Giappone, Singapore, Grecia e Stati Uniti già in crisi di
  * insolvenza al primo giorno di gioco.
  */
-function seedInheritedDebt(inheritedDebt: number, date: string, debtRatioPct: number): SovereignDebt[] {
+export function seedInheritedDebt(inheritedDebt: number, date: string, debtRatioPct: number): SovereignDebt[] {
   if (!(inheritedDebt > 0)) return [];
   const ladder: Array<{ termYears: number; share: number }> = [
     { termYears: 3, share: 0.3 }, { termYears: 8, share: 0.4 }, { termYears: 15, share: 0.3 },

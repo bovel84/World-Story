@@ -388,7 +388,7 @@ for (const width of [1280, 390]) {
 }
 
 for (const width of [1280, 390]) {
-  test(`mappa: torna alla patria a salto concluso, non durante la lettura (${width}px)`, async ({ page }) => {
+  test(`mappa: evento senza luogo → patria in lettura, patria a salto concluso (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await installMockApi(page);
     await installSilentStream(page);
@@ -399,8 +399,10 @@ for (const width of [1280, 390]) {
     const reader = page.locator('.simulation-event-reader');
     await expect(reader).toBeVisible({ timeout: 15_000 });
 
-    // La lettura attiva possiede la mappa: nessun ricentra sulla patria.
-    await expect(mapSvg).toHaveAttribute('viewBox', FULL_VIEWBOX);
+    // La lettura attiva possiede la mappa. Prova del 13/12: l'evento aperto
+    // non ha un luogo verificabile, quindi la camera va sulla patria con
+    // l'inquadratura del lettore (metà bassa libera), non resta altrove.
+    await expect(mapSvg).toHaveAttribute('viewBox', '-40 -94 180 432');
 
     await reader.locator('.btn-continue-next').click();
     await expect.poll(() => state.nextPosts).toBe(1);
@@ -410,5 +412,59 @@ for (const width of [1280, 390]) {
     // A salto concluso la richiesta di focus esistente inquadra la regione
     // reale del giocatore (players[0].regionId = ALPHA).
     await expect(mapSvg).toHaveAttribute('viewBox', HOMELAND_VIEWBOX);
+  });
+}
+
+/** Prova del 13/12 — la data in alto è sempre intera: testo dentro il suo
+ * contenitore, contenitore dentro lo schermo, nessuno scorrimento orizzontale. */
+async function expectWholeHudDate(page, label) {
+  const result = await page.evaluate(() => {
+    const display = document.querySelector('.hud-date-display');
+    const visible = [...(display?.children ?? [])].find(el => getComputedStyle(el).display !== 'none');
+    const d = display?.getBoundingClientRect();
+    const t = visible?.getBoundingClientRect();
+    const hud = document.querySelector('.hud-bar');
+    return {
+      text: visible?.textContent ?? '',
+      inside: Boolean(d && t && t.left >= d.left - 0.5 && t.right <= d.right + 0.5),
+      onScreen: Boolean(d && d.left >= -0.5 && d.right <= innerWidth + 0.5),
+      overflow: hud ? hud.scrollWidth > hud.clientWidth + 1 : false,
+    };
+  });
+  expect(result.text, `${label}: data`).toMatch(/\d{2}\/\d{2}\/\d{4}|\d{1,2} \S+ \d{4}/);
+  expect(result.inside, `${label}: «${result.text}» tagliata dal contenitore`).toBe(true);
+  expect(result.onScreen, `${label}: data fuori schermo`).toBe(true);
+  expect(result.overflow, `${label}: HUD con scorrimento orizzontale`).toBe(false);
+}
+
+for (const width of [390, 360, 320]) {
+  test(`data in alto intera con badge di AVANZA e nel lettore (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 780 });
+    await installMockApi(page);
+    await installSilentStream(page);
+    await reachHud(page);
+    await expectWholeHudDate(page, 'HUD');
+    // Ripresa di un salvataggio con un ordine in coda: AVANZA mostra «1».
+    const save = { id: 'save-badge', game_id: MOCK_GAME_ID, name: 'Partita con ordine', current_turn: 1, current_date: '1951-01-01', saved_at: '1951-01-01T10:00:00.000Z' };
+    await page.route('**/api/saves', route => json(route, { saves: [save] }));
+    await page.route('**/api/saves/*/load', route => json(route, { ok: true, loaded: save.id }));
+    await page.route(`**/api/games/${MOCK_GAME_ID}/actions/queue`, route => route.request().method() === 'GET'
+      ? json(route, { pendingActions: [{ id: 'ord-1', text: 'Relazione sulla spesa sanitaria', status: 'queued', createdAt: '2026-01-01T00:00:00Z' }] })
+      : route.fallback());
+    await page.locator('.hud-icon-btn[aria-label="Torna al menu principale"]').click();
+    await page.locator(`[data-landing-save-card="${save.id}"] .landing-save-play`).click();
+    await expect(page.locator('.game-shell')).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('.hud-advance-btn b')).toHaveText('1');
+    await expectWholeHudDate(page, 'HUD con ordine');
+  });
+
+  test(`data in alto intera con il lettore eventi aperto (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 780 });
+    await installMockApi(page);
+    await installSilentStream(page);
+    installReaderHarness(page);
+    await reachHud(page);
+    await expect(page.locator('.simulation-event-reader')).toBeVisible({ timeout: 15_000 });
+    await expectWholeHudDate(page, 'lettore');
   });
 }

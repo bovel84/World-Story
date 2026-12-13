@@ -4,7 +4,7 @@
   "description": "World Story API Server",
   "main": "dist/index.js",
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node ../scripts/write-backend-build-receipt.cjs",
     "start": "node dist/index.js",
     "dev": "tsx watch src/index.ts",
     "test": "vitest run",

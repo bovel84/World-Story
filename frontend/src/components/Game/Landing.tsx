@@ -15,6 +15,7 @@
 
 import { useEffect, useState } from 'react';
 import { savesApi } from '../../services/api';
+import { BuildStatus } from './BuildStatus';
 import { isReservedSave } from './reservedSaves';
 import { SaveDeleteConfirmDialog } from './SaveDeleteConfirmDialog';
 import {
@@ -204,6 +205,11 @@ export function Landing(props: LandingProps) {
               Impostazioni tecniche
             </button>
           )}
+
+          {/* Versione: voce discreta e verificabile, chiusa per default. */}
+          <div className="landing-version">
+            <BuildStatus />
+          </div>
         </div>
       </div>
 

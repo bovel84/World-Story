@@ -17,6 +17,7 @@ const PID = process.pid;
 const PKG_ID = `test-zip-${PID}`;       // пакет на диске (сценарий экспорта)
 const IMPORT_ID = `test-zip-in-${PID}`; // пакет, создаваемый импортом
 const IMPORT2_ID = `test-zip-ow-${PID}`; // пакет для сценария overwrite
+const HISTORY_ID = `test-zip-history-${PID}`;
 const LEGACY_ID = `testziplegacy${PID}`; // синтетический легаси-шаблон (PRESET_ID_RE требует [a-z0-9_-])
 const EVIL = `evil-${PID}.txt`;          // файл zip-slip — не должен появиться
 
@@ -26,7 +27,7 @@ const import2Dir = path.join(PRESETS_DIR, IMPORT2_ID);
 const legacyFile = path.join(LEGACY_TEMPLATES_DIR, `${LEGACY_ID}.json`);
 
 function cleanup() {
-  for (const d of [pkgDir, importDir, import2Dir]) {
+  for (const d of [pkgDir, importDir, import2Dir, path.join(PRESETS_DIR, HISTORY_ID)]) {
     fs.rmSync(d, { recursive: true, force: true });
   }
   fs.rmSync(legacyFile, { force: true });
@@ -59,6 +60,29 @@ function zipOf(files: Record<string, string | Buffer>): Buffer {
   }
   return zip.toBuffer();
 }
+
+describe('preset-zip: registro storico', () => {
+  it('esporta Millennium Dawn con il suo registro, non con una copia moderna incompleta', () => {
+    const zip = new AdmZip(buildPresetZip('millennium_dawn')!);
+    expect(JSON.parse(zip.readAsText('preset.json')).map_identity).toBe('map-identity.json');
+    expect(JSON.parse(zip.readAsText('map-identity.json')).asOf).toBe('2000-01-01');
+  });
+
+  it('rifiuta un import senza il suo registro o con data diversa, e conserva quello valido', () => {
+    const descriptor = { ...makePresetJson(HISTORY_ID), map_identity: 'map-identity.json' };
+    const data = { schemaVersion: 1, scenarioId: HISTORY_ID, asOf: descriptor.start_date, mapSource: 'standard',
+      entities: { ITA: { name: 'Italia' } }, merges: [] };
+    const presetFile = { 'preset.json': JSON.stringify(descriptor) };
+    const directory = path.join(PRESETS_DIR, HISTORY_ID);
+    expect(() => importPresetZip(zipOf(presetFile))).toThrow(/registro storico/i);
+    expect(() => importPresetZip(zipOf({ ...presetFile, 'map-identity.json': JSON.stringify({ ...data, asOf: '2026-01-01' }) })))
+      .toThrow(/registro storico/i);
+    expect(fs.existsSync(directory)).toBe(false);
+    const archive = zipOf({ ...presetFile, 'map-identity.json': JSON.stringify(data) });
+    expect(importPresetZip(archive).preset.map_identity).toBe('map-identity.json');
+    expect(JSON.parse(new AdmZip(buildPresetZip(HISTORY_ID)!).readAsText('map-identity.json'))).toEqual(data);
+  });
+});
 
 describe('preset-zip: экспорт', () => {
   it('экспорт легаси-шаблона → синтезированный zip с одним preset.json', () => {

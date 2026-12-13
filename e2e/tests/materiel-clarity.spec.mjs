@@ -37,6 +37,22 @@ async function openDossierSection(page, section) {
   await page.locator('.nation-dock-tab', { hasText: section }).click();
 }
 
+for (const width of [390, 1280]) {
+  test(`Tesoro: spiega il saldo per 30 giorni senza contare due volte le voci (${width}px)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    installMockApi(page);
+    await reachHud(page);
+    await openDossierSection(page, 'Tesoro');
+    await page.locator('.nation-deepdive', { hasText: 'Come si muove la cassa' }).locator(':scope > summary').click();
+    const note = page.getByText('Come si muove la cassa', { exact: true }).locator('..');
+    await note.scrollIntoViewIfNeeded();
+    await expect(note).toBeInViewport();
+    await expect(note).toContainText('miliardi USD per 30 giorni');
+    await expect(note).toContainText('quota dei giorni trascorsi');
+    await expect(note).toContainText('include già il reddito da risorse e gli interessi sul debito');
+  });
+}
+
 test.describe('MATERIEL-CLARITY — quanto ho, quanto produco, avanzo o deficit', () => {
   test('Risorse e industria: riga di sintesi per materiale, con segno e stato', async ({ page }) => {
     installMockApi(page);

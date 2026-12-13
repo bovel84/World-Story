@@ -48,6 +48,13 @@ export interface WorldIntelContext {
    */
   nationalUnits?(polityId: string): Record<string, number>;
   worldStateOptions(): { modernFacts: boolean; startDate: string; taxRateByPolity?: Record<string, number> };
+  /**
+   * B2 — alias autorevoli aggiuntivi del mondo (nome canonico del registro).
+   * Opzionale: un contesto senza identità verificata resta sul comportamento
+   * storico. Non introduce nomi nuovi né legge file/DB.
+   */
+  polityAliases?(polityId: string): string[];
+  scenarioPolityName?(polityId: string): string | null;
   /** Agenda strategica corrente di una polity (motore, sola lettura). */
   npcAgenda?(polityId: string): string;
 }
@@ -70,6 +77,7 @@ export class WorldIntelService {
       const aliases = [
         registeredName,
         polityDisplayNameIt(owner, registeredName),
+        ...(this.ctx.polityAliases?.(owner) ?? []),
         ...regionList.map(region => region.name),
       ]
         .filter((name): name is string => !!name)
@@ -122,8 +130,12 @@ export class WorldIntelService {
     const polityAliases: Record<string, string[]> = {};
     for (const owner of new Set(all.map(region => region.owner))) {
       if (!owner || owner === 'neutral') continue;
-      // Stessa fonte degli alias usati dal resolver: code, registro, italiano.
-      polityAliases[owner] = polityNameAliases(owner, countryRepository.findByCode(owner)?.name);
+      // Stessa fonte degli alias usati dal resolver: code, registro, italiano,
+      // più il nome canonico del mondo quando la provenienza lo attesta.
+      polityAliases[owner] = [
+        ...polityNameAliases(owner, countryRepository.findByCode(owner)?.name),
+        ...(this.ctx.polityAliases?.(owner) ?? []),
+      ];
     }
     return {
       regions: new RegionResolver(all),
@@ -491,6 +503,8 @@ export class WorldIntelService {
     const playerMilitaryPower = Number(accounts[this.ctx.playerPolityId()]?.effectiveMilitaryPower)
       || this.nationalEffectiveMilitaryPower(this.ctx.playerPolityId(), accounts, byOwner);
     const displayName = (polityId: string): string => {
+      const canonical = this.ctx.scenarioPolityName?.(polityId);
+      if (canonical) return canonical;
       const owned = byOwner.get(polityId) || [];
       const registeredName = countryRepository.findByCode(polityId)?.name;
       return owned.length > 1

@@ -866,7 +866,7 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
             <input id="diplomatic-subject" value={subject} onChange={event => setSubject(event.target.value)} maxLength={120}
               placeholder="Es. Accordo sui transiti commerciali" required disabled={creating} />
             <p className="picker-hint">Invita una o più nazioni. Puoi tenere aperte trattative su argomenti diversi con gli stessi governi.</p>
-            <label htmlFor="diplomatic-country-search">Nazioni da invitare · {selectedPolityIds.size} selezionate</label>
+            <label htmlFor="diplomatic-country-search">Nazioni da invitare · {selectedPolityIds.size} {selectedPolityIds.size === 1 ? "selezionata" : "selezionate"}</label>
             <input id="diplomatic-country-search" type="search" value={countrySearch} onChange={event => setCountrySearch(event.target.value)} placeholder="Cerca una nazione…" />
             <div className="polity-pick-list">
               {polities.filter(p => p.search.toLocaleLowerCase('it').includes(countrySearch.toLocaleLowerCase('it'))).map(p => (

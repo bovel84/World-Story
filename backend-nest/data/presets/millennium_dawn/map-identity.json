@@ -1,0 +1,1604 @@
+{
+  "schemaVersion": 1,
+  "scenarioId": "millennium_dawn",
+  "asOf": "2000-01-01",
+  "mapSource": "pax_modern_provinces",
+  "registry": "data/presets/millennium_dawn/map-identity.json",
+  "policy": {
+    "kept": "Entità esistente al 1° gennaio 2000: codice, nome e geometria approssimativa restano invariati; nessuna correzione locale senza prova.",
+    "merged": "Entità nata dopo il 2000 o non ancora separata nel 2000: le province mantengono codice e geometria, cambia solo l’owner storico.",
+    "nonPlayable": "Territorio presente sulla mappa ma non selezionabile come Stato al 1° gennaio 2000; la selezione è rifiutata prima di job e modello.",
+    "created": "Entità storica necessaria al 2000 e assente come codice nativo: nasce solo dalla proiezione delle feature realmente presenti."
+  },
+  "sources": [
+    {
+      "id": "map:pax_modern_provinces",
+      "description": "Feature e codici provinciali reali (properties.code, properties.country)."
+    },
+    {
+      "id": "preset:millennium_dawn",
+      "description": "Nomi autoriali delle nazioni curate e data canonica 2000-01-01."
+    },
+    {
+      "id": "user-prompt:2026-12-13",
+      "description": "Nomi italiani richiesti esplicitamente (es. Emirati Arabi Uniti, Togo) e audit delle entità post-2000."
+    },
+    {
+      "id": "unscr:1244",
+      "description": "Amministrazione internazionale UNMIK/KFOR in Kosovo dal 1999."
+    },
+    {
+      "id": "historical-transitions",
+      "description": "Date documentate: Montenegro 2006, Sud Sudan 2011, Timor Est 2002, Eswatini 2018, Macedonia del Nord 2019, Saint-Martin 2007, Antille Olandesi 2010."
+    }
+  ],
+  "merges": [
+    {
+      "from": "KOS",
+      "to": "SRB",
+      "evidence": "Il Kosovo non era uno Stato indipendente il 1° gennaio 2000: restava parte della Repubblica Federale di Jugoslavia ed era sotto amministrazione internazionale UNMIK/KFOR (UNSCR 1244, 10 giugno 1999).",
+      "note": "Amministrazione UNMIK; nessuna dichiarazione di indipendenza."
+    },
+    {
+      "from": "MNE",
+      "to": "SRB",
+      "evidence": "Il Montenegro faceva parte della Repubblica Federale di Jugoslavia il 1° gennaio 2000; l’indipendenza fu dichiarata il 3 giugno 2006.",
+      "note": "Serbia e Montenegro nella RF di Jugoslavia."
+    },
+    {
+      "from": "SDS",
+      "to": "SDN",
+      "evidence": "Il Sudan del Sud faceva parte del Sudan il 1° gennaio 2000; l’indipendenza fu dichiarata il 9 luglio 2011.",
+      "note": "Nessuna entità “Sud Sudan” nel 2000."
+    },
+    {
+      "from": "SSD",
+      "to": "SDN",
+      "evidence": "SSD è il codice ISO del Sudan del Sud, nato nel 2011; la mappa usa SDS per le stesse province. Come SDS, nel 2000 il territorio era parte del Sudan.",
+      "note": "Alias del codice mappa SDS; nessuna feature SSD nella sorgente."
+    },
+    {
+      "from": "CUW",
+      "to": "ANT",
+      "evidence": "Curaçao faceva parte delle Antille Olandesi il 1° gennaio 2000; divenne un Paese costitutivo del Regno dei Paesi Bassi il 10 ottobre 2010.",
+      "note": "Antille Olandesi; la mappa non contiene le altre isole, quindi il territorio è quello delle feature disponibili."
+    },
+    {
+      "from": "SXM",
+      "to": "ANT",
+      "evidence": "Sint Maarten faceva parte delle Antille Olandesi il 1° gennaio 2000; divenne un Paese costitutivo del Regno dei Paesi Bassi il 10 ottobre 2010.",
+      "note": "Antille Olandesi; la mappa non contiene le altre isole, quindi il territorio è quello delle feature disponibili."
+    },
+    {
+      "from": "MAF",
+      "to": "FRA",
+      "evidence": "La parte francese di Saint-Martin faceva parte della Guadalupa (dipartimento d’oltremare francese) il 1° gennaio 2000; divenne una collettività d’oltremare separata il 15 luglio 2007. La mappa non ha una polity Guadalupa separata: la sovranità è francese.",
+      "note": "Collettività francese dal 2007; nel 2000 parte della Guadalupa, dipartimento francese."
+    }
+  ],
+  "places": {
+    "pax-74": {
+      "source": "Togoland",
+      "name": "Togo"
+    },
+    "pax-81": {
+      "source": "Djibouti",
+      "name": "Gibuti"
+    },
+    "pax-97": {
+      "source": "Jamaica",
+      "name": "Giamaica"
+    },
+    "pax-112": {
+      "source": "Fiji",
+      "name": "Figi"
+    },
+    "pax-669": {
+      "source": "Rwanda",
+      "name": "Ruanda"
+    },
+    "pax-725": {
+      "source": "Seychelles",
+      "name": "Isole Seychelles"
+    },
+    "pax-760": {
+      "source": "Puerto Rico",
+      "name": "Porto Rico"
+    },
+    "pax-778": {
+      "source": "East Timor",
+      "name": "Timor Est"
+    },
+    "pax-1363": {
+      "source": "Geneva",
+      "name": "Ginevra"
+    },
+    "pax-1393": {
+      "source": "Vatican",
+      "name": "Vaticano"
+    },
+    "pax-1554": {
+      "source": "Munich",
+      "name": "Monaco di Baviera"
+    }
+  },
+  "entities": {
+    "ABW": {
+      "name": "Aruba",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "scenario:status-audit",
+      "evidence": "Aruba era già un Paese costitutivo del Regno dei Paesi Bassi dal 1986; nessuna modifica necessaria al 2000."
+    },
+    "AFG": {
+      "name": "Afghanistan",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "AGO": {
+      "name": "Repubblica dell'Angola",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#CC092F"
+    },
+    "AIA": {
+      "name": "Anguilla",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "ALB": {
+      "name": "Repubblica d'Albania",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#E41E20"
+    },
+    "ALD": {
+      "name": "Åland",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "AND": {
+      "name": "Andorra",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "ARE": {
+      "name": "Emirati Arabi Uniti",
+      "playable": true,
+      "disposition": "renamed",
+      "nameSource": "user-prompt:2026-12-13",
+      "evidence": "Nome ufficiale italiano «Emirati Arabi Uniti»; «Stati Arabi Uniti» era un’etichetta divergente della stessa polity.",
+      "color": "#00732F"
+    },
+    "ARG": {
+      "name": "Repubblica Argentina",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#74ACDF"
+    },
+    "ARM": {
+      "name": "Armenia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "ASM": {
+      "name": "Samoa Americane",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "ATF": {
+      "name": "Terre Australi e Antartiche Francesi",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "ATG": {
+      "name": "Antigua e Barbuda",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "AUS": {
+      "name": "Commonwealth d'Australia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#00008B"
+    },
+    "AUT": {
+      "name": "Repubblica d'Austria",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#ED2939"
+    },
+    "AZE": {
+      "name": "Azerbaigian",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "BDI": {
+      "name": "Burundi",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "BEL": {
+      "name": "Regno del Belgio",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#C60C30"
+    },
+    "BEN": {
+      "name": "Benin",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "BFA": {
+      "name": "Burkina Faso",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "BGD": {
+      "name": "Repubblica Popolare del Bangladesh",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#006A4E"
+    },
+    "BGR": {
+      "name": "Repubblica di Bulgaria",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#00966E"
+    },
+    "BHR": {
+      "name": "Bahrein",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "BHS": {
+      "name": "Bahamas",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "BIH": {
+      "name": "Bosnia ed Erzegovina",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#002F6C"
+    },
+    "BLR": {
+      "name": "Repubblica di Bielorussia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#CF101A"
+    },
+    "BLZ": {
+      "name": "Belize",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "BMU": {
+      "name": "Bermuda",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "BOL": {
+      "name": "Repubblica di Bolivia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#007934"
+    },
+    "BRA": {
+      "name": "Repubblica Federale del Brasile",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#009C3B"
+    },
+    "BRB": {
+      "name": "Barbados",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "BRN": {
+      "name": "Brunei",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "BTN": {
+      "name": "Bhutan",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "BWA": {
+      "name": "Botswana",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "CAF": {
+      "name": "Repubblica Centrafricana",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "CAN": {
+      "name": "Canada",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#FF0000"
+    },
+    "CHE": {
+      "name": "Confederazione Svizzera",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#FF0000"
+    },
+    "CHL": {
+      "name": "Repubblica del Cile",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#D52B1E"
+    },
+    "CHN": {
+      "name": "Repubblica Popolare Cinese",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#DE2910"
+    },
+    "CIV": {
+      "name": "Repubblica della Costa d'Avorio",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#F77F00"
+    },
+    "CMR": {
+      "name": "Repubblica del Camerun",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#007A5E"
+    },
+    "COD": {
+      "name": "Repubblica Democratica del Congo",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#007FFF"
+    },
+    "COG": {
+      "name": "Repubblica del Congo",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "COK": {
+      "name": "Isole Cook",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "COL": {
+      "name": "Repubblica di Colombia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#FCD116"
+    },
+    "COM": {
+      "name": "Comore",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "CPV": {
+      "name": "Capo Verde",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "CRI": {
+      "name": "Costa Rica",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "CUB": {
+      "name": "Repubblica di Cuba",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#002A8F"
+    },
+    "CUW": {
+      "name": "Curaçao",
+      "playable": false,
+      "disposition": "merged",
+      "nameSource": "scenario:historical-merge",
+      "evidence": "Curaçao faceva parte delle Antille Olandesi il 1° gennaio 2000; divenne un Paese costitutivo del Regno dei Paesi Bassi il 10 ottobre 2010."
+    },
+    "CYN": {
+      "name": "Cipro del Nord",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "scenario:status-audit",
+      "evidence": "Cipro Nord è un’amministrazione de facto dal 1983, contestata a livello internazionale: la geometria resta invariata, nessuna annessione speculativa."
+    },
+    "CYP": {
+      "name": "Cipro",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "CZE": {
+      "name": "Repubblica Ceca",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#11457E"
+    },
+    "DEU": {
+      "name": "Repubblica Federale di Germania",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#000000"
+    },
+    "DJI": {
+      "name": "Gibuti",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "DMA": {
+      "name": "Dominica",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "DNK": {
+      "name": "Regno di Danimarca",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#C60C30"
+    },
+    "DOM": {
+      "name": "Repubblica Dominicana",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "DZA": {
+      "name": "Repubblica Democratica Popolare d'Algeria",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#006233"
+    },
+    "ECU": {
+      "name": "Repubblica dell'Ecuador",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#FFD100"
+    },
+    "EGY": {
+      "name": "Repubblica Araba d'Egitto",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#CE1126"
+    },
+    "ERI": {
+      "name": "Eritrea",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "ESP": {
+      "name": "Regno di Spagna",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#AA151B"
+    },
+    "EST": {
+      "name": "Repubblica di Estonia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#0072CE"
+    },
+    "ETH": {
+      "name": "Repubblica Federale Democratica d'Etiopia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#078930"
+    },
+    "FIN": {
+      "name": "Repubblica di Finlandia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#003580"
+    },
+    "FJI": {
+      "name": "Figi",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "FLK": {
+      "name": "Isole Falkland",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "FRA": {
+      "name": "Repubblica Francese",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#002395"
+    },
+    "FRO": {
+      "name": "Isole Fær Øer",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "FSM": {
+      "name": "Micronesia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "GAB": {
+      "name": "Gabon",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "GBR": {
+      "name": "Regno Unito di Gran Bretagna e Irlanda del Nord",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#012169"
+    },
+    "GEO": {
+      "name": "Georgia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "GGY": {
+      "name": "Guernsey",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "GHA": {
+      "name": "Repubblica del Ghana",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#006B3F"
+    },
+    "GIN": {
+      "name": "Guinea",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "GMB": {
+      "name": "Gambia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "GNB": {
+      "name": "Guinea-Bissau",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "GNQ": {
+      "name": "Guinea Equatoriale",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "GRC": {
+      "name": "Repubblica Ellenica",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#0D5EAF"
+    },
+    "GRD": {
+      "name": "Grenada",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "GRL": {
+      "name": "Groenlandia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "GTM": {
+      "name": "Repubblica del Guatemala",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#4997D0"
+    },
+    "GUM": {
+      "name": "Guam",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "GUY": {
+      "name": "Guyana",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "HKG": {
+      "name": "Hong Kong",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "scenario:status-audit",
+      "evidence": "Hong Kong è Regione Amministrativa Speciale della Cina dal 1° luglio 1997; la mappa lo tiene come unità amministrativa distinta e la geometria non cambia."
+    },
+    "HND": {
+      "name": "Honduras",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "HRV": {
+      "name": "Repubblica di Croazia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#FF0000"
+    },
+    "HTI": {
+      "name": "Haiti",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "HUN": {
+      "name": "Repubblica d'Ungheria",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#436F4D"
+    },
+    "IDN": {
+      "name": "Repubblica d'Indonesia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#FF0000"
+    },
+    "IMN": {
+      "name": "Isola di Man",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "IND": {
+      "name": "Repubblica dell'India",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#FF9933"
+    },
+    "IOA": {
+      "name": "Isola di Natale",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "IOT": {
+      "name": "Territorio Britannico dell’Oceano Indiano",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "IRL": {
+      "name": "Repubblica d'Irlanda",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#169B62"
+    },
+    "IRN": {
+      "name": "Repubblica Islamica dell'Iran",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#239F40"
+    },
+    "IRQ": {
+      "name": "Repubblica dell'Iraq",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#CE1126"
+    },
+    "ISL": {
+      "name": "Islanda",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "ISR": {
+      "name": "Stato d'Israele",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#0038B8"
+    },
+    "ITA": {
+      "name": "Repubblica Italiana",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#008C45"
+    },
+    "JAM": {
+      "name": "Giamaica",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "JEY": {
+      "name": "Jersey",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "JOR": {
+      "name": "Regno Hascemita di Giordania",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#007A3D"
+    },
+    "JPN": {
+      "name": "Giappone",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#BC002D"
+    },
+    "KAZ": {
+      "name": "Kazakistan",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "KEN": {
+      "name": "Repubblica del Kenya",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#006600"
+    },
+    "KGZ": {
+      "name": "Kirghizistan",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "KHM": {
+      "name": "Regno di Cambogia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#032EA1"
+    },
+    "KIR": {
+      "name": "Kiribati",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "KNA": {
+      "name": "Saint Kitts e Nevis",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "KOR": {
+      "name": "Repubblica di Corea",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#0047A0"
+    },
+    "KOS": {
+      "name": "Kosovo",
+      "playable": false,
+      "disposition": "merged",
+      "nameSource": "scenario:historical-merge",
+      "evidence": "Il Kosovo non era uno Stato indipendente il 1° gennaio 2000: restava parte della Repubblica Federale di Jugoslavia ed era sotto amministrazione internazionale UNMIK/KFOR (UNSCR 1244, 10 giugno 1999)."
+    },
+    "KWT": {
+      "name": "Stato del Kuwait",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#007A3D"
+    },
+    "LAO": {
+      "name": "Laos",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "LBN": {
+      "name": "Repubblica Libanese",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#ED1C24"
+    },
+    "LBR": {
+      "name": "Liberia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "LBY": {
+      "name": "Gran Giamahiria Araba Libica Popolare Socialista",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#009B4D"
+    },
+    "LCA": {
+      "name": "Saint Lucia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "LIE": {
+      "name": "Liechtenstein",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "LKA": {
+      "name": "Repubblica Democratica Socialista dello Sri Lanka",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#8D2029"
+    },
+    "LSO": {
+      "name": "Lesotho",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "LTU": {
+      "name": "Repubblica di Lituania",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#FDB913"
+    },
+    "LUX": {
+      "name": "Lussemburgo",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "LVA": {
+      "name": "Repubblica di Lettonia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#9E3039"
+    },
+    "MAF": {
+      "name": "Saint-Martin",
+      "playable": false,
+      "disposition": "merged",
+      "nameSource": "scenario:historical-merge",
+      "evidence": "La parte francese di Saint-Martin faceva parte della Guadalupa (dipartimento d’oltremare francese) il 1° gennaio 2000; divenne una collettività d’oltremare separata il 15 luglio 2007. La mappa non ha una polity Guadalupa separata: la sovranità è francese."
+    },
+    "MAR": {
+      "name": "Regno del Marocco",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#C1272D"
+    },
+    "MDA": {
+      "name": "Repubblica di Moldova",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#003DA5"
+    },
+    "MDG": {
+      "name": "Madagascar",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "MEX": {
+      "name": "Stati Uniti Messicani",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#006847"
+    },
+    "MHL": {
+      "name": "Isole Marshall",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "MKD": {
+      "name": "Repubblica di Macedonia",
+      "playable": true,
+      "disposition": "renamed",
+      "nameSource": "preset:millennium_dawn",
+      "evidence": "Il paese fu rinominato Macedonia del Nord nel febbraio 2019; nel 2000 il nome ufficiale era Repubblica di Macedonia.",
+      "color": "#D20000"
+    },
+    "MLI": {
+      "name": "Mali",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "MLT": {
+      "name": "Malta",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "MMR": {
+      "name": "Unione di Myanmar",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#FECB00"
+    },
+    "MNE": {
+      "name": "Repubblica del Montenegro",
+      "playable": false,
+      "disposition": "merged",
+      "nameSource": "scenario:historical-merge",
+      "evidence": "Il Montenegro faceva parte della Repubblica Federale di Jugoslavia il 1° gennaio 2000; l’indipendenza fu dichiarata il 3 giugno 2006."
+    },
+    "MNG": {
+      "name": "Mongolia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "MNP": {
+      "name": "Isole Marianne Settentrionali",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "MOZ": {
+      "name": "Repubblica del Mozambico",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#009739"
+    },
+    "MRT": {
+      "name": "Mauritania",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "MUS": {
+      "name": "Mauritius",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "MWI": {
+      "name": "Malawi",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "MYS": {
+      "name": "Malaysia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#CC0001"
+    },
+    "NAM": {
+      "name": "Namibia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "NCL": {
+      "name": "Nuova Caledonia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "NER": {
+      "name": "Niger",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "NGA": {
+      "name": "Repubblica Federale della Nigeria",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#008751"
+    },
+    "NIC": {
+      "name": "Nicaragua",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "NLD": {
+      "name": "Regno dei Paesi Bassi",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#AE1C28"
+    },
+    "NOR": {
+      "name": "Regno di Norvegia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#BA0C2F"
+    },
+    "NPL": {
+      "name": "Regno del Nepal",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#DC143C"
+    },
+    "NRU": {
+      "name": "Nauru",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "NZL": {
+      "name": "Nuova Zelanda",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#00247D"
+    },
+    "OMN": {
+      "name": "Sultanato dell'Oman",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#DB161B"
+    },
+    "PAK": {
+      "name": "Repubblica Islamica del Pakistan",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#01411C"
+    },
+    "PAN": {
+      "name": "Panama",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "PCN": {
+      "name": "Isole Pitcairn",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "PER": {
+      "name": "Repubblica del Perù",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#D91023"
+    },
+    "PHL": {
+      "name": "Repubblica delle Filippine",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#0038A8"
+    },
+    "PLW": {
+      "name": "Palau",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "PNG": {
+      "name": "Papua Nuova Guinea",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "POL": {
+      "name": "Repubblica di Polonia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#DC143C"
+    },
+    "PRI": {
+      "name": "Porto Rico",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "PRK": {
+      "name": "Repubblica Popolare Democratica di Corea",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#024FA2"
+    },
+    "PRT": {
+      "name": "Repubblica Portoghese",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#006600"
+    },
+    "PRY": {
+      "name": "Repubblica del Paraguay",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#D52B1E"
+    },
+    "PSE": {
+      "name": "Palestina",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "scenario:status-audit",
+      "evidence": "I territori palestinesi erano amministrati dall’Autorità Nazionale Palestinese nel 2000; nessuna modifica di geometria."
+    },
+    "PYF": {
+      "name": "Polinesia Francese",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "QAT": {
+      "name": "Stato del Qatar",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#8A1538"
+    },
+    "ROU": {
+      "name": "Romania",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#002B7F"
+    },
+    "RUS": {
+      "name": "Federazione Russa",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#D52B1E"
+    },
+    "RWA": {
+      "name": "Ruanda",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "SAH": {
+      "name": "Sahara Occidentale",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "scenario:status-audit",
+      "evidence": "Il Sahara Occidentale è conteso; lo status del 2000 non autorizza una correzione locale speculativa della geometria."
+    },
+    "SAU": {
+      "name": "Regno dell'Arabia Saudita",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#006C35"
+    },
+    "SDN": {
+      "name": "Repubblica del Sudan",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#D21034"
+    },
+    "SDS": {
+      "name": "Sudan del Sud",
+      "playable": false,
+      "disposition": "merged",
+      "nameSource": "scenario:historical-merge",
+      "evidence": "Il Sudan del Sud faceva parte del Sudan il 1° gennaio 2000; l’indipendenza fu dichiarata il 9 luglio 2011."
+    },
+    "SSD": {
+      "name": "Sudan del Sud",
+      "playable": false,
+      "disposition": "merged",
+      "nameSource": "alias ISO del codice mappa SDS",
+      "evidence": "Il codice ISO SSD designa lo Stato indipendente dal 2011; le sue province sono rappresentate da SDS nella mappa."
+    },
+    "SEN": {
+      "name": "Senegal",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "SGP": {
+      "name": "Repubblica di Singapore",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#EF3340"
+    },
+    "SGS": {
+      "name": "Georgia del Sud e Isole Sandwich Australi",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "SHN": {
+      "name": "Sant’Elena",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "SLE": {
+      "name": "Sierra Leone",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "SLV": {
+      "name": "El Salvador",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "SMR": {
+      "name": "San Marino",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "SOL": {
+      "name": "Somaliland",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "scenario:status-audit",
+      "evidence": "Il Somaliland è autogovernato de facto dal 1991 ma non riconosciuto internazionalmente: la geometria resta invariata."
+    },
+    "SOM": {
+      "name": "Somalia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "SPM": {
+      "name": "Saint-Pierre e Miquelon",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "SRB": {
+      "name": "Repubblica Federale di Jugoslavia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "evidence": "Nome ufficiale il 1° gennaio 2000: Repubblica Federale di Jugoslavia (Serbia e Montenegro).",
+      "color": "#C6363C"
+    },
+    "STP": {
+      "name": "São Tomé e Príncipe",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "SUR": {
+      "name": "Suriname",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "SVK": {
+      "name": "Repubblica Slovacca",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#0B4EA2"
+    },
+    "SVN": {
+      "name": "Repubblica di Slovenia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#005DA4"
+    },
+    "SWE": {
+      "name": "Regno di Svezia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#006AA7"
+    },
+    "SWZ": {
+      "name": "Swaziland",
+      "playable": true,
+      "disposition": "renamed",
+      "nameSource": "scenario:historical-name-2000",
+      "evidence": "Il paese fu rinominato Eswatini il 19 aprile 2018; nel 2000 il nome ufficiale era Swaziland."
+    },
+    "SXM": {
+      "name": "Sint Maarten",
+      "playable": false,
+      "disposition": "merged",
+      "nameSource": "scenario:historical-merge",
+      "evidence": "Sint Maarten faceva parte delle Antille Olandesi il 1° gennaio 2000; divenne un Paese costitutivo del Regno dei Paesi Bassi il 10 ottobre 2010."
+    },
+    "SYC": {
+      "name": "Isole Seychelles",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "SYR": {
+      "name": "Repubblica Araba Siriana",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#CE1126"
+    },
+    "TCD": {
+      "name": "Ciad",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "TGO": {
+      "name": "Togo",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "user-prompt:2026-12-13",
+      "evidence": "Nome ufficiale italiano «Togo»; «Togoland» è un nome storico/coloniale, non l’etichetta dello Stato nel 2000."
+    },
+    "THA": {
+      "name": "Regno di Thailandia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#A51931"
+    },
+    "TJK": {
+      "name": "Tagikistan",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "TKM": {
+      "name": "Turkmenistan",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "TLS": {
+      "name": "Timor Est (Amministrazione transitoria delle Nazioni Unite)",
+      "playable": false,
+      "disposition": "non_playable",
+      "nameSource": "scenario:transitional-authority",
+      "evidence": "Timor Est era sotto amministrazione transitoria delle Nazioni Unite (UNTAET) dal 25 ottobre 1999 fino all’indipendenza del 20 maggio 2002: non era indipendente e non era riannesso all’Indonesia. Il territorio resta sulla mappa, la selezione è bloccata."
+    },
+    "TON": {
+      "name": "Tonga",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "TTO": {
+      "name": "Trinidad e Tobago",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "TUN": {
+      "name": "Repubblica Tunisina",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#E70013"
+    },
+    "TUR": {
+      "name": "Repubblica di Turchia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#E30A17"
+    },
+    "TWN": {
+      "name": "Repubblica di Cina",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "scenario:status-audit",
+      "evidence": "Taiwan è governato separatamente; lo status non è modificato da questa proiezione."
+    },
+    "TZA": {
+      "name": "Repubblica Unita di Tanzania",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#1EB53A"
+    },
+    "UGA": {
+      "name": "Repubblica dell'Uganda",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#FCDC04"
+    },
+    "UKR": {
+      "name": "Ucraina",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#0057B7"
+    },
+    "URY": {
+      "name": "Repubblica Orientale dell'Uruguay",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#0038A8"
+    },
+    "USA": {
+      "name": "Stati Uniti d'America",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#3C3B6E"
+    },
+    "UZB": {
+      "name": "Uzbekistan",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "VCT": {
+      "name": "Saint Vincent e Grenadine",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "VEN": {
+      "name": "Repubblica Bolivariana del Venezuela",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#FFCC00"
+    },
+    "VNM": {
+      "name": "Repubblica Socialista del Vietnam",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#DA251D"
+    },
+    "VUT": {
+      "name": "Vanuatu",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "WLF": {
+      "name": "Wallis e Futuna",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "WSM": {
+      "name": "Samoa",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "YEM": {
+      "name": "Repubblica dello Yemen",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#CE1126"
+    },
+    "ZAF": {
+      "name": "Repubblica Sudafricana",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "preset:millennium_dawn",
+      "color": "#007A4D"
+    },
+    "ZMB": {
+      "name": "Zambia",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "ZWE": {
+      "name": "Zimbabwe",
+      "playable": true,
+      "disposition": "kept",
+      "nameSource": "it-localization:common-italian-exonym"
+    },
+    "ANT": {
+      "name": "Antille Olandesi",
+      "playable": false,
+      "disposition": "created",
+      "nameSource": "scenario:historical-entity-2000",
+      "evidence": "Entità storica creata dalla proiezione: le Antille Olandesi esistevano il 1° gennaio 2000 e le feature CUW/SXM vi appartenevano. La mappa non ha un codice ANT nativo."
+    }
+  }
+}

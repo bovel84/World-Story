@@ -40,6 +40,8 @@ import {
 } from '../services/api';
 import { normalizeResources } from '../components/Game/nationDossier';
 import { actionSnapshotKey } from '../components/Game/actionSnapshot';
+import { combinePolityNames } from '../services/gameWorld';
+import { useGameStore } from '../stores';
 
 export type NationalResources = Awaited<ReturnType<typeof normalizeResources>>;
 
@@ -365,7 +367,14 @@ export function useNationSnapshot({
       // diplomazia, i nomi servono al nome della nazione (N01). Una sola
       // risposta, un solo stato: nessuna seconda fonte di nomi nel client.
       setRelationships(data?.relationships || {});
-      setRelationshipNames(data?.names || null);
+      // Il nome canonico può arrivare da entrambe le fonti strutturate del
+      // motore: la risposta delle relazioni vince, `world.polityNames` riempie
+      // solo le voci che quella risposta non pubblica. Senza nessuna delle due
+      // resta la forma legacy (anche l'oggetto vuoto resta vuoto).
+      const worldNames = useGameStore.getState().currentWorld?.polityNames;
+      setRelationshipNames(data?.names
+        ? (combinePolityNames(worldNames, data.names) ?? data.names)
+        : (combinePolityNames(worldNames, null) ?? null));
       setRelationshipsSnapshotKey(militarySourceKey);
     } catch (error) {
       if (request !== relationshipsRequest.current) return;

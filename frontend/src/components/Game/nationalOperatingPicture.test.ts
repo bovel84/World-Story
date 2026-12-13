@@ -304,3 +304,11 @@ describe('COUNTRY-CLARITY · sala operativa nazionale', () => {
     expect(picture.answers.find(item => item.id === 'manpower')?.answer).toBe('0 uomini · 0 reparti');
   });
 });
+
+describe('Prova del 13/12 — provenienza leggibile', () => {
+  it('niente date ISO né gergo tecnico nella fonte della capacità', async () => {
+    const { publicCapacitySources } = await import('./nationalOperatingPicture');
+    expect(publicCapacitySources('Profilo iniziale 2000-01-01 (llm-estimate, low); evoluzione deterministica della mappa'))
+      .toBe('Profilo iniziale 01/01/2000 (stima del modello, affidabilità bassa); evoluzione deterministica della mappa');
+  });
+});

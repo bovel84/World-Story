@@ -8,7 +8,7 @@
  * grammatica visiva.
  */
 import React from 'react';
-import { formatNumber, formatPercent } from '../../utils/format';
+import { formatDateNumeric, formatNumber, formatPercent } from '../../utils/format';
 import { money, index } from './NationDock/format';
 import { DossierBlock, Footnote, Metric, MetricGrid } from './NationDock/widgets';
 import {
@@ -38,7 +38,7 @@ function formatMetric(key: string, value: number | null): string {
  */
 function baselineLabel(live: DossierLive): string {
   if (!live.verifiedBaseline) return 'Inizio (stima dal profilo)';
-  return live.baselineDate ? `Inizio verificato (${live.baselineDate})` : 'Inizio verificato';
+  return live.baselineDate ? `Inizio verificato (${formatDateNumeric(live.baselineDate, live.baselineDate)})` : 'Inizio verificato';
 }
 
 /** Riga di confronto: valore attuale in evidenza, baseline e variazione sotto. */

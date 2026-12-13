@@ -322,6 +322,7 @@ export const MapView: React.FC<MapViewProps> = ({
               )}
               <path
                 d={region.svgPath}
+                data-region-id={region.id}
                 fill={region.color}
                 fillOpacity={isSelected ? 1.0 : isHovered ? 0.95 : 0.85}
                 stroke={isSelected ? '#ffffff' : isHovered ? '#666666' : '#1a1a1a'}

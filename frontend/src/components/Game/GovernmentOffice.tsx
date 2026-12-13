@@ -471,7 +471,12 @@ export function GovernmentOffice({ open, onClose, gameId, session,
         onProposalChange={setTesoroProposal} onContextChange={setTesoroContext} />
     </div>
   ) : null;
+  // Prova del 13/12 — nella seduta che si apre con la scheda del Tesoro, la
+  // Tavola legge la posizione dallo STESSO journal del roster e della scheda.
+  const tesoroStance = tesoroOpening ? councilRosterStanceLabel(tesoroProposal) : null;
+  const journalPositions = tesoroStance ? { tesoro: { status: 'support' as const, label: tesoroStance } } : undefined;
   const board = activeRoom && <CouncilRoomBoard room={activeRoom} busy={locked} canPrepare={!draft?.signatureAttempted && councilCanPrepare(activeRoom)}
+    journalPositions={journalPositions}
     onConfirm={confirm} onExclude={label => {
       if (locked || operationRef.current) return;
       updateRoom(appendCouncilMessage(excludeCouncilMeasure(activeRoom, label, crypto.randomUUID()), { id: crypto.randomUUID(), role: 'user', kind: 'speech', content: `Escludo dalla proposta la misura «${label}».` }));

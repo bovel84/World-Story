@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { countUnread, markAllRead, markItemRead, reconcileFeedReads } from './feedUnread';
+import { projectFeed } from './feedProjection';
 
 describe('feedUnread — dispacci nuovi vs letti', () => {
   const items = [
@@ -121,5 +122,21 @@ describe('feedUnread — copie equivalenti, varianti e idratazione', () => {
       { id: 'x', text: 'Titolo', detail: 'Corpo', date: '2000-01-11', read: false },
     ];
     expect(reconcileFeedReads([], incoming)).toBe(incoming);
+  });
+});
+
+describe('Prova del 13/12 — bollettini periodici ripetuti a ogni checkpoint', () => {
+  it('le edizioni che cambiano solo le cifre sono un dispaccio, con le cifre più recenti', () => {
+    const report = (id: string, date: string, saldo: string) => ({
+      id, date, text: 'Il bilancio del periodo chiude in avanzo',
+      detail: `Il saldo mensile del periodo si chiude in avanzo di ${saldo} miliardi.`,
+    });
+    const items = [report('cp1-b0', '2000-01-08', '3,63'), report('cp2-b0', '2000-01-18', '3,64'),
+      report('cp3-b0', '2000-01-30', '3,65'), report('cp4-b0', '2000-02-01', '3,65')];
+    expect(countUnread(items)).toBe(2); // gennaio e febbraio
+    const january = projectFeed(items)[0];
+    expect(january.variants).toHaveLength(1);
+    expect(january.variants[0].item.detail).toContain('3,65');
+    expect(countUnread(markItemRead(items, 'cp3-b0'))).toBe(1);
   });
 });

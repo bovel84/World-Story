@@ -149,7 +149,11 @@ export function dispatchGroupKey(item: ProjectableFeedItem): string {
  * testo ma in mesi diversi non si fondono né si marcano lette insieme.
  */
 export function dispatchContentKey(item: ProjectableFeedItem): string {
-  const detail = normalizeDispatchText(item.detail);
+  // Prova del 13/12 — i bollettini periodici («Il bilancio del periodo chiude
+  // in avanzo», ripetuti a ogni checkpoint) cambiano solo le cifre: due
+  // edizioni che differiscono soltanto nei numeri sono lo stesso dispaccio
+  // aggiornato, non due notizie. Resta la copia più recente.
+  const detail = normalizeDispatchText(item.detail).replace(/\d+/g, '#');
   // Senza corpo non c'è prova che due record distinti siano copie: l'ID resta
   // l'identità, così non si fondono né si marcano letti insieme per errore.
   const body = detail ? `body:${detail}` : `id:${item.id}`;

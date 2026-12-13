@@ -43,7 +43,9 @@ import type { TurnResultRecord } from './TimelineService';
 import type { SaveData, PausedRunState, PlayerInfo, RegionState, ActionRecord } from '../game-session';
 import { countryInitialProfiles } from '../repositories/country-initial-profile.repository';
 import { councilProposalRepository } from '../repositories/council-proposal.repository';
-import { validateCountryInitialProfile } from '../core/simulation/CountryInitialProfile';
+import { countryProfileRegions, validateCountryInitialProfile } from '../core/simulation/CountryInitialProfile';
+import { openingMacroPolicy, openingPolicyForScenario } from '../core/simulation/OpeningMacroPolicy';
+import { openingIdentityWitness } from '../scenario/world-naming';
 import { worldRepository } from '../repositories/world.repository';
 import type { CrisisSnapshot } from '../repositories';
 
@@ -250,13 +252,33 @@ export class GamePersistenceService {
       const snapshot = saveData.countryInitialProfiles;
       const game = gameRepository.findById(gameId);
       const world = game ? worldRepository.findById(game.world_id) : null;
+      if (!world || snapshot?.version !== 1 || !Array.isArray(snapshot.profiles)) {
+        throw new Error('country_initial_profile_snapshot_invalid');
+      }
+      // La testimonianza persistita, non il preset oggi su disco o il solo
+      // ID nel salvataggio, autorizza il profilo calibrato di quel mondo.
+      const identity = game && !strict && snapshot.profiles.some(profile => profile?.openingPolicy !== undefined)
+        ? worldRepository.openingIdentity(game.world_id) : null;
+      const witness = openingIdentityWitness(identity?.witness);
+      const openingPolicy = witness && witness.presetId === identity?.templateId && witness.asOf === identity.startDate
+        ? openingPolicyForScenario(witness) : undefined;
+      const startDate = world.start_date || '1951-01-01';
       const seen = new Set<string>();
-      if (!world || snapshot.version !== 1 || !Array.isArray(snapshot.profiles)
-        || snapshot.profiles.some(profile => {
-          if (seen.has(profile.polityId)) return true;
-          seen.add(profile.polityId);
-          return !validateCountryInitialProfile(profile, { polityId: profile.polityId, startDate: world.start_date || '1951-01-01', regions: world.regions });
-        })) throw new Error('country_initial_profile_snapshot_invalid');
+      if (snapshot.profiles.some(profile => {
+        if (!profile || seen.has(profile.polityId)) return true;
+        seen.add(profile.polityId);
+        // Vecchi snapshot dello stesso scenario restano senza marcatore.
+        const macro = profile.openingPolicy === undefined ? null
+          : openingMacroPolicy({ openingPolicy, polityId: profile.polityId, startDate });
+        // I limiti di capacità e scorte dipendono dalla popolazione: usa la
+        // stessa apertura del bootstrap, non il totale nativo dell'atlante.
+        const regions = macro
+          ? countryProfileRegions(world.regions, startDate, { [macro.polityId]: macro.population })
+          : world.regions;
+        return !validateCountryInitialProfile(profile, {
+          polityId: profile.polityId, startDate, regions, openingPolicy: macro?.id,
+        });
+      })) throw new Error('country_initial_profile_snapshot_invalid');
     }
 
     // P1 Task C2a — cassa e atti del Tesoro: preflight **prima** di ogni

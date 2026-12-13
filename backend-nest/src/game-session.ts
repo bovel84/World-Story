@@ -14,6 +14,7 @@ import { LLMRouter } from './llm';
 import { CountryInitialProfileError, buildCountryInitialProfile, describeCountryProfileProvenance, generateCountryInitialProfile, countryProfileRegions, validateCountryInitialProfile, mapPopulationsAreModern, militaryEstimateConstraints, COUNTRY_BOOTSTRAP_SECTION_MAX_TOKENS, type CountryInitialProfile, type CountryProfileInput } from './core/simulation/CountryInitialProfile';
 import { BootstrapBusyError, BOOTSTRAP_WINDOW_EXHAUSTED_MESSAGE, bootstrapWindowExhausted } from './game/BootstrapQueue';
 import { countryInitialProfiles, type CountryInitialProfilesSnapshot } from './repositories/country-initial-profile.repository';
+import { openingMacroPolicy, openingPolicyForScenario } from './core/simulation/OpeningMacroPolicy';
 import { npcInitialEstimates } from './repositories/npc-initial-estimate.repository';
 import { selectNpcCandidates, npcEstimatedMilitaryProfile, type NpcEstimateBasis } from './core/simulation/NpcInitialProfiles';
 import { estimateNpcProfiles, NPC_ESTIMATE_SYSTEM, type NpcEstimateCandidate } from './game/NpcInitialEstimateService';
@@ -126,6 +127,7 @@ import { runStrictTick } from './core/simulation/TurnOrchestrator';
 import type { IndustrialMaintenanceInput } from './core/simulation/IndustrialCapacity';
 import { refreshMandateStockDecisions } from './services/MandateDecisionService';
 import { normalizeName, RegionResolver, PolityResolver } from './utils/name-resolver';
+import { resolveWorldNaming, worldPolityDisplayName, type WorldPolityNaming } from './scenario/world-naming';
 import { MovementIntent, analyzeMovementOrder, parseMovementOrder } from './utils/movement-orders';
 import { buildMovementNotices } from './game/movementNotices';
 import { colorForPolity, normalizeHexColor } from './utils/color';
@@ -139,7 +141,7 @@ import { OrderAssessment } from "./core/feasibility/FeasibilityService";
 import { type CostEstimate } from "./core/feasibility/costs";
 import { Difficulty } from './prompts/difficulty';
 import { countryRepository } from './repositories/country.repository';
-import { polityDisplayNameIt, hasModernReferenceFacts } from './utils/country-facts';
+import { hasModernReferenceFacts } from './utils/country-facts';
 import { publicNarrativeText } from './utils/public-narrative';
 import type { ActionOutcome, ConvertedAction, MapChange, SimulationChatStart, SimulationEvent } from './prompts/types';
 import type { RelationshipType } from './core/RelationshipMatrix';
@@ -511,6 +513,14 @@ export class GameSession {
   private gameData: GameDataService;
   /** Intelligenza su regioni/polity/cronaca (Fase 1: estratto da GameSession). */
   private worldIntel: WorldIntelService;
+  /**
+   * B2 — Identità nominale del mondo, risolta pigramente UNA volta (preset,
+   * data e testimonianza d'apertura). `null` = mondo senza provenienza: resta
+   * il comportamento storico, nessun rename retroattivo. Nessuna lettura di
+   * file o database per singola etichetta.
+   */
+  private namingResolved = false;
+  private polityNamingCache: WorldPolityNaming | null = null;
   /** Turni NPC ed eventi casuali (Fase 1: estratto da GameSession). */
   private npcTurns: NpcTurnService;
   /** GAMEPLAY-LONG: obiettivi persistenti delle polity non giocanti. */
@@ -996,8 +1006,11 @@ export class GameSession {
     if (!this.initialAccountsCache) {
       const profiles = this.initialProfileBook();
       const world = worldRepository.findById(this.worldId);
+      const macro = openingMacroPolicy(profiles.ITA);
+      const openingPopulations = macro && world?.start_date === macro.startDate ? { [macro.polityId]: macro.population } : undefined;
       this.initialAccountsCache = Object.keys(profiles).length && world
-        ? WorldStateEngine.accounts(countryProfileRegions(world.regions, world.start_date || '1951-01-01'), { startDate: world.start_date, modernFacts: hasModernReferenceFacts(world.start_date), initialProfiles: profiles, governmentsByPolity: this.governmentsByPolity() })
+        ? WorldStateEngine.accounts(countryProfileRegions(world.regions, world.start_date || '1951-01-01', openingPopulations),
+          { startDate: world.start_date, modernFacts: hasModernReferenceFacts(world.start_date), initialProfiles: profiles, governmentsByPolity: this.governmentsByPolity() })
         : worldInitialAccounts(this.worldId);
     }
     return this.initialAccountsCache;
@@ -2214,6 +2227,11 @@ export class GameSession {
       arsenalUnits: polityId => this.military.arsenalUnits(polityId),
       nationalUnits: polityId => this.military.nationalUnits(polityId),
       worldStateOptions: () => this.worldStateOptions(),
+      // B2 — il resolver riconosce anche il nome canonico del registro
+      // (es. «Repubblica Federale di Jugoslavia» → SRB), senza mai dedurlo dal
+      // nome o mutare l'owner.
+      polityAliases: polityId => this.polityNaming()?.aliasesFor(polityId) ?? [],
+      scenarioPolityName: polityId => this.polityNaming()?.canonicalName(polityId) ?? null,
       // GAMEPLAY-LONG: l'agenda strategica entra nel dossier NPC.
       npcAgenda: polityId => this.npcAgenda.describe(polityId),
     });
@@ -2250,6 +2268,7 @@ export class GameSession {
       frontBetween: (a: string, b: string) => this.frontBetween(a, b),
       // GAMEPLAY-LONG: gli eventi causali del tick live parlano la lingua del mondo.
       publicPolityName: polityId => this.publicPolityName(polityId),
+      scenarioPolityName: polityId => this.polityNaming()?.canonicalName(polityId) ?? null,
       nationalMilitaryPower: polityId => this.nationalMilitaryPower(polityId),
     });
     this.timeline = new TimelineService(gameId, value => this.publicText(value));
@@ -2669,16 +2688,30 @@ export class GameSession {
 
   /** Nome nazionale destinato a cronaca, diplomazia e prompt pubblici. */
   private publicPolityName(polityId: string): string {
-    const registeredName = countryRepository.findByCode(polityId)?.name;
-    const owned = Array.from(this.regions.values()).filter(region => region.owner === polityId);
-    // Un'unica regione può rappresentare una nazione storica o alternativa
-    // (es. Germania Ovest, Cecoslovacchia): conserva quel nome curato. Se è
-    // soltanto il nome inglese del registro, preferisci invece l'italiano.
-    const curatedSingleName = owned.length === 1 && owned[0].name
-      && normalizeName(owned[0].name) !== normalizeName(registeredName || '')
-      ? owned[0].name
-      : undefined;
-    return curatedSingleName || polityDisplayNameIt(polityId, registeredName || owned[0]?.name || polityId);
+    const canonical = this.polityNaming()?.canonicalName(polityId);
+    if (canonical) return canonical;
+    const owned = Array.from(this.regions.values())
+      .filter(region => region.owner === polityId)
+      .map(region => region.name);
+    return worldPolityDisplayName({
+      polityId,
+      registeredName: countryRepository.findByCode(polityId)?.name,
+      regionNames: owned,
+    });
+  }
+
+  /**
+   * B2 — Identità nominale del mondo, con provenienza esplicita. Risolta una
+   * sola volta per sessione: la hot path delle etichette non legge file né DB.
+   * Una sessione senza testimonianza d'apertura non applica nessun registro
+   * (i salvataggi già esistenti restano con i loro nomi).
+   */
+  private polityNaming(): WorldPolityNaming | null {
+    if (!this.namingResolved) {
+      this.namingResolved = true;
+      this.polityNamingCache = resolveWorldNaming(worldRepository.openingIdentity(this.worldId));
+    }
+    return this.polityNamingCache;
   }
 
   /** Applica il filtro editoriale usando sempre l'identità nazionale corrente. */
@@ -3179,7 +3212,10 @@ export class GameSession {
     // quella riscrittura misurerebbe la reference, non la mappa del mondo.
     const rawRegions = [...this.regions.values()];
     const mapIsModern = mapPopulationsAreModern(rawRegions);
-    for (const normalized of countryProfileRegions(rawRegions, this.worldStartDate)) {
+    const openingPolicy = openingPolicyForScenario(this.polityNaming());
+    const macro = openingMacroPolicy({ openingPolicy, polityId: 'ITA', startDate: this.worldStartDate });
+    const openingPopulations = macro ? { [macro.polityId]: macro.population } : undefined;
+    for (const normalized of countryProfileRegions(rawRegions, this.worldStartDate, openingPopulations)) {
       const region = this.regions.get(normalized.id);
       if (region) region.population = normalized.population;
     }
@@ -3191,7 +3227,8 @@ export class GameSession {
     const prepared: Array<{ profile: CountryInitialProfile; input: CountryProfileInput }> = [];
     for (const polityId of owners) {
       if (countryInitialProfiles.get(this.id, polityId) || (estimate && polityId === this.playerPolityId)) continue;
-      const input: CountryProfileInput = { polityId, startDate: this.worldStartDate, regions, mapIsModern };
+      const input: CountryProfileInput = { polityId, startDate: this.worldStartDate, regions, mapIsModern,
+        openingPolicy: macro?.polityId === polityId ? macro.id : undefined };
       const profile = buildCountryInitialProfile(input);
       if (validateCountryInitialProfile(profile, input)) prepared.push({ profile, input });
       else console.warn(`[CountryInitialProfile] Invalid authored inputs for ${polityId}; preserving the legacy engine fallback.`);
@@ -3221,7 +3258,8 @@ export class GameSession {
     // frattempo, non si chiede nemmeno la stima (una richiesta LLM non potrebbe
     // più finire dentro la finestra). Errore leggibile, partita `failed`.
     if (bootstrapWindowExhausted(profileDeadlineAt)) throw new BootstrapBusyError(BOOTSTRAP_WINDOW_EXHAUSTED_MESSAGE);
-    const profileInput = { polityId, startDate: this.worldStartDate, regions, mapIsModern };
+    const profileInput: CountryProfileInput = { polityId, startDate: this.worldStartDate, regions, mapIsModern,
+      openingPolicy: macro?.polityId === polityId ? macro.id : undefined };
     // Reuse the existing bounded, deduplicated, persisted history path before
     // completing the player's profile. A failed baseline resolves null safely.
     return this.getPolityHistoricalBaseline(polityId).then(baseline => generateCountryInitialProfile({
@@ -4520,7 +4558,7 @@ export class GameSession {
     if (signal?.aborted) return null;
     const request = {
       worldName: this.state.worldName, polityId,
-      countryName: countryRepository.findByCode(polityId)?.name || this.publicPolityName(polityId),
+      countryName: this.polityNaming()?.canonicalName(polityId) ?? (countryRepository.findByCode(polityId)?.name || this.publicPolityName(polityId)),
       startDate: this.historicalStartDate, premise: this.state.worldBasePrompt,
     };
     const promise = (async (): Promise<PolityHistoricalBaseline | null> => {
@@ -4633,7 +4671,7 @@ export class GameSession {
     if (signal?.aborted) return null;
     const request = {
       worldName: this.state.worldName, polityId,
-      countryName: countryRepository.findByCode(polityId)?.name || this.publicPolityName(polityId),
+      countryName: this.polityNaming()?.canonicalName(polityId) ?? (countryRepository.findByCode(polityId)?.name || this.publicPolityName(polityId)),
       startDate: this.historicalStartDate, premise: this.state.worldBasePrompt,
       storylines: this.storylinesForPolity(polityId),
     };

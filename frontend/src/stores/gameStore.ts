@@ -5,6 +5,7 @@
 
 import { create } from 'zustand';
 import type { Game, World } from '../types';
+import { normalizeGameWorld } from '../services/gameWorld';
 
 export interface HistoryItem {
   turn: number;
@@ -105,10 +106,9 @@ export const useGameStore = create<GameState>((set) => ({
       : gameOrUpdater
   })),
   // HTTP/save snapshots use an array; SSE checkpoints address regions by ID.
-  // Normalize at the store boundary so no loading path can drop live deltas.
-  setCurrentWorld: (world) => set({ currentWorld: world && Array.isArray(world.regions)
-    ? { ...world, regions: Object.fromEntries(world.regions.map(region => [region.id, region])) }
-    : world }),
+  // Normalize at the store boundary so no loading path can drop live deltas and
+  // every path applies the world's authoritative polity names to the actual owner.
+  setCurrentWorld: (world) => set(state => ({ currentWorld: normalizeGameWorld(world, state.currentWorld) })),
   setSelectedRegion: (regionId) => set({ selectedRegion: regionId }),
 
   setHistory: (history) => set({ history }),

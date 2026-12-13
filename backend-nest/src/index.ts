@@ -64,6 +64,11 @@ if (fs.existsSync(frontendIndex)) {
   app.use(express.static(frontendDist, {
     index: false,
     maxAge: '1h',
+    setHeaders: (res, file) => {
+      if (['build-id.txt', 'build-manifest.json', 'index.html'].includes(path.basename(file))) {
+        res.setHeader('Cache-Control', 'no-cache');
+      }
+    },
   }));
   app.get('*', (req, res, next) => {
     if (req.path === '/health' || req.path.startsWith('/api/')) return next();

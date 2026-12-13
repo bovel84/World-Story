@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState, useMemo, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { GovernmentBottomSheet } from '../ui/GovernmentBottomSheet';
 import type { CouncilIssue } from '../../services/api';
 import { CouncilIssueInline } from './CouncilIssueInline';
 import { RichText } from './RichText';
 import { GovernmentMessageVisuals } from './GovernmentMessageVisuals';
 import { safeGovernmentVisualText } from './governmentVisualRequest';
-import { resolveGovernmentVisuals, type GovernmentVisualSnapshot, type MapFocusVisual } from './governmentVisual';
+import type { GovernmentVisualSnapshot, MapFocusVisual } from './governmentVisual';
 import { seatSpeaker } from './councilMeeting';
 import { councilOpenQuestions, councilText, type CouncilRoomState } from './councilRoom';
 import { activeProposal } from './decisionWorkspace';
@@ -109,7 +109,6 @@ export function CouncilRoomView({ room, evidenceIndex, onFocusEvidence, national
     .filter((seat): seat is CabinetSeat => CABINET_SEATS.includes(seat as CabinetSeat) && !room.participants.includes(seat as CabinetSeat));
   const replies = room.messages.filter(message => message.kind === 'speech' && message.role === 'assistant');
   const lastReply = replies[replies.length - 1];
-  const lastReplyHasMap = useMemo(() => Boolean(lastReply && visualSnapshot && resolveGovernmentVisuals(lastReply, visualSnapshot).length), [lastReply, visualSnapshot]);
   const closeBoard = (): void => { setBoardOpen(false); boardButtonRef.current?.focus(); };
 
   return (
@@ -186,7 +185,10 @@ export function CouncilRoomView({ room, evidenceIndex, onFocusEvidence, national
             {error && <p className="council-room-error" role="alert">{error}</p>}
             {notice && <p className="council-room-notice" role="status">{notice}</p>}
           </div>
-          <p className="sr-only" role="status" aria-live="polite">{!busy && lastReply ? safeGovernmentVisualText(lastReply.content, lastReplyHasMap).slice(0, 600) : ''}</p>
+          {/* Prova del 13/12 — una risposta è UNA voce: l'annuncio dice chi ha
+              concluso, la prosa resta solo nell'articolo della seduta. */}
+          <p className="sr-only" role="status" aria-live="polite">{!busy && lastReply
+            ? `Intervento ${replies.length} concluso: ${lastReply.seat ? seatSpeaker(lastReply.seat) : 'Consiglio'}.` : ''}</p>
           {unread && <button type="button" className="council-room-unread" onClick={() => {
             const thread = threadRef.current;
             if (thread) thread.scrollTop = thread.scrollHeight;
