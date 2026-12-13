@@ -25,6 +25,7 @@ import type {
 import type { MapObject, Region } from '../../types';
 import { constructionReport } from '../../utils/construction';
 import { mapLayerDefinition, type MapLayer } from './mapModel';
+import { workTypeLabel } from './workPresentation';
 import {
   DIPLOMACY_COLORS,
   DIPLOMACY_LABELS,
@@ -76,9 +77,12 @@ export interface RegionInfrastructureItem extends InfrastructureMapItem {
   underConstruction: boolean;
 }
 
+export type InfrastructureGroup =
+  | 'underConstruction' | 'strategic' | 'inactive' | 'unknownState' | 'operative';
+
 export interface RegionInfrastructureContext {
   items: RegionInfrastructureItem[];
-  /** Impianti in esercizio: **mai** un cantiere, mai un'opera strategica, mai un asset canonico fermo. */
+  /** Impianti in esercizio: **mai** un cantiere, mai un'opera strategica, mai un asset canonico fermo o ignoto. */
   operative: RegionInfrastructureItem[];
   underConstruction: RegionInfrastructureItem[];
   strategic: RegionInfrastructureItem[];
@@ -89,20 +93,57 @@ export interface RegionInfrastructureContext {
    * Un impianto legacy senza il campo resta dov'era: `undefined` non è `false`.
    */
   inactive: RegionInfrastructureItem[];
+  /**
+   * Il catalogo canonico **non pubblica** lo stato di esercizio
+   * (`operational` assente): non è né operativo né fermo. Restava in
+   * «Operative», affermando un esercizio mai dichiarato dal motore.
+   */
+  unknownState: RegionInfrastructureItem[];
   available: boolean;
 }
 
 /**
  * MAP P6.2 — precedenza **mutuamente esclusiva** dei gruppi infrastruttura:
- * cantiere → strategica → asset canonico non operativo → operativa.
+ * cantiere → strategica → stato canonico (fermo o non pubblicato) → operativa.
  * Ogni voce compare in un solo gruppo, sempre.
+ *
+ * Solo il catalogo *afferma* lo stato di esercizio: `true`/`false` espliciti
+ * sono prove, l'assenza del campo è ignoranza — mai un «non operativo» e mai
+ * un'«operativa» provata.
  */
-export function infrastructureGroupOf(item: RegionInfrastructureItem): 'underConstruction' | 'strategic' | 'inactive' | 'operative' {
+export function infrastructureGroupOf(item: RegionInfrastructureItem): InfrastructureGroup {
   if (item.underConstruction) return 'underConstruction';
   if (item.strategic) return 'strategic';
-  // Solo il catalogo *afferma* lo stato operativo: `undefined` (legacy) non è `false`.
-  if (item.source === 'canonical' && item.operational === false) return 'inactive';
+  if (item.source === 'canonical') {
+    if (item.operational === false) return 'inactive';
+    if (typeof item.operational !== 'boolean') return 'unknownState';
+  }
   return 'operative';
+}
+
+/**
+ * Presentazione dell'opera per il dossier: **mai** un id tecnico
+ * (`facilityTypeId`, `factory`, `ft_airbase`) al giocatore. Il tipo arriva dal
+ * catalogo condiviso (`workTypeLabel`); per gli impianti canonici il nome è già
+ * la presentazione del catalogo (`typeName`), quindi non viene ripetuto.
+ *
+ * Lo stato di esercizio è mostrato **solo** quando il catalogo lo dichiara:
+ * l'assenza del campo non diventa «non operativo».
+ */
+export interface InfrastructurePresentation {
+  typeLabel: string;
+  stateLabel: string;
+  stateKind: 'operational' | 'inactive' | 'unknown' | 'not_claimed';
+}
+
+export function infrastructurePresentation(item: RegionInfrastructureItem): InfrastructurePresentation {
+  // Le opere del territorio non pubblicano uno stato di esercizio: nessuna riga.
+  if (item.source !== 'canonical') {
+    return { typeLabel: workTypeLabel(item.type), stateLabel: '', stateKind: 'not_claimed' };
+  }
+  if (item.operational === true) return { typeLabel: '', stateLabel: 'operativo', stateKind: 'operational' };
+  if (item.operational === false) return { typeLabel: '', stateLabel: 'non operativo', stateKind: 'inactive' };
+  return { typeLabel: '', stateLabel: 'stato operativo non pubblicato', stateKind: 'unknown' };
 }
 
 export interface RegionDiplomacyContext {
@@ -271,7 +312,9 @@ export function buildRegionThematicContext(input: BuildRegionThematicContextInpu
   const objectsById = new Map<string, MapObject>((region.objects || []).map(object => [object.id, object]));
   const infrastructureItems: RegionInfrastructureItem[] = (model.infrastructure.byRegion[region.id] || []).map(item => {
     const object = objectsById.get(item.id);
-    const underConstruction = item.type === 'construction_site';
+    // Legacy e motore pubblicano lo stesso cantiere con due codici: entrambi
+    // restano «In costruzione», mai «Operative».
+    const underConstruction = item.type === 'construction_site' || item.type === 'construction';
     return {
       ...item,
       report: object ? constructionReport(object) : [],
@@ -319,11 +362,12 @@ export function buildRegionThematicContext(input: BuildRegionThematicContextInpu
       items: infrastructureItems,
       // Gruppi mutuamente esclusivi (precedenza dichiarata in `infrastructureGroupOf`):
       // un cantiere non è «operativo», un'opera strategica nemmeno, e un impianto
-      // canonico dichiarato fermo non è in esercizio.
+      // canonico fermo o con stato non pubblicato non è in esercizio.
       operative: infrastructureItems.filter(item => infrastructureGroupOf(item) === 'operative'),
-      underConstruction: infrastructureItems.filter(item => item.underConstruction),
-      strategic: infrastructureItems.filter(item => item.strategic),
+      underConstruction: infrastructureItems.filter(item => infrastructureGroupOf(item) === 'underConstruction'),
+      strategic: infrastructureItems.filter(item => infrastructureGroupOf(item) === 'strategic'),
       inactive: infrastructureItems.filter(item => infrastructureGroupOf(item) === 'inactive'),
+      unknownState: infrastructureItems.filter(item => infrastructureGroupOf(item) === 'unknownState'),
       available: model.infrastructure.available,
     },
     diplomacy,

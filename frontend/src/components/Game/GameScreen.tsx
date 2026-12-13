@@ -16,6 +16,7 @@ import { selectTotalUnread, useActionsStore, useChatStore, useGameStore, useUISt
 import { useOrderDraftStore } from '../../stores/orderDraftStore';
 import { useSimulationStore } from '../../stores/simulationRuntime';
 import type { MapRegionFocusRequest } from '../Map/mapFocus';
+import { regionIdsForFocus } from '../Map/mapFocus';
 import { buildGovernmentVisualSnapshot, governmentVisualEpoch, governmentVisualRuntimeMatches, mapFocusFromVisual, mapLayerForVisual, type MapFocusVisual } from './governmentVisual';
 import { useToast } from '../ui/ToastProvider';
 import { deriveNationalContext } from './nationalContext';
@@ -41,6 +42,10 @@ import { HudBar } from './HudBar';
 import { NewsFlash } from './NewsFlash';
 import { SimulationEventReader } from './SimulationEventReader';
 import { buildEventLocationIndex, resolveEventLocation } from './eventLocation';
+import {
+  describeReaderPage, displayedFocusHighlights, displayedMapFocus, nextFocusIdentity, readerFocusKey,
+  type ReaderFocusIdentity,
+} from './eventReaderFocus';
 import { GameMenu } from '../Shell/GameMenu';
 import { CommandRail } from '../Shell/CommandRail';
 // I pannelli ricchi restano fuori dal bundle della mappa finché non servono.
@@ -108,6 +113,9 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
   // MAP P4 — un solo contesto della mappa, composto esclusivamente da ID.
   const [mapContextSelection, setMapContextSelection] = useState<MapContextSelection>(null);
   const [mapFocusRequest, setMapFocusRequest] = useState<MapRegionFocusRequest | null>(null);
+  // B1 — l'ultima inquadratura del lettore resta dopo la chiusura: la mappa
+  // non salta indietro a un vecchio comando manuale e non ricentra da sola.
+  const retainedReaderFocusRef = useRef<MapRegionFocusRequest | null>(null);
   // Task B — la visibilità del lettore è presentazione separata dalla pausa:
   // chiuderlo non risolve il checkpoint e non manda nessuna POST.
   const [playbackReaderClosed, setPlaybackReaderClosed] = useState(false);
@@ -142,15 +150,34 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
   const visualScopeKey = `${snapshotKey}|${currentWorld?.id ?? ''}|${visualRuntimeKey}`;
   const eventLocationIndex = useMemo(() => buildEventLocationIndex(regions), [regions]);
   const currentNews = feed.newsOpen ? feed.newsQueue[0] : undefined;
-  const activeEvent = useMemo(() => playback.pausedReader?.event ?? (currentNews ? {
-    id: currentNews.id, headline: currentNews.text, detail: currentNews.detail,
-  } : undefined), [playback.pausedReader?.event, currentNews]);
-  const eventLocation = useMemo(() => resolveEventLocation(activeEvent, eventLocationIndex), [activeEvent, eventLocationIndex]);
-  const eventMapFocus: MapRegionFocusRequest | null = useMemo(() => activeEvent && eventLocation ? {
-    regionIds: eventLocation.regionIds, center: eventLocation.center, presentation: 'event',
-    requestId: playback.pausedReader?.revision ?? 0,
-    scopeKey: visualScopeKey,
-  } : null, [activeEvent?.id, eventLocation, playback.pausedReader?.revision, visualScopeKey]);
+  // B1 — il lettore possiede la mappa solo mentre il dialog è visibile; il
+  // teaser del feed può mostrare il luogo ma non è un comando di camera.
+  const readerEvent = playback.pausedReader?.event;
+  const readerRunId = playback.pausedReader?.simulationId;
+  const readerVisible = Boolean(playback.pausedReader) && !playbackReaderClosed;
+  const readerPageKey = readerFocusKey(Boolean(readerEvent), readerRunId, readerEvent?.id);
+  const snapshotGeneration = useSimulationStore(state => state.snapshotGeneration);
+  // Un avanzamento cambia data/revisione, ma non invalida l'inquadratura
+  // del lettore dentro lo stesso run. Un restore o cambio di ramo sì.
+  const readerScopeKey = [currentGame?.id, currentWorld?.id, currentGame?.headBranchId, snapshotGeneration, readerRunId].join('|');
+  // Identità del passo aperto: due eventi consecutivi producono due richieste
+  // distinte anche a parità di revisione o di geografia (la mappa confronta
+  // l'identità della richiesta, non il luogo).
+  const readerIdentityRef = useRef<ReaderFocusIdentity>({ key: '', requestId: 0 });
+  readerIdentityRef.current = nextFocusIdentity(readerIdentityRef.current, readerPageKey);
+  const readerPage = useMemo(() => describeReaderPage({
+    // La pagina esiste finché esiste il checkpoint: la visibilità del dialog
+    // decide solo chi possiede la mappa, e riaprirla non è un nuovo comando.
+    simulationId: readerRunId,
+    event: readerEvent,
+    index: eventLocationIndex,
+    requestId: readerIdentityRef.current.requestId,
+    scopeKey: readerScopeKey,
+  }), [readerRunId, readerEvent, eventLocationIndex, readerIdentityRef.current.requestId, readerScopeKey]);
+  const teaserEvent = currentNews && !playback.pausedReader ? currentNews : undefined;
+  const teaserLocation = useMemo(() => (teaserEvent
+    ? resolveEventLocation({ headline: teaserEvent.text, detail: teaserEvent.detail, regionIds: teaserEvent.regionIds }, eventLocationIndex)
+    : null), [teaserEvent, eventLocationIndex]);
   const visualSnapshot = useMemo(() => buildGovernmentVisualSnapshot({
     scopeKey: visualScopeKey, canonicalSnapshotKey: snapshotKey, militarySnapshotKey: nation.militarySnapshotKey,
     index: mapContextIndex, unavailable: !visualRuntimeMatches || loading,
@@ -169,14 +196,26 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
   useEffect(() => {
     setMapContextSelection(null);
     setMapFocusRequest(null);
+    retainedReaderFocusRef.current = null;
   }, [currentGame?.id, currentWorld?.id]);
+  // B1 — quando un evento diventa attivo (lettore o teaser in primo piano) i
+  // pannelli sovrapposti si chiudono; la camera è decisa più sotto, dal solo
+  // lettore visibile.
+  const activeEventId = readerEvent?.id ?? currentNews?.id;
   useEffect(() => {
-    if (!activeEvent?.id) return;
+    if (!activeEventId) return;
     setMapContextSelection(null);
     setSelectedRegion(null);
     setShowOpening(false);
     closeModule();
-  }, [activeEvent?.id, closeModule, setSelectedRegion, setShowOpening]);
+  }, [activeEventId, closeModule, setSelectedRegion, setShowOpening]);
+  // B1 — il lettore visibile prende la mappa: il comando manuale precedente è
+  // superato e non può riapparire alla sola chiusura del dialog.
+  useEffect(() => {
+    if (!readerVisible) return;
+    setMapFocusRequest(null);
+    if (readerPage.request) retainedReaderFocusRef.current = readerPage.request;
+  }, [readerVisible, readerPageKey, readerPage.request]);
   // Rewind/restore/refresh: durante il pending conserviamo soltanto l'ID; alla
   // risposta, un oggetto davvero assente/chiuso fa chiudere il contesto.
   useEffect(() => {
@@ -217,6 +256,15 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
   const focusMapRegion = useCallback((regionId: string) => {
     if (!mapContextIndex.regionsById.has(regionId)) return;
     setMapFocusRequest(previous => ({ regionId, requestId: (previous?.requestId || 0) + 1, scopeKey: visualScopeKey }));
+  }, [mapContextIndex, visualScopeKey]);
+
+  // Un articolo del feed può attribuire più regioni allo stesso evento: la
+  // camera le inquadra tutte, senza scegliere la prima a caso. La validazione
+  // resta tutto-o-niente: un ID sconosciuto (altro salvataggio) non riduce il fuoco.
+  const focusMapRegions = useCallback((regionIds: readonly string[]) => {
+    const ids = regionIdsForFocus({ regionIds, requestId: 0 }, mapContextIndex.regionsById);
+    if (!ids.length) return;
+    setMapFocusRequest(previous => ({ regionIds: ids, requestId: (previous?.requestId || 0) + 1, scopeKey: visualScopeKey }));
   }, [mapContextIndex, visualScopeKey]);
 
   // Task B — riapre lo **stesso** checkpoint dopo una chiusura di sola
@@ -477,6 +525,17 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
     shell.setShowRewindConfirm(true);
   };
 
+  // Un passo senza luogo non muove la camera ma spegne l'evidenziazione
+  // lasciata dal passo precedente: l'inquadratura resta, la pittura no.
+  const displayedFocusInput = {
+    readerVisible,
+    readerRequest: readerPage.request,
+    manualRequest: mapFocusRequest,
+    retainedRequest: retainedReaderFocusRef.current,
+    scopeKey: visualScopeKey,
+    readerScopeKey,
+  };
+  const mapFocusHighlight = displayedFocusHighlights(displayedFocusInput);
   const mapContent = (
     <GameMap
       worldId={currentWorld?.id}
@@ -489,7 +548,8 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
       onRegionClick={selectRegionContext}
       onUnitClick={selectUnitContext}
       onFrontClick={selectFrontContext}
-      focusRegionRequest={activeEvent ? eventMapFocus : mapFocusRequest?.scopeKey === visualScopeKey ? mapFocusRequest : null}
+      focusRegionRequest={displayedMapFocus(displayedFocusInput)}
+      focusHighlight={mapFocusHighlight}
       changedRegionIds={changedRegions}
       temporalScars={playback.temporalScars}
       events={feed.feedItems}
@@ -622,7 +682,7 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
               }}
               onRead={feed.markFeedRead}
               playerPolityName={nationalName}
-              locationLabel={eventLocation?.label}
+              locationLabel={teaserLocation?.label}
             />
           )}
           <CompactBriefing briefing={briefing} onOpenDossier={() => openModule('nation')} />
@@ -673,7 +733,7 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
               impact={checkpointImpact}
               decisions={readerDecisions}
               playerPolityName={nationalName}
-              locationLabel={eventLocation?.label}
+              locationLabel={readerPage.location?.label}
             />
           )}
         </>
@@ -769,10 +829,13 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
             onAcknowledgeMandateDecision={nation.acknowledgeMandateDecision}
             feedItems={feed.feedItems}
             unreadFeedCount={feed.unreadFeedCount}
-            onFocusRegion={(regionId) => {
+            onFocusRegion={(regionIds) => {
               // G4-C / MAP P4: selezione e inspector condividono lo stesso ID.
-              selectRegionContext(regionId);
-              focusMapRegion(regionId);
+              // Un solo luogo apre l'ispettore; più luoghi muovono la camera
+              // su tutti senza eleggere una regione arbitraria.
+              if (regionIds.length === 1) selectRegionContext(regionIds[0]);
+              focusMapRegions(regionIds);
+              if (regionIds.length > 1) closeModule();
             }}
             onMarkFeedRead={feed.markFeedRead}
             onMarkAllFeedRead={feed.markAllFeedRead}

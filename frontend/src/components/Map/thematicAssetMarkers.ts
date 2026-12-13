@@ -19,6 +19,7 @@
  */
 import type { MapLayer } from './mapModel';
 import type { InfrastructureMapItem, MapResourceSite } from './thematicMapModel';
+import { NEUTRAL_WORK, workPresentation } from './workPresentation';
 
 export type ThematicAssetMarkerKind = 'resource' | 'facility';
 
@@ -30,6 +31,8 @@ export interface ThematicAssetMarker {
   label: string;
   /** Riga semantica: accessibilità/stato. Mai una quantità ignota. */
   detail: string;
+  /** Glifo della famiglia (risorsa/impianto): ripiego neutro se il tipo non è noto. */
+  glyph: string;
   /** Indice nella regione: offset visivo deterministico, non geografico. */
   slot: number;
 }
@@ -56,7 +59,27 @@ function resourceDetail(site: MapResourceSite): string {
 }
 
 function facilityDetail(item: InfrastructureMapItem): string {
+  // Il silenzio del catalogo non è una prova di fermo: nessun `false` inventato.
+  if (item.operational === undefined) return 'stato operativo non pubblicato';
   return item.operational ? 'operativo' : 'non operativo';
+}
+
+/**
+ * Glifo dell'impianto canonico, dedotto **solo** dal tipo pubblicato dal
+ * catalogo (`facilityTypeId`). Il nome è una descrizione libera: non è un tipo
+ * e non può diventare una famiglia (una «Centrale elettrica del porto» non è
+ * automaticamente né energia né porto). Un id non pubblicato resta neutro.
+ */
+/**
+ * Ripiego neutro identico a quello di mappa e legenda (`NEUTRAL_WORK`):
+ * un impianto dal tipo non pubblicato non prende in prestito il glifo di una
+ * famiglia reale (prima `▣`, che è anche «Quartiere residenziale» e
+ * «Raggruppamento»).
+ */
+export const NEUTRAL_FACILITY_GLYPH = NEUTRAL_WORK.glyph;
+
+export function facilityGlyph(facilityTypeId?: string): string {
+  return workPresentation(facilityTypeId)?.glyph ?? NEUTRAL_FACILITY_GLYPH;
 }
 
 export function buildThematicAssetMarkers(input: BuildThematicAssetMarkersInput): ThematicAssetMarker[] {
@@ -67,7 +90,7 @@ export function buildThematicAssetMarkers(input: BuildThematicAssetMarkersInput)
       if (!regionIds.has(site.regionId)) continue;
       markers.push({
         id: site.id, kind: 'resource', regionId: site.regionId,
-        label: site.label, detail: resourceDetail(site), slot: 0,
+        label: site.label, detail: resourceDetail(site), glyph: '◆', slot: 0,
       });
     }
   } else if (activeLayer === 'infrastructure') {
@@ -77,7 +100,8 @@ export function buildThematicAssetMarkers(input: BuildThematicAssetMarkersInput)
         if (item.source !== 'canonical' || !regionIds.has(item.regionId)) continue;
         markers.push({
           id: item.id, kind: 'facility', regionId: item.regionId,
-          label: item.name, detail: facilityDetail(item), slot: 0,
+          label: item.name, detail: facilityDetail(item),
+          glyph: facilityGlyph(item.facilityTypeId), slot: 0,
         });
       }
     }

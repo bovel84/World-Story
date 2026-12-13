@@ -9,6 +9,7 @@ import type { Commitment as ApiCommitment } from '../../services/api';
 import {
   buildRegionThematicContext,
   infrastructureGroupOf,
+  infrastructurePresentation,
   layerHasThematicSection,
   polityLabel,
   resourceCandidatesFromOperatingPicture,
@@ -16,6 +17,7 @@ import {
   showsPolityContext,
   type BuildRegionThematicContextInput,
 } from './mapThematicContext';
+import { INFRASTRUCTURE_OBJECT_TYPES, STRATEGIC_OBJECT_TYPES } from './mapModel';
 import {
   buildThematicMapModel,
   DIPLOMACY_COLORS,
@@ -229,6 +231,46 @@ describe('MAP P5 — INFRASTRUCTURE', () => {
     expect(context.infrastructure.items.map(item => item.id)).toEqual(['radar-1']);
     expect(context.infrastructure.strategic.map(item => item.id)).toEqual(['radar-1']);
   });
+
+  it('classifica come strategiche caserme, fortificazioni e basi aeree del catalogo', () => {
+    // Evidenza sul catalogo condiviso: le tre famiglie sono strategiche e non
+    // «opere civili»; l'aviosuperficie resta un'opera infrastrutturale.
+    expect(STRATEGIC_OBJECT_TYPES).toEqual(expect.arrayContaining([
+      'ft_airbase', 'ft_fortification', 'ft_barracks',
+    ]));
+    for (const code of ['ft_airbase', 'ft_fortification', 'ft_barracks']) {
+      expect(INFRASTRUCTURE_OBJECT_TYPES).not.toContain(code);
+    }
+    expect(INFRASTRUCTURE_OBJECT_TYPES).toContain('ft_airfield');
+
+    const militarized = region({ id: 'ROM', name: 'Roma', objects: [
+      object('airbase-1', 'ft_airbase', 'Base aerea del Nord'),
+      object('fort-1', 'ft_fortification', 'Vallo alpino'),
+      object('barracks-1', 'ft_barracks', 'Caserma Cavour'),
+      object('airfield-1', 'ft_airfield', 'Aviosuperficie civile'),
+    ] });
+    const world = REGIONS.map(item => (item.id === 'ROM' ? militarized : item));
+    const context = build({
+      region: militarized, regions: world, activeLayer: 'infrastructure',
+      model: buildThematicMapModel({ regions: world, relationships: { ITA: {} }, playerPolityId: 'ITA', resourceCandidates: CANDIDATES }),
+    });
+    expect(context.infrastructure.strategic.map(item => item.id)).toEqual(['airbase-1', 'fort-1', 'barracks-1']);
+    expect(context.infrastructure.operative.map(item => item.id)).toEqual(['airfield-1']);
+  });
+
+  it('anche il cantiere legacy `construction` resta nel gruppo «In costruzione»', () => {
+    const withLegacySite = region({ id: 'ROM', name: 'Roma', objects: [
+      object('site-legacy', 'construction', 'Cantiere storico', { phase: 'structure' }),
+    ] });
+    const world = REGIONS.map(item => (item.id === 'ROM' ? withLegacySite : item));
+    const context = build({
+      region: withLegacySite, regions: world, activeLayer: 'infrastructure',
+      model: buildThematicMapModel({ regions: world, relationships: { ITA: {} }, playerPolityId: 'ITA', resourceCandidates: CANDIDATES }),
+    });
+    expect(context.infrastructure.underConstruction.map(item => item.id)).toEqual(['site-legacy']);
+    expect(context.infrastructure.operative).toEqual([]);
+    expect(infrastructureGroupOf(context.infrastructure.underConstruction[0])).toBe('underConstruction');
+  });
 });
 
 /**
@@ -239,7 +281,7 @@ describe('MAP P5 — INFRASTRUCTURE', () => {
  * esercizio, e `undefined` (legacy) non è `false`.
  */
 describe('MAP P6.2 — infrastrutture: «Non operative»', () => {
-  const canonical = (id: string, operational: boolean, patch: Record<string, unknown> = {}) => ({
+  const canonical = (id: string, operational: boolean | undefined, patch: Record<string, unknown> = {}) => ({
     id, regionId: 'ROM', typeId: 'ft-1', typeName: 'Raffineria', operational,
     ownerActorId: 'act-owner', ownerActorName: 'Raffinazione di Stato',
     controllerActorId: 'act-ctrl', controllerActorName: 'Gestore portuale',
@@ -267,15 +309,45 @@ describe('MAP P6.2 — infrastrutture: «Non operative»', () => {
     expect(context.infrastructure.inactive).toEqual([]);
   });
 
-  it('legacy senza `operational` → comportamento invariato (Operative)', () => {
+  it('legacy senza `operational` → comportamento invariato (Operative) sul territorio', () => {
     // Gli oggetti del territorio non pubblicano lo stato di esercizio.
     const context = build({ activeLayer: 'infrastructure' });
     const legacy = context.infrastructure.items.find(item => item.id === 'fac-1');
     expect(legacy?.operational).toBeUndefined();
     expect(context.infrastructure.inactive).toEqual([]);
+    expect(context.infrastructure.unknownState).toEqual([]);
     expect(context.infrastructure.operative.map(item => item.id)).toContain('fac-1');
     // `undefined` non è `false`: la regola è esplicita.
-    expect(infrastructureGroupOf({ ...legacy!, source: 'canonical' })).toBe('operative');
+    expect(infrastructureGroupOf(legacy!)).toBe('operative');
+  });
+
+  it('canonical senza `operational` → «Stato non pubblicato», mai «Operative» né «Non operative»', () => {
+    const context = withFacilities([canonical('fac-ignoto', undefined)]);
+    expect(context.infrastructure.unknownState.map(item => item.id)).toEqual(['fac-ignoto']);
+    expect(context.infrastructure.operative.map(item => item.id)).not.toContain('fac-ignoto');
+    expect(context.infrastructure.inactive.map(item => item.id)).not.toContain('fac-ignoto');
+    // L'assenza del campo non diventa un'affermazione: nessun `false` inventato.
+    expect(context.infrastructure.unknownState[0].operational).toBeUndefined();
+    expect(infrastructureGroupOf(context.infrastructure.unknownState[0])).toBe('unknownState');
+    if (infrastructureGroupOf(context.infrastructure.unknownState[0]) === 'unknownState')
+      expect(infrastructurePresentation(context.infrastructure.unknownState[0])).toMatchObject({
+        stateKind: 'unknown', stateLabel: 'stato operativo non pubblicato',
+      });
+  });
+
+  it('legacy territoriale: il tipo mostrato è quello del catalogo, mai il codice grezzo', () => {
+    const context = build({ activeLayer: 'infrastructure' });
+    const factory = context.infrastructure.items.find(item => item.id === 'fac-1')!;
+    const presentation = infrastructurePresentation(factory);
+    expect(presentation.typeLabel).toBe('Fabbrica');
+    expect(presentation.typeLabel).not.toBe('factory');
+    expect(presentation.stateLabel).toBe('');
+    // Anche lo stato canonico usa parole leggibili, non id tecnici.
+    const active = withFacilities([canonical('fac-attivo', true)]).infrastructure.items
+      .find(item => item.id === 'fac-attivo')!;
+    expect(infrastructurePresentation(active)).toMatchObject({
+      typeLabel: '', stateLabel: 'operativo', stateKind: 'operational',
+    });
   });
 
   it('la precedenza è mutuamente esclusiva: cantiere → strategica → non operativa → operativa', () => {
@@ -286,7 +358,7 @@ describe('MAP P6.2 — infrastrutture: «Non operative»', () => {
     ]);
     // Un solo gruppo per voce, sempre.
     const groups = [context.infrastructure.operative, context.infrastructure.inactive,
-      context.infrastructure.underConstruction, context.infrastructure.strategic];
+      context.infrastructure.unknownState, context.infrastructure.underConstruction, context.infrastructure.strategic];
     const ids = groups.flat().map(item => item.id);
     expect(new Set(ids).size).toBe(ids.length);
     expect(context.infrastructure.inactive.map(item => item.id)).toEqual(['fac-fermo', 'fac-cantiere', 'fac-strategica']);

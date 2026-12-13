@@ -29,7 +29,7 @@ export class OutboxService {
     checkpointId: string,
     revision: number,
     turn: number,
-    rows: Array<{ id: string; date: string; headline: string; detail?: string; source: string; sourceActionIds?: string[] }>,
+    rows: Array<{ id: string; date: string; headline: string; detail?: string; source: string; sourceActionIds?: string[]; regionIds?: string[] }>,
   ): void {
     if (!rows.length) return;
     gameRepository.enqueueOutbox(rows.map(event => ({
@@ -49,6 +49,10 @@ export class OutboxService {
         detail: event.detail ?? '',
         source: event.source,
         sourceActionIds: event.sourceActionIds || [],
+        // B2: il luogo **dell'evento** applicato, quando il motore lo prova.
+        // Mai un `changedRegions` del lotto: il client non deve dedurre una
+        // geografia che il singolo evento non ha.
+        ...(event.regionIds?.length ? { regionIds: [...event.regionIds] } : {}),
       },
     })));
   }

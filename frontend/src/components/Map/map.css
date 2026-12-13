@@ -95,6 +95,7 @@
 .world-map .map-key .map-key-title { font-weight: 600; color: var(--atlas-muted); }
 .world-map .map-key .map-key-no-data { background: #3a4150; border-color: #5a6170; }
 .world-map .map-key .map-key-industry { border-color: #c68a32; }
+.world-map .map-key .map-key-neutral { border-color: #8d939c; }
 .world-map .map-key .map-key-construction { border-style: dashed; border-color: #b3aa8c; }
 .world-map .map-key .map-key-strategic { border-color: #708aa3; background: #2b3b4a; }
 .world-map .map-key .map-key-diplo-player { border-color: #3f7fbf; background: #3f7fbf; }
@@ -187,6 +188,26 @@
   line-height: 1;
   pointer-events: none;
   filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000);
+}
+
+/* «Completata di recente»: compare solo quando l'oggetto pubblica una data di
+   completamento recente. Ornamento assoluto: non sposta marker né hitbox. */
+.world-map .openpax-object-completed {
+  position: absolute;
+  top: calc(-9px * var(--object-ornament-scale, 1));
+  left: calc(-9px * var(--object-ornament-scale, 1));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(13px * var(--object-ornament-scale, 1));
+  height: calc(13px * var(--object-ornament-scale, 1));
+  border-radius: 50%;
+  background: #2f6f4f;
+  color: #f2fbf5;
+  font-size: calc(9px * var(--object-ornament-scale, 1));
+  line-height: 1;
+  pointer-events: none;
+  box-shadow: 0 0 1px #000, 0 1px 2px rgba(0, 0, 0, 0.6);
 }
 
 /* ── Mappa statica: ripiego quando WebGL non è disponibile ──────────────────

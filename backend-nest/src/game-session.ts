@@ -289,6 +289,8 @@ export interface PausedBatchResult {
     detail: string;
     source: string;
     sourceActionIds?: string[];
+    /** B2: regioni mutate da **questo** evento applicato, se provate. */
+    regionIds?: string[];
   };
   remaining: number;
   destination: string;
@@ -5142,7 +5144,7 @@ export class GameSession {
     checkpointId: string,
     revision: number,
     turn: number,
-    rows: Array<{ id: string; date: string; headline: string; detail?: string; source: string; sourceActionIds?: string[] }>,
+    rows: Array<{ id: string; date: string; headline: string; detail?: string; source: string; sourceActionIds?: string[]; regionIds?: string[] }>,
   ): void {
     this.outbox.enqueueOutboxRows(runId, checkpointId, revision, turn, rows);
   }

@@ -208,6 +208,9 @@ export function useFeed({ gameId, setTimeline }: UseFeedOptions): Feed {
               // Timeline espone `sourceActionIds` per evento.
               actionText: actionTextFor(ev.sourceActionIds),
               sourceActionIds: ev.sourceActionIds?.length ? ev.sourceActionIds : undefined,
+              // B2 — geografia per evento dall'archivio canonico: se il motore
+              // non l'ha provata il campo resta assente, mai il diff del lotto.
+              regionIds: ev.regionIds?.length ? [...ev.regionIds] : undefined,
             });
           }
         }
@@ -248,7 +251,13 @@ export function useFeed({ gameId, setTimeline }: UseFeedOptions): Feed {
       if (!unique.has(key)) unique.set(key, detail);
     }
     for (const detail of unique.values()) {
-      pushFeed(detail.headline, 'world', detail.date, detail.detail, detail.id, true, undefined, detail.sourceActionIds);
+      pushFeed(
+        detail.headline, 'world', detail.date, detail.detail, detail.id, true,
+        // Geografia **dell'evento** ricevuta sullo stesso dettaglio; niente
+        // deduzione dal lotto o dal testo.
+        detail.regionIds?.length ? detail.regionIds : undefined,
+        detail.sourceActionIds,
+      );
     }
   }, [pushFeed]);
 

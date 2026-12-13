@@ -1546,6 +1546,12 @@ export function initDatabase() {
       if (!e.message.includes('duplicate column')) throw e;
     }
   }
+  // B2: la rilettura della prova geografica per evento filtra per partita e
+  // periodo del run prima di aprire il JSON della cronaca. L'indice nasce
+  // **dopo** le migrazioni delle colonne: su un database reale la tabella può
+  // essere nata senza `date`, e un `CREATE INDEX` eseguito prima dell'`ALTER
+  // TABLE` farebbe fallire l'avvio con `no such column: date`.
+  db.exec('CREATE INDEX IF NOT EXISTS idx_turn_results_game_date ON turn_results(game_id, date)');
 
   // Chat diplomatiche. participant_key è l'insieme canonico dei partecipanti
   // (giocatore compreso): consente più gruppi che condividono una nazione.

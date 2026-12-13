@@ -22,6 +22,8 @@ import { EFFECT_LIMITS } from '../core/simulation/NationalEffects';
 import { rejectDirectMaterialCommand, validateStrictResultSafe } from '../core/simulation/EffectValidator';
 import { bootstrapCatalogEconomy } from '../services/StrictEffectProducerService';
 import { applyWorkCommits } from './WorkCommitTurn';
+import { eventRegionIds, buildTimelineRows, withoutProposedRegionIds } from '../domain/event-regions';
+import type { TimelineRowSource } from '../domain/event-regions';
 import { ingestJevBatch, relationshipMemoryInputs, consolidateJevMemory } from '../core/government/jev/jev-memory.service';
 import { loadSimulationCatalog } from '../scenario/loader';
 import { shortId } from '../utils/short-id';
@@ -293,6 +295,14 @@ export class TurnPipelineService {
       }>();
       let consumedEvents = 0;
       let intervened = false;
+      /**
+       * B2: regioni mutate da ogni evento applicato, **in parallelo** a
+       * `appliedEvents` (stessa posizione). Un evento si riconosce dalla sua
+       * riga, non dal titolo: due eventi applicati possono ripeterlo e il
+       * secondo può non mutare nulla. Con una mappa per titolo il primo
+       * erediterebbe la geografia dell'ultimo.
+       */
+      const appliedRegionIds: Array<string[] | undefined> = [];
       // Auto-jump: con ordini ci si ferma alla decisione NPC; senza ordini
       // la cronaca prosegue fino al completamento del modello.
       let autoJumpStopReached = false;
@@ -335,7 +345,11 @@ export class TurnPipelineService {
           objects: region.objects,
         }));
         changedRegions.forEach(region => checkpointChanges.set(region.id, region));
+        // B2: il luogo dell'evento è la regione che **questo** evento ha
+        // mutato. Mai il nome grezzo del modello né il diff dell'intero lotto.
+        const regionIds = eventRegionIds(changedRegions);
         appliedEvents.push(canonicalEvent);
+        appliedRegionIds.push(regionIds);
         // La decisione che chiude il salto entra nel checkpoint; le sue
         // conseguenze successive no (il controllo è DOPO l'applicazione).
         if (autoJump && isAutoJumpStop(canonicalEvent, actions.length)) {
@@ -346,8 +360,11 @@ export class TurnPipelineService {
         this.ctx.broadcast('jump_event', {
           turn: this.state.currentTurn,
           index,
+          // Anteprima di streaming: nulla è ancora committato, quindi nessun
+          // `regionIds` provato può viaggiare. Si scarta anche quello che il
+          // modello ha scritto nell'evento: la geografia esce solo col commit.
           event: {
-            ...canonicalEvent,
+            ...withoutProposedRegionIds(canonicalEvent),
             headline: this.ctx.publicText(canonicalEvent.headline),
             description: this.ctx.publicText(canonicalEvent.description),
           },
@@ -712,7 +729,7 @@ export class TurnPipelineService {
       if (orderCostSettlement.lines.length > 0 || treasuryClose.closed.length > 0) {
         this.ctx.recordAccountSnapshot(period.end);
       }
-      const economyEvents = autoJump ? [] : [...economyBulletins, ...treasuryCloseNotes];
+      const economyEvents: string[] = autoJump ? [] : [...economyBulletins, ...treasuryCloseNotes];
 
       // Il salto viene deciso da UN'unica sequenza causale (la simulazione
       // datata sopra). Non aggiungere dopo la narrazione un secondo generatore
@@ -743,9 +760,34 @@ export class TurnPipelineService {
       }));
 
       // Create turn result (заголовки только ПРИМЕНЁННЫХ событий + voided)
-      const llmEventHeadlines = appliedEvents.map((event: any) => this.ctx.publicText(event.headline)).filter(Boolean);
+      // B2: la cronaca nasce da fonti **ordinate** che conservano l'evento di
+      // provenienza di ogni riga (data, descrizione, regioni mutate). Il titolo
+      // non è una chiave: due eventi applicati possono ripeterlo e una nota
+      // economica o una direttiva respinta possono coincidere con il titolo di
+      // un evento vero. Con una mappa per titolo la riga eredita la geografia
+      // di un altro evento (o perde la propria).
+      const appliedEventSources: TimelineRowSource[] = appliedEvents
+        .map((event, appliedIndex) => ({
+          headline: this.ctx.publicText(event.headline),
+          date: event.date,
+          detail: event.description,
+          regionIds: appliedRegionIds[appliedIndex],
+        }))
+        .filter(source => Boolean(source.headline));
+      const llmEventHeadlines = appliedEventSources.map(source => source.headline);
       const voidedHeadlines = voided.map((v: any) => `${this.ctx.publicPolityName(this.state.playerPolityId)} non attua la direttiva «${this.ctx.publicText(v.action)}»${v.reason ? `: ${this.ctx.publicText(v.reason)}` : '.'}`);
-      if (intervened) llmEventHeadlines.push('La cronaca si arresta alla data scelta dal governo');
+      const intervenedHeadline = 'La cronaca si arresta alla data scelta dal governo';
+      if (intervened) llmEventHeadlines.push(intervenedHeadline);
+      // Stesse fonti, stesso ordine di `turnResult.events`: la riga i-esima
+      // appartiene alla fonte i-esima e a nessun'altra.
+      const timelineSources: TimelineRowSource[] = [
+        ...voidedHeadlines.map((headline: string) => ({ headline })),
+        ...appliedEventSources,
+        ...(intervened ? [{ headline: intervenedHeadline }] : []),
+        ...economyEvents.map(headline => ({ headline })),
+        ...npcEvents.map(headline => ({ headline })),
+        ...randomEvents.map(headline => ({ headline })),
+      ];
       turnResult = {
         id: shortId(),
         simulationId: simulationRunId || undefined,
@@ -1030,9 +1072,18 @@ export class TurnPipelineService {
         : (promptResult as { worldPulseEvents?: SimulationEvent[] }).worldPulseEvents || []
       ).filter(event => dateInPeriod(event.date, periodStart, period.end));
       if (worldPulseEvents.length > 0) {
-        turnResult.events.push(
-          ...worldPulseEvents.map(event => this.ctx.publicText(event.headline)).filter(Boolean),
-        );
+        // B2: anche i pulse sono fonti **ordinate** di righe di cronaca. Senza
+        // una prova geografica propria restano senza `regionIds`, e non
+        // sottraggono la riga all'evento omonimo che ne ha una.
+        const pulseSources: TimelineRowSource[] = worldPulseEvents
+          .map(event => ({
+            headline: this.ctx.publicText(event.headline),
+            date: event.date,
+            detail: event.description,
+          }))
+          .filter(source => Boolean(source.headline));
+        turnResult.events.push(...pulseSources.map(source => source.headline));
+        timelineSources.push(...pulseSources);
       }
 
       // Now set periodEnd (after advancing)
@@ -1042,9 +1093,6 @@ export class TurnPipelineService {
 
       // Timeline: conserva data, titolo e dettaglio originale di ogni evento.
       turnResult.date = this.state.currentDate;
-      const detailedByHeadline = new Map(
-        [...appliedEvents, ...worldPulseEvents].map(event => [this.ctx.publicText(event.headline), event] as const)
-      );
       const sourceActionsByHeadline = new Map<string, string[]>();
       actions.forEach(action => {
         const outcome = outcomes.get(action.id);
@@ -1054,17 +1102,16 @@ export class TurnPipelineService {
           sourceActionsByHeadline.set(headline, ids);
         });
       });
-      turnResult.timelineEvents = turnResult.events.map((headline: string, index: number) => {
-        const detailed = detailedByHeadline.get(headline);
-        return {
-          id: `${turnResult.id}-${index}`,
-          date: detailed?.date || this.state.currentDate,
-          headline,
-          detail: detailed?.description || (voidedHeadlines.includes(headline) ? headline : turnResult.narration),
-          source: 'world' as const,
-          simulationId: simulationRunId || undefined,
-          sourceActionIds: sourceActionsByHeadline.get(headline) || [],
-        };
+      // B2: solo gli eventi applicati con una mutazione reale hanno un luogo;
+      // pulse narrativi e righe non applicate restano senza, e ogni riga
+      // conserva la data, la descrizione e le regioni della **propria** fonte.
+      turnResult.timelineEvents = buildTimelineRows(turnResult.events, timelineSources, {
+        idPrefix: turnResult.id,
+        fallbackDate: this.state.currentDate,
+        narration: turnResult.narration,
+        voidedHeadlines,
+        sourceActionIdsByHeadline: sourceActionsByHeadline,
+        simulationId: simulationRunId || undefined,
       });
       for (const [index, change] of persistedRelationshipChanges.entries()) {
         turnResult.timelineEvents.push({

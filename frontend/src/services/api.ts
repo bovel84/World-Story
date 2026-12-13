@@ -2050,7 +2050,7 @@ export const gameApi = {
       narration: string;
       countryResponse: string;
       events: string[];
-      eventDetails?: Array<{ id: string; date: string; headline: string; detail: string; source: 'world' | 'diplomacy' }>;
+      eventDetails?: Array<{ id: string; date: string; headline: string; detail: string; source: 'world' | 'diplomacy'; regionIds?: string[] }>;
       outcome?: { status: 'accepted' | 'partial' | 'rejected'; summary: string };
       /** DECISION-IMPACT: addebito che il motore ha applicato a questo ordine. */
       settlement?: {
@@ -2096,7 +2096,7 @@ export const gameApi = {
   } & AwaitSimulationJobOptions = {}): Promise<{
     type: 'actions_processed' | 'date_advanced' | 'world_advanced' | 'no_event_found' | 'simulation_replayed' | 'awaiting_next' | 'intervened';
     paused?: boolean;
-    event?: { id: string; date: string; headline: string; detail: string; source: string; sourceActionIds?: string[] };
+    event?: { id: string; date: string; headline: string; detail: string; source: string; sourceActionIds?: string[]; regionIds?: string[] };
     remaining?: number;
     destination?: string;
     /** G22: ancora del checkpoint mostrato dal lettore. */
@@ -2112,7 +2112,7 @@ export const gameApi = {
       turn: number;
       narration: string;
       events: string[];
-      eventDetails?: Array<{ id: string; date: string; headline: string; detail: string; source: 'world' | 'diplomacy' }>;
+      eventDetails?: Array<{ id: string; date: string; headline: string; detail: string; source: 'world' | 'diplomacy'; regionIds?: string[] }>;
       periodStart: string;
       periodEnd: string;
     };
@@ -2190,7 +2190,7 @@ export const gameApi = {
     paused?: boolean;
     type: 'awaiting_next' | 'run_completed' | 'paused_budget' | 'intervened';
     simulationId: string;
-    event?: { id: string; date: string; headline: string; detail: string; source: string; sourceActionIds?: string[] };
+    event?: { id: string; date: string; headline: string; detail: string; source: string; sourceActionIds?: string[]; regionIds?: string[] };
     remaining?: number;
     destination?: string;
     checkpointId?: string;
@@ -2210,7 +2210,7 @@ export const gameApi = {
   getSimulationRun: (gameId: string, runId: string): Promise<{
     run: { id: string; status: string; checkpoint_date?: string; target_date?: string };
     awaitingNext?: { simulationId: string; remaining: number; destination: string; date: string; turn: number; eventId?: string; checkpointId?: string; revision?: number } | null;
-    events: Array<{ id: string; checkpointId: string; date: string; headline: string; detail: string; source: string }>;
+    events: Array<{ id: string; checkpointId: string; date: string; headline: string; detail: string; source: string; regionIds?: string[] }>;
     actionOutcomes: any[];
     ongoingProcesses: any[];
   }> => {
@@ -2437,6 +2437,11 @@ export interface TimelineEvent {
   source: 'world' | 'diplomacy';
   simulationId?: string;
   sourceActionIds?: string[];
+  /**
+   * B2 — regioni mutate applicando **questo** evento, se il motore lo prova.
+   * Assente per eventi legacy/narrativi: nessun luogo dedotto dal testo.
+   */
+  regionIds?: string[];
   chatId?: string;
   speakerName?: string;
 }

@@ -11,7 +11,11 @@ import './simulationEventReader.css';
 /** L'ancora canonica della pagina in lettura (§9.3/G22). */
 export interface PlaybackReaderState {
   simulationId: string;
-  event: { id: string; date: string; headline: string; detail: string; source: string };
+  event: {
+    id: string; date: string; headline: string; detail: string; source: string;
+    /** B1/B2 — regioni canoniche attribuite a questo evento, se pubblicate. */
+    regionIds?: string[];
+  };
   /** Checkpoint persistito da cui è stata materializzata la pagina. */
   checkpointId?: string;
   /** Revisione crescente: protegge Intervieni da un controllo stantio. */
@@ -19,7 +23,7 @@ export interface PlaybackReaderState {
   remaining: number;
   destination: string;
   /** Solo checkpoint canonici già letti; le proposte future restano segrete. */
-  disclosedEvents?: Array<{ id: string; date: string; headline: string; detail: string; source: string }>;
+  disclosedEvents?: Array<{ id: string; date: string; headline: string; detail: string; source: string; regionIds?: string[] }>;
 }
 
 interface SimulationEventReaderProps {

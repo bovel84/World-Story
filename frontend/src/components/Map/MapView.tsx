@@ -9,6 +9,8 @@ import type { Region, MapObject } from '../../types';
 import type { MapLayer } from './mapModel';
 import { eventCameraViewBox, regionIdsForFocus, type MapRegionFocusRequest } from './mapFocus';
 import { focusViewBox } from '../Game/regionFocus';
+import { buildObjectInspector } from './mapObjectPresentation';
+import { workPresentationForObject } from './workPresentation';
 import { displayPlaceName, displayPolityName } from '../../utils/displayNames';
 
 interface MapViewProps {
@@ -21,25 +23,14 @@ interface MapViewProps {
   /** MAP P3 — il fallback SVG supporta solo le viste di base. */
   activeLayer?: MapLayer;
   focusRegionRequest?: MapRegionFocusRequest | null;
+  /** Inquadra senza evidenziare: il passo aperto non ha un luogo verificabile. */
+  focusHighlight?: boolean;
+  /** Data del gioco: la recenza dell'opera non è dedotta dal lotto. */
+  currentDate?: string;
 }
 
 /** Viste che richiedono geometria GeoJSON/MapLibre per la resa tematica piena. */
 const ADVANCED_SVG_LAYERS = new Set<MapLayer>(['military', 'economy', 'resources', 'infrastructure', 'diplomacy']);
-
-// Tipi di oggetti sulla mappa
-const OBJECT_ICONS: Record<string, { color: string; shape: 'circle' | 'rect' | 'triangle' | 'letter'; size: number }> = {
-  army: { color: '#ff4444', shape: 'circle', size: 10 },
-  fleet: { color: '#4488ff', shape: 'circle', size: 12 },
-  missile: { color: '#ff8800', shape: 'triangle', size: 10 },
-  radar: { color: '#44ffaa', shape: 'circle', size: 8 },
-  port: { color: '#00ccff', shape: 'rect', size: 12 },
-  exchange: { color: '#ffaa00', shape: 'rect', size: 14 },
-  clearing: { color: '#aa44ff', shape: 'rect', size: 12 },
-  grouping: { color: '#ff44aa', shape: 'circle', size: 14 },
-  factory: { color: '#ffaa00', shape: 'rect', size: 12 },
-  university: { color: '#44ff44', shape: 'circle', size: 10 },
-  city: { color: '#ffffff', shape: 'letter', size: 14 },
-};
 
 export const MapView: React.FC<MapViewProps> = ({
   regions,
@@ -50,6 +41,8 @@ export const MapView: React.FC<MapViewProps> = ({
   height = 1500,
   activeLayer = 'political',
   focusRegionRequest,
+  focusHighlight = true,
+  currentDate,
 }) => {
   const [hoveredRegion, setHoveredRegion] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -61,7 +54,10 @@ export const MapView: React.FC<MapViewProps> = ({
   const svgRef = useRef<SVGSVGElement>(null);
   const [dismissedFocus, setDismissedFocus] = useState<MapRegionFocusRequest | null | undefined>(null);
   const focusIds = useMemo(() => regionIdsForFocus(focusRegionRequest, new Map(regions.filter(region => region.svgPath).map(region => [region.id, region]))), [regions, focusRegionRequest]);
-  const focused = useMemo(() => new Set(focusIds), [focusIds]);
+  // La camera segue la richiesta; l'evidenza (glow, bordo, etichetta di fuoco)
+  // può essere sospesa senza cambiare identità della richiesta: nessun salto.
+  const paintedIds = useMemo(() => (focusHighlight ? focusIds : []), [focusHighlight, focusIds]);
+  const focused = useMemo(() => new Set(paintedIds), [paintedIds]);
   const viewBox = useMemo(() => focusIds.length && focusRegionRequest !== dismissedFocus
     ? eventCameraViewBox(focusViewBox(regions, focusIds, 40), focusRegionRequest) : `0 0 ${width} ${height}`, [regions, focusIds, focusRegionRequest, dismissedFocus, width, height]);
   useEffect(() => { if (focusRegionRequest) { setZoom(1); setPan({ x: 0, y: 0 }); } }, [focusRegionRequest]);
@@ -127,26 +123,40 @@ export const MapView: React.FC<MapViewProps> = ({
   );
   const allObjects = useMemo(() => regions.flatMap(r => (r.objects || []).map(o => {
     const country = String(r.flag || r.owner || '').toUpperCase();
-    if (o.x !== undefined && o.y !== undefined) return { ...o, __country: country };
+    if (o.x !== undefined && o.y !== undefined) return { ...o, __country: country, __regionName: r.name };
     if (typeof o.lat === 'number' && typeof o.lng === 'number') {
       return {
         ...o,
         __country: country,
+        __regionName: r.name,
         x: ((o.lng + 180) / 360) * width,
         y: ((90 - o.lat) / 180) * height,
       };
     }
     return null;
-  }).filter((o): o is MapObject & { __country: string } => !!o)), [regions, width, height]);
+  }).filter((o): o is MapObject & { __country: string; __regionName: string } => !!o)), [regions, width, height]);
 
   // Render dell'oggetto (always on top)
-  const renderObject = (obj: MapObject & { __country?: string }, regionColor?: string) => {
-    const icon = OBJECT_ICONS[obj.type] || { color: '#ffffff', shape: 'circle' as const, size: 8 };
+  const renderObject = (obj: MapObject & { __country?: string; __regionName?: string }, regionColor?: string) => {
+    // Un solo catalogo per tutti i renderer: il cantiere mostra il glifo di
+    // ciò che diventa, un tipo non pubblicato resta neutro (mai un puntino
+    // bianco che sulla carta chiara sembrerebbe una città).
+    const icon = workPresentationForObject(obj);
     const borderColor = regionColor || icon.color;
     const label = displayPlaceName(obj.name, obj.__country);
+    // Stesso modello della mappa interattiva: nome, luogo e stato leggibili
+    // anche nel ripiego SVG (tooltip nativo del <title>).
+    const inspector = buildObjectInspector(obj, {
+      displayName: label,
+      regionName: displayPlaceName(obj.__regionName || '', obj.__country),
+      currentDate,
+    });
+    const inProgress = obj.type === 'construction_site' || obj.type === 'construction' || obj.type === 'mobilization';
+    const dash = inProgress ? '3 2' : undefined;
 
     return (
-      <g key={obj.id} transform={`translate(${obj.x}, ${obj.y})`}>
+      <g key={obj.id} transform={`translate(${obj.x}, ${obj.y})`} opacity={inProgress ? 0.8 : 1}>
+        <title>{inspector.accessibleLabel}</title>
         {/* Glow effect */}
         {icon.shape !== 'letter' && (
           <circle r={icon.size + 4} fill={icon.color} fillOpacity={0.3} />
@@ -179,15 +189,15 @@ export const MapView: React.FC<MapViewProps> = ({
             <circle r={icon.size + 1} fill="none" stroke="#ffffff" strokeWidth={2.5} />
 
             {icon.shape === 'circle' && (
-              <circle r={icon.size} fill={icon.color} stroke="#ffffff" strokeWidth={2} />
+              <circle r={icon.size} fill={icon.color} stroke="#ffffff" strokeWidth={2} strokeDasharray={dash} />
             )}
             {icon.shape === 'rect' && (
               <rect x={-icon.size/2} y={-icon.size/2} width={icon.size} height={icon.size}
-                fill={icon.color} stroke="#ffffff" strokeWidth={2} rx={2} />
+                fill={icon.color} stroke="#ffffff" strokeWidth={2} rx={2} strokeDasharray={dash} />
             )}
             {icon.shape === 'triangle' && (
               <polygon points={`0,-${icon.size} ${icon.size},${icon.size} -${icon.size},${icon.size}`}
-                fill={icon.color} stroke="#ffffff" strokeWidth={2} />
+                fill={icon.color} stroke="#ffffff" strokeWidth={2} strokeDasharray={dash} />
             )}
           </>
         )}

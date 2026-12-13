@@ -33,7 +33,7 @@ describe('normalizzazione dispacci SSE', () => {
     }]);
   });
 
-  it('mantiene la compatibilità con il vecchio formato aggregato', () => {
+  it('mantiene la compatibilità con il vecchio formato aggregato senza prestargli il diff del lotto', () => {
     expect(normalizeWorldEventPayload({
       events: ['Titolo legacy'],
       eventDetails: [{ id: 'legacy-1', date: '2026-02-01', headline: 'Titolo dettagliato', detail: 'Corpo.', source: 'diplomacy' }],
@@ -45,8 +45,40 @@ describe('normalizzazione dispacci SSE', () => {
       headline: 'Titolo dettagliato',
       detail: 'Corpo.',
       source: 'diplomacy',
-      regionIds: ['region-1'],
+      // Il cambio dell'intero lotto non è la geografia di questo evento.
+      regionIds: [],
     }]);
+  });
+
+  it('usa solo la geografia per evento già pubblicata dal motore', () => {
+    expect(normalizeWorldEventPayload({
+      eventId: 'event-2',
+      date: '2026-02-03',
+      headline: 'Beta passa di mano',
+      detail: 'Il motore ha applicato il passaggio.',
+      source: 'world',
+      regionIds: ['region-b', 'region-b'],
+    })).toEqual([{
+      eventId: 'event-2',
+      date: '2026-02-03',
+      headline: 'Beta passa di mano',
+      detail: 'Il motore ha applicato il passaggio.',
+      source: 'world',
+      regionIds: ['region-b'],
+    }]);
+    // Un elenco con un elemento malformato non diventa una mappa ridotta.
+    expect(normalizeWorldEventPayload({
+      eventId: 'event-3', date: '2026-02-03', headline: 'Evento malformato',
+      source: 'world', regionIds: ['region-b', ''] as any,
+    })[0]?.regionIds).toEqual([]);
+    expect(normalizeWorldEventPayload({
+      events: ['Uno', 'Due'],
+      eventDetails: [
+        { id: 'e-1', date: '2026-02-03', headline: 'Uno', detail: '', source: 'world', regionIds: ['region-a'] },
+        { id: 'e-2', date: '2026-02-04', headline: 'Due', detail: '', source: 'world' },
+      ],
+      changedRegions: [{ id: 'region-lot' }],
+    }).map(dispatch => dispatch.regionIds)).toEqual([['region-a'], []]);
   });
 
   it('ignora payload senza titoli utilizzabili', () => {

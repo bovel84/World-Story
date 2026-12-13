@@ -22,6 +22,7 @@ import {
   STRATEGIC_OBJECT_TYPES,
   type MapLayer,
 } from './mapModel';
+import { workTypeLabel } from './workPresentation';
 
 // ── Matrice di presentazione (unico punto, niente condizioni sparse) ───────
 export interface MapLayerPresentation {
@@ -252,7 +253,8 @@ export interface CanonicalFacilitySite {
   regionId: string;
   typeId: string;
   typeName: string;
-  operational: boolean;
+  /** Il catalogo può non pubblicare lo stato: l'assenza non è un fermo. */
+  operational?: boolean;
   ownerActorId?: string;
   ownerActorName?: string;
   controllerActorId?: string;
@@ -310,7 +312,9 @@ export function buildInfrastructureMapModel(
       id: site.id,
       regionId: site.regionId,
       type: 'facility',
-      name: site.typeName || site.typeId,
+      // Il nome del catalogo è la presentazione: se manca, il tipo leggibile —
+      // mai il `typeId` tecnico al giocatore.
+      name: site.typeName?.trim() || workTypeLabel(site.typeId),
       strategic: false,
       source: 'canonical',
       facilityTypeId: site.typeId,

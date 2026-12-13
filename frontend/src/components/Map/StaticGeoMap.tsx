@@ -29,6 +29,8 @@ export interface StaticGeoMapProps {
   onRegionClick?: (regionId: string) => void;
   changedRegionIds?: readonly string[];
   focusRegionRequest?: MapRegionFocusRequest | null;
+  /** Inquadra senza evidenziare: il passo aperto non ha un luogo verificabile. */
+  focusHighlight?: boolean;
   /** Ragione della indisponibilità: decide il messaggio, non il disegno. */
   reason?: WebGLSupport['reason'];
   /** Same canonical operational snapshot used by the interactive map. */
@@ -36,6 +38,8 @@ export interface StaticGeoMapProps {
   worldFacilities?: readonly CanonicalFacilitySite[];
   playerPolityId?: string;
   onUnitClick?: (unitId: string) => void;
+  /** Data del gioco: stessa regola sulla recenza/completamento della mappa. */
+  currentDate?: string;
 }
 
 export const StaticGeoMap: React.FC<StaticGeoMapProps> = ({
@@ -44,26 +48,31 @@ export const StaticGeoMap: React.FC<StaticGeoMapProps> = ({
   onRegionClick,
   changedRegionIds,
   focusRegionRequest,
+  focusHighlight = true,
   reason = 'context_failed',
   militaryUnits = [],
   worldFacilities = [],
   playerPolityId,
   onUnitClick,
+  currentDate,
 }) => {
   const [hovered, setHovered] = useState<string | null>(null);
   const operations = useMemo(() => playerPolityId
-    ? staticOperationalEntries(regions, militaryUnits, worldFacilities, playerPolityId)
-    : [], [regions, militaryUnits, worldFacilities, playerPolityId]);
+    ? staticOperationalEntries(regions, militaryUnits, worldFacilities, playerPolityId, currentDate)
+    : [], [regions, militaryUnits, worldFacilities, playerPolityId, currentDate]);
   const model = useMemo(() => buildStaticMap(regions), [regions]);
   const changed = useMemo(() => new Set(changedRegionIds ?? []), [changedRegionIds]);
   const focus = useMemo(() => regionIdsForFocus(focusRegionRequest, new Map(model.paths.map(path => [path.id, path]))), [focusRegionRequest, model]);
-  const focused = useMemo(() => new Set(focus), [focus]);
+  // L'inquadratura e la pittura sono due decisioni distinte: un passo senza
+  // luogo conserva la camera e spegne bordo bianco ed etichetta di fuoco.
+  const painted = useMemo(() => focusHighlight ? focus : [], [focus, focusHighlight]);
+  const focused = useMemo(() => new Set(painted), [painted]);
   // A vista ampia il tetto vale anche per il focus: una sola etichetta, quella
   // della selezione reale o — se non c'è — la prima provincia messa a fuoco.
   // L'evidenziazione dei percorsi resta su tutto il focus.
-  const focusLabelId = useMemo(() => focus.length
+  const focusLabelId = useMemo(() => painted.length
     ? model.paths.find(path => focused.has(path.id) && path.labelPoint)?.id ?? null
-    : null, [focus, focused, model]);
+    : null, [painted, focused, model]);
   const viewBox = useMemo(() => focus.length ? eventCameraViewBox(focusViewBox(model.paths.map(path => ({ id: path.id, svgPath: path.path })), focus, 20), focusRegionRequest) : `0 0 ${model.width} ${model.height}`, [focus, model, focusRegionRequest]);
 
   if (model.paths.length === 0) {

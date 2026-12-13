@@ -9,7 +9,20 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { geoApi } from '../../services/api';
-import type { GeoCountryFeature } from '../../services/api';
+import type { GeoCountryFeature, GeoCountryProperties } from '../../services/api';
+import { displayPolityName } from '../../utils/displayNames';
+
+/**
+ * Etichetta mostrata dal tooltip della mappa di selezione.
+ * `properties.name` è il nome interno della mappa standard (in russo: «Италия»)
+ * e non va mai mostrato; `nameEn` è l'etichetta internazionale, da tradurre in
+ * italiano solo con il codice della stessa feature. Se `nameEn` mancasse si
+ * mostra il codice: nessun nome viene inventato né preso dalla lingua sbagliata.
+ */
+export function countryLabelOnSelectMap(properties: GeoCountryProperties): string {
+  const name = (properties.nameEn || '').trim();
+  return name ? displayPolityName(name, properties.code) : (properties.code || '');
+}
 
 /** Dimensioni logiche del viewBox della mappa */
 const MAP_WIDTH = 1000;
@@ -104,7 +117,7 @@ export const WorldSelectMap: React.FC<WorldSelectMapProps> = ({
     if (!features) return [];
     return features.map((feature) => ({
       code: feature.properties.code,
-      name: feature.properties.name,
+      name: countryLabelOnSelectMap(feature.properties),
       d: geometryToPath(feature.geometry),
     }));
   }, [features]);
