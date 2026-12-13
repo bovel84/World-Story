@@ -22,6 +22,7 @@ import path from 'path';
 import { loadSimulationCatalog } from '../../scenario/loader';
 import { listPlayablePresets, loadPreset } from '../../utils/preset-loader';
 import { resolveLegacyPresetName, worldDisplayName } from '../../utils/world-name';
+import { resolveWorldNaming, worldPolityDisplayName, NotPlayablePolityError } from '../../scenario/world-naming';
 
 import { loadWorldMapAssets } from '../../game/WorldMapAssets';
 import type { SimulationCatalog } from '../../scenario/types';
@@ -98,6 +99,10 @@ router.post('/', async (req, res) => {
   } catch (e: any) {
     if (e instanceof CountryInitialProfileError) {
       res.status(503).json({ error: e.message });
+    } else if (e instanceof NotPlayablePolityError) {
+      // B2 — scelta diretta di un territorio presente ma non giocabile alla
+      // data del mondo proiettato: rifiuto prima di qualunque job o modello.
+      res.status(400).json({ error: e.message, code: e.code, as_of: e.asOf, polity_id: e.polityId });
     } else if (e.message === 'World not found') {
       res.status(404).json({ error: 'World not found' });
     } else if (e.message === 'Region not found') {
@@ -153,8 +158,12 @@ router.get('/:id', (req, res) => {
     ...(dynamicRegions.get(region.id) || {}),
   }));
   const ownerRegionCounts = new Map<string, number>();
+  const ownerRegionNames = new Map<string, string[]>();
   for (const region of gameRegions) {
     ownerRegionCounts.set(region.owner, (ownerRegionCounts.get(region.owner) || 0) + 1);
+    const names = ownerRegionNames.get(region.owner);
+    if (names) names.push(region.name);
+    else ownerRegionNames.set(region.owner, [region.name]);
   }
 
   // §9.3: il client riconcilia anche il playback scaglionato dopo refresh o
@@ -165,9 +174,38 @@ router.get('/:id', (req, res) => {
     pausedSimulation = session?.getPausedRunInfo?.() || null;
   } catch { /* sessione non in memoria: nessun playback attivo */ }
 
-  const templateId = worldRepository.getTemplateId(game.world.id);
+  // B2 — la lettura pubblica usa la stessa identità del motore: preset, data
+  // e testimonianza d'apertura del mondo. Una volta per richiesta (lettura
+  // world-scoped): le etichette successive sono pure. Sui mondi senza prova
+  // `naming` è `null` e il DTO resta identico a prima.
+  const opening = worldRepository.openingIdentity(game.world.id);
+  const naming = resolveWorldNaming({
+    templateId: opening.templateId,
+    startDate: game.world.start_date,
+    witness: opening.witness,
+  });
+  const templateId = opening.templateId;
   const presetName = templateId ? presetTitle(templateId) : legacyPresetTitle(game.world.name);
   const displayName = worldDisplayName(game.world.name, presetName);
+  // Mappa opzionale codice → nome autorevole per il client (contratto C):
+  // nomi proiettati del registro e nomi reali delle autorità dinamiche. Si
+  // pubblica solo quando il mondo ha una provenienza verificata; i salvataggi
+  // vecchi non ricevono un campo nuovo. Calcolata UNA volta per owner: la
+  // mappa serve sia a `polityNames` sia a `regions[].polityName`.
+  const polityNameByOwner = new Map<string, string>();
+  if (naming) {
+    for (const [owner, names] of ownerRegionNames) {
+      polityNameByOwner.set(owner, worldPolityDisplayName({
+        polityId: owner,
+        naming,
+        registeredName: countryRepository.findByCode(owner)?.name,
+        regionNames: names,
+      }));
+    }
+  }
+  const polityNames: Record<string, string> | undefined = naming
+    ? Object.fromEntries(polityNameByOwner)
+    : undefined;
 
   res.json({
     id: game.id,
@@ -193,6 +231,9 @@ router.get('/:id', (req, res) => {
       simulationRules: game.world.simulation_rules ?? null,
       description: game.world.description ?? null,
       startDate: game.world.start_date ?? null,
+      // Contratto C (opzionale): il client può scegliere il nome per owner
+      // corrente, comprese le autorità dinamiche realmente esistenti.
+      ...(polityNames ? { polityNames } : {}),
       regions: gameRegions.map((r: any) => ({
         id: r.id,
         name: r.name,
@@ -204,10 +245,15 @@ router.get('/:id', (req, res) => {
         geojson: r.geojson,
         flag: r.flag,
         // Nei mondi provinciali r.name è la provincia: usa il nome nazionale.
-        // Nei mondi normali conserva il nome curato dallo scenario.
-        polityName: (ownerRegionCounts.get(r.owner) || 0) > 1
-          ? (countryRepository.findByCode(r.owner)?.name || r.owner)
-          : r.name,
+        // Su un mondo con provenienza storica verificata vince il nome
+        // autorevole dell'owner corrente (canonico o dinamico reale), così il
+        // campo per-regione coincide con `polityNames` e con la sessione.
+        // Senza provenienza resta la regola storica, identica a prima.
+        polityName: naming
+          ? (polityNameByOwner.get(r.owner) ?? r.name)
+          : ((ownerRegionCounts.get(r.owner) || 0) > 1
+            ? (countryRepository.findByCode(r.owner)?.name || r.owner)
+            : r.name),
         // Маркеры карты (столица/города/постройки): без них после перезагрузки
         // или возобновления сохранения города на карте не отрисовываются
         objects: r.objects ?? [],

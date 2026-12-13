@@ -10,18 +10,18 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { geoApi } from '../../services/api';
 import type { GeoCountryFeature, GeoCountryProperties } from '../../services/api';
-import { displayPolityName } from '../../utils/displayNames';
+import { resolveSelectMapCountry } from './worldSelectMapModel';
 
 /**
- * Etichetta mostrata dal tooltip della mappa di selezione.
+ * Etichetta mostrata dal tooltip della mappa di selezione (percorso legacy,
+ * senza nomi del server né registro di scenario).
  * `properties.name` è il nome interno della mappa standard (in russo: «Италия»)
  * e non va mai mostrato; `nameEn` è l'etichetta internazionale, da tradurre in
  * italiano solo con il codice della stessa feature. Se `nameEn` mancasse si
  * mostra il codice: nessun nome viene inventato né preso dalla lingua sbagliata.
  */
 export function countryLabelOnSelectMap(properties: GeoCountryProperties): string {
-  const name = (properties.nameEn || '').trim();
-  return name ? displayPolityName(name, properties.code) : (properties.code || '');
+  return resolveSelectMapCountry(properties, { availableCodes: [], allowAll: true }).name;
 }
 
 /** Dimensioni logiche del viewBox della mappa */
@@ -62,7 +62,11 @@ interface WorldSelectMapProps {
   allowAll?: boolean;
   /** Clic su un paese (selezione; la conferma è a carico del pulsante nel genitore) */
   onSelect: (code: string) => void;
-/** Errore nel caricamento dei dati geografici — il genitore mostrerà la vista fallback */
+  /** Nomi canonici del server (`template.countries`), per codice polity. */
+  countryNames?: Record<string, string> | null;
+  /** Codici moderni ritirati dal solo registro di questo scenario. */
+  retiredCodes?: Record<string, string> | null;
+  /** Errore nel caricamento dei dati geografici — il genitore mostrerà la vista fallback */
   onError?: () => void;
 }
 
@@ -77,6 +81,8 @@ export const WorldSelectMap: React.FC<WorldSelectMapProps> = ({
   selectedCode = null,
   allowAll = false,
   onSelect,
+  countryNames = null,
+  retiredCodes = null,
   onError,
 }) => {
   const [features, setFeatures] = useState<GeoCountryFeature[] | null>(null);
@@ -109,18 +115,21 @@ export const WorldSelectMap: React.FC<WorldSelectMapProps> = ({
     };
   }, [onError]);
 
-  // Insieme dei codici disponibili — per una verifica rapida
-  const availableSet = useMemo(() => new Set(availableCodes), [availableCodes]);
-
-  // Pre-costruisce il path per ogni paese
+  // Pre-costruisce il path per ogni paese. Nome e codice polity dipendono dal
+  // solo registro di questo template: la geometria resta quella moderna.
   const paths = useMemo(() => {
     if (!features) return [];
     return features.map((feature) => ({
-      code: feature.properties.code,
-      name: countryLabelOnSelectMap(feature.properties),
+      ...resolveSelectMapCountry(feature.properties, {
+        availableCodes,
+        selectedCode,
+        allowAll,
+        countryNames,
+        retiredCodes,
+      }),
       d: geometryToPath(feature.geometry),
     }));
-  }, [features]);
+  }, [features, availableCodes, selectedCode, allowAll, countryNames, retiredCodes]);
 
   if (!features) {
     return (
@@ -145,25 +154,26 @@ export const WorldSelectMap: React.FC<WorldSelectMapProps> = ({
         role="img"
         aria-label="Mappa del mondo"
       >
-        {paths.map(({ code, name, d }) => {
-          const isAvailable = allowAll || availableSet.has(code);
-          const isSelected = selectedCode === code;
+        {paths.map(({ sourceCode, polityCode, name, selectable, selected, d }) => {
           const className = [
             'world-country',
-            isAvailable ? 'available' : 'disabled',
-            isSelected ? 'selected' : '',
+            selectable ? 'available' : 'disabled',
+            selected ? 'selected' : '',
           ]
             .filter(Boolean)
             .join(' ');
           return (
             <path
-              key={code}
+              key={sourceCode}
               d={d}
               className={className}
+              data-source-code={sourceCode}
+              data-polity-code={polityCode}
+              data-selectable={selectable ? 'true' : 'false'}
               onMouseMove={(e) => updateTooltip(e, name)}
               onMouseLeave={() => setTooltip(null)}
               onClick={() => {
-                if (isAvailable) onSelect(code);
+                if (selectable) onSelect(polityCode);
               }}
             />
           );

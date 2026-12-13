@@ -5,37 +5,69 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 const dbPath = path.join(os.tmpdir(), `ws-health-${process.pid}-${Date.now()}.db`);
-const previous = {
-  db: process.env.OPEN_PAX_DB_PATH,
-  token: process.env.WORLD_STORY_OWNER_TOKEN,
-  llmKey: process.env.LLM_API_KEY,
-  backendBuild: process.env.WORLD_STORY_BUILD_ID,
-  frontendBuild: process.env.WORLD_STORY_FRONTEND_BUILD_ID,
-};
 
+/**
+ * Ogni test che tocca l'ambiente salva e ripristina **tutte** le chiavi
+ * rilevanti: un override lasciato dietro (build ID, token, manifest) può
+ * cambiare l'esito del test successivo o di un altro file nella stessa suite.
+ */
+const ENV_KEYS = [
+  'OPEN_PAX_DB_PATH',
+  'WORLD_STORY_OWNER_TOKEN',
+  'LLM_API_KEY',
+  'WORLD_STORY_BUILD_ID',
+  'WORLD_STORY_BUILD_TIME',
+  'WORLD_STORY_BUILD_RECEIPT',
+  'WORLD_STORY_FRONTEND_BUILD_ID',
+  'WORLD_STORY_FRONTEND_BUILD_TIME',
+  'WORLD_STORY_FRONTEND_MANIFEST',
+  'WORLD_STORY_FRONTEND_BUILD_ID_FILE',
+] as const;
+
+type EnvSnapshot = Map<string, string | undefined>;
+
+function snapshotEnv(): EnvSnapshot {
+  return new Map(ENV_KEYS.map((key) => [key, process.env[key]]));
+}
+
+function restoreEnv(snapshot: EnvSnapshot): void {
+  for (const [key, value] of snapshot) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+}
+
+let originalEnv: EnvSnapshot;
+let testEnv: EnvSnapshot;
 let buildInfo: typeof import('../src/health/build-info').buildInfo;
 
 beforeAll(async () => {
+  originalEnv = snapshotEnv();
   process.env.OPEN_PAX_DB_PATH = dbPath;
+  // Isola l'identità frontend: la repo può contenere una `frontend/dist`
+  // prodotta da una build precedente, e questi test riguardano l'override
+  // esplicito, non un artefatto locale qualsiasi.
+  process.env.WORLD_STORY_FRONTEND_MANIFEST = path.join(os.tmpdir(), `ws-health-${process.pid}-missing-manifest.json`);
+  process.env.WORLD_STORY_FRONTEND_BUILD_ID_FILE = path.join(os.tmpdir(), `ws-health-${process.pid}-missing-build-id.txt`);
   const { initDatabase } = await import('../src/database');
   initDatabase();
   ({ buildInfo } = await import('../src/health/build-info'));
 });
 
+beforeEach(() => {
+  testEnv = snapshotEnv();
+});
+
+afterEach(() => {
+  restoreEnv(testEnv);
+});
+
 afterAll(() => {
   for (const file of [dbPath, `${dbPath}-wal`, `${dbPath}-shm`]) fs.rmSync(file, { force: true });
-  const restore = (key: string, value: string | undefined) => {
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
-  };
-  restore('OPEN_PAX_DB_PATH', previous.db);
-  restore('WORLD_STORY_OWNER_TOKEN', previous.token);
-  restore('LLM_API_KEY', previous.llmKey);
-  restore('WORLD_STORY_BUILD_ID', previous.backendBuild);
-  restore('WORLD_STORY_FRONTEND_BUILD_ID', previous.frontendBuild);
+  restoreEnv(originalEnv);
 });
 
 describe('Q02 µ3 — health/version', () => {

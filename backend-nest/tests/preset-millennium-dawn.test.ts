@@ -128,7 +128,10 @@ describe('MILLENNIUM DAWN — preset caricabile', () => {
 
   it('`country_codes` è un elenco ISO-A3 reale, non vuoto e senza duplicati', () => {
     expect(preset.country_codes.length).toBeGreaterThan(0);
-    expect(preset.country_codes.length).toBe(101);
+    // B1 — il Montenegro non è una nazione del 1° gennaio 2000: le sue
+    // province sono proiettate sotto SRB e il codice ritirato non è raccomandato.
+    expect(preset.country_codes.length).toBe(100);
+    expect(preset.country_codes).not.toContain('MNE');
     for (const code of preset.country_codes) expect(code, code).toMatch(/^[A-Z]{3}$/);
     expect(new Set(preset.country_codes).size).toBe(preset.country_codes.length);
   });

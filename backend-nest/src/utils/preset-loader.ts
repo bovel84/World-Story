@@ -79,6 +79,8 @@ export interface PresetPackage {
   map_grouping?: string;
   /** Mappa nativa di riferimento usata se il preset non ha un map.geojson proprio. */
   map_base?: NativeMapId;
+  /** Registro storico richiesto dal preset. Il nome è fisso nel pacchetto. */
+  map_identity?: 'map-identity.json';
   has_custom_map: boolean;
   flags: string[];
   author?: string;
@@ -195,6 +197,9 @@ export function validatePresetJson(raw: any, context = 'preset.json'): Omit<Pres
   if (mapBase !== undefined && mapBase !== '' && !isNativeMapId(mapBase)) {
     throw new Error(`${context}: map_base non è una mappa nativa valida (standard, modern_world_provinces, pax_modern_provinces)`);
   }
+  if (raw.map_identity !== undefined && raw.map_identity !== 'map-identity.json') {
+    throw new Error(`${context}: map_identity deve essere "map-identity.json"`);
+  }
   return {
     id: raw.id,
     name: raw.name,
@@ -210,6 +215,7 @@ export function validatePresetJson(raw: any, context = 'preset.json'): Omit<Pres
     fixture: raw.fixture === true,
     map_grouping: normalizeMapGrouping(grouping),
     map_base: normalizeMapBase(mapBase),
+    ...(raw.map_identity ? { map_identity: 'map-identity.json' as const } : {}),
     author: typeof raw.author === 'string' ? raw.author : undefined,
     version: typeof raw.version === 'string' ? raw.version : undefined,
   };

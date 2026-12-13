@@ -29,6 +29,8 @@ import {
   validatePresetJson,
 } from './preset-loader';
 import { validateStorylinesFile } from '../scenario/storylines';
+import { requiresScenarioIdentity, validateScenarioMapIdentity } from '../scenario/identity';
+import { resolveMapSource } from './native-maps';
 
 /** Коды ошибок импорта — маппятся роутом в HTTP-статусы */
 export type PresetZipErrorCode = 'INVALID_ZIP' | 'INVALID_PRESET' | 'EXISTS';
@@ -43,7 +45,8 @@ export class PresetZipError extends Error {
 }
 
 /** Корневые файлы пакета, разрешённые в архиве */
-const ALLOWED_ROOT_FILES = new Set(['preset.json', 'rules.md', 'lore.md', 'storylines.json', 'map.geojson']);
+const IDENTITY_FILE = 'map-identity.json';
+const ALLOWED_ROOT_FILES = new Set(['preset.json', 'rules.md', 'lore.md', 'storylines.json', 'map.geojson', IDENTITY_FILE]);
 
 /** Нормализация имени zip-записи: прямые слеши, без ведущего "./" */
 function normalizeEntryName(name: string): string {
@@ -102,6 +105,10 @@ export function buildPresetZip(id: string): Buffer | null {
   // pacchetto come lore/rules, così export → import non li scarta.
   addIfExists('storylines.json');
   addIfExists('map.geojson');
+  addIfExists(IDENTITY_FILE);
+  if (requiresScenarioIdentity(preset) && !zip.getEntry(IDENTITY_FILE)) {
+    throw new PresetZipError('INVALID_PRESET', 'Manca il registro storico dello scenario.');
+  }
   // M01 µ4: il catalogo simulation/ viaggia con il pacchetto (esportato e
   // reimportabile senza perdita).
   try {
@@ -214,6 +221,22 @@ export function importPresetZip(
       continue;
     }
   }
+  const registries = files.filter(file => file.rel === IDENTITY_FILE);
+  if (registries.length > 1 || (requiresScenarioIdentity(validated) && !registries.length)) {
+    throw new PresetZipError('INVALID_PRESET', 'Serve un solo registro storico per il preset dichiarato.');
+  }
+  if (registries.length) {
+    try {
+      const identity = validateScenarioMapIdentity(id, JSON.parse(registries[0].data.toString('utf-8')));
+      const map = resolveMapSource({ hasCustomMap: files.some(file => file.rel === 'map.geojson'), mapBase: validated.map_base });
+      if (identity.asOf !== validated.start_date || identity.mapSource !== (map.kind === 'native' ? map.id : 'preset')) {
+        throw new Error('Data o sorgente del registro non coincide con il preset.');
+      }
+    } catch (error: any) {
+      throw new PresetZipError('INVALID_PRESET', `Registro storico non importabile: ${error.message}`);
+    }
+  }
+
   // M01 µ4 (piano passo 5, MAT01): il catalogo simulation/ dell'archivio è
   // validato in memoria PRIMA di ogni scrittura su disco. Con errori
   // bloccanti l'import strict è rifiutato con percorso e motivo.

@@ -9,6 +9,7 @@ import { coastalFromGeojson } from '../core/simulation/NationCapacity';
 import { largestRingCentroid } from '../utils/geo';
 import { loadNativeMap, resolveMapSource, NATIVE_MAPS } from '../utils/native-maps';
 import { loadPreset, loadPresetMap } from '../utils/preset-loader';
+import { OPENING_IDENTITY_KEY, openingIdentityWitness, type WorldIdentitySource } from '../scenario/world-naming';
 
 // Migrazione lazy: ogni mondo viene arricchito una volta per processo e salvato.
 const geoObjectsHydratedWorlds = new Set<string>();
@@ -85,6 +86,11 @@ function featuresList(map: { features?: any[] }): any[] {
 function featureCode(feature: any): string {
   const code = (feature?.properties || {})?.code;
   return typeof code === 'string' ? code : '';
+}
+
+function projectedOpening(source: WorldIdentitySource): boolean {
+  const witness = openingIdentityWitness(source.witness);
+  return Boolean(witness && witness.presetId === source.templateId && witness.asOf === source.startDate);
 }
 
 
@@ -169,6 +175,39 @@ export const worldRepository = {
    */
   findMeta: (id: string): WorldRecord | null => (db.prepare('SELECT * FROM worlds WHERE id = ?').get(id) as WorldRecord | undefined) ?? null,
 
+  /**
+   * B2 — Provenienza d'apertura del mondo: preset, data e la testimonianza
+   * d'identità scritta alla nascita in `world_regions.metadata`.
+   *
+   * Lettura **pura** e world-scoped: nessuna idratazione delle geometrie,
+   * nessuna scrittura, nessun indovinello dal nome. `witness` è `null` per i
+   * mondi creati prima della proiezione (nessun rename retroattivo).
+   */
+  openingIdentity: (worldId: string): { templateId: string | null; startDate: string | null; witness: unknown } => {
+    const world = db.prepare('SELECT template_id AS templateId, start_date AS startDate FROM worlds WHERE id = ?')
+      .get(worldId) as { templateId?: string | null; startDate?: string | null } | undefined;
+    if (!world) return { templateId: null, startDate: null, witness: null };
+    // Una sola riga del mondo (l'indice su `world_id` evita la scansione di
+    // tutte le geometrie). La testimonianza è identica su ogni regione del
+    // mondo appena generato; la ricerca della chiave rende la lettura robusta
+    // anche se una regione viene rimossa.
+    const row = db.prepare(
+      'SELECT metadata FROM world_regions WHERE world_id = ? AND metadata LIKE ? LIMIT 1',
+    ).get(worldId, `%"${OPENING_IDENTITY_KEY}"%`) as { metadata?: string | null } | undefined;
+    let witness: unknown = null;
+    if (row?.metadata) {
+      try {
+        const parsed = JSON.parse(row.metadata);
+        witness = parsed && typeof parsed === 'object' ? parsed[OPENING_IDENTITY_KEY] ?? null : null;
+      } catch { /* metadata corrotta: nessuna prova, nessun rename */ }
+    }
+    return {
+      templateId: typeof world.templateId === 'string' && world.templateId ? world.templateId : null,
+      startDate: typeof world.startDate === 'string' && world.startDate ? world.startDate : null,
+      witness,
+    };
+  },
+
   /** R2 — Una sola regione **del mondo indicato**, senza caricare il mondo:
    *  la scelta del giocatore (l'id da solo non basta: due mondi possono
    *  condividere un id di provincia). */
@@ -194,28 +233,32 @@ export const worldRepository = {
    * collocare i beni del catalogo quando i codici non combaciano con la mappa.
    *
    * Il paese è quello **geografico originario** (`flag`, verificato ISO3): una
-   * provincia conquistata cambia `owner`, non il paese. Non si legge mai
-   * `metadata` — nessun writer popola la colonna.
+   * provincia conquistata cambia `owner`, non il paese.
    *
-   * La capitale viene dalla **mappa nativa reale** del mondo
+   * Un mondo storico con provenienza legge il capoluogo dall'apertura
+   * proiettata, mai dalla foto moderna. Per i mondi legacy la capitale
+   * viene dalla **mappa nativa reale** del mondo
    * (`properties.is_capital` via `resolveMapSource` + `loadNativeMap`): la
    * mappa è identificata confrontando i codici delle province del mondo con le
    * mappe native (map-agnostico), con la sorgente del template come candidato
    * preferito. Il risultato è in cache per template.
    */
   regionFacts: (worldId: string): Array<{ id: string; country: string; isCapital: boolean }> => {
-    const rows = db.prepare('SELECT id, flag FROM world_regions WHERE world_id = ? ORDER BY id').all(worldId) as any[];
-    const templateId = worldTemplateId(worldId);
+    const opening = worldRepository.openingIdentity(worldId);
+    const projected = projectedOpening(opening);
+    const rows = db.prepare(`SELECT id, flag${projected ? ', metadata' : ''} FROM world_regions WHERE world_id = ? ORDER BY id`).all(worldId) as any[];
     const prefix = worldId.length + 1;
-    const codes = rows.map(row => String(row.id).slice(prefix));
-    const capitalCodes = nativeCapitalCodes(templateId, codes);
+    const capitalCodes = projected ? null : nativeCapitalCodes(opening.templateId, rows.map(row => String(row.id).slice(prefix)));
     return rows.map(row => {
       const flag = String(row.flag || '').trim().toUpperCase();
-      return {
-        id: row.id,
-        country: /^[A-Z]{3}$/.test(flag) ? flag : '',
-        isCapital: capitalCodes.has(String(row.id).slice(prefix)),
-      };
+      let isCapital = capitalCodes?.has(String(row.id).slice(prefix)) ?? false;
+      if (projected && row.metadata) {
+        try {
+          const metadata = JSON.parse(row.metadata);
+          isCapital = metadata?.isCapitalProvince === true;
+        } catch { /* senza prova non è la capitale */ }
+      }
+      return { id: row.id, country: /^[A-Z]{3}$/.test(flag) ? flag : '', isCapital };
     });
   },
 
@@ -226,6 +269,11 @@ export const worldRepository = {
     // Vecchi salvataggi: aggiunge capitale e tutte le città principali con
     // coordinate reali. Usiamo flag (paese geografico originario), non owner:
     // una provincia conquistata resta geograficamente nello stesso paese.
+    if (!geoObjectsHydratedWorlds.has(worldId) && projectedOpening(worldRepository.openingIdentity(worldId))) {
+      // La proiezione ha già inserito città e capitali giuste; la riparazione
+      // legacy userebbe coordinate e confini moderni.
+      geoObjectsHydratedWorlds.add(worldId);
+    }
     if (!geoObjectsHydratedWorlds.has(worldId)) {
       const updateObjects = db.prepare('UPDATE world_regions SET objects = ? WHERE id = ?');
       const hydrate = db.transaction(() => {
@@ -305,10 +353,10 @@ export const worldRepository = {
     }));
   },
 
-  addRegion: (region: { id: string; worldId: string; name: string; svgPath?: string; geojson?: string; color?: string; owner?: string; population?: number; gdp?: number; militaryPower?: number; flag?: string; borders?: string[]; objects?: any[] }) => {
+  addRegion: (region: { id: string; worldId: string; name: string; svgPath?: string; geojson?: string; color?: string; owner?: string; population?: number; gdp?: number; militaryPower?: number; flag?: string; borders?: string[]; objects?: any[]; metadata?: Record<string, any> }) => {
     const stmt = db.prepare(`
-      INSERT INTO world_regions (id, world_id, name, svg_path, geojson, color, owner, population, gdp, military_power, flag, borders, objects)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO world_regions (id, world_id, name, svg_path, geojson, color, owner, population, gdp, military_power, flag, borders, objects, metadata)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     stmt.run(
       region.id,
@@ -324,7 +372,11 @@ export const worldRepository = {
       region.flag || null,
       JSON.stringify(region.borders ?? []),
       // Этап 4: маркеры на карте (столицы/города/батальоны) — иначе терялись при создании
-      JSON.stringify(region.objects ?? [])
+      JSON.stringify(region.objects ?? []),
+      // B2: la metadata è una colonna che esiste già e viene già letta da
+      // `getRegions`; qui si conserva ciò che il generatore vi scrive
+      // (testimonianza d'apertura compresa). Assente → NULL, come prima.
+      region.metadata === undefined ? null : JSON.stringify(region.metadata)
     );
     return region;
   },
@@ -397,6 +449,9 @@ export const worldRepository = {
           borders: region.borders,
           // Этап 4: маркеры на карте (столицы/города/батальоны)
           objects: region.objects,
+          // B2: senza questo passaggio la colonna `metadata` (già esistente)
+          // non riceverebbe la testimonianza d'apertura del mondo.
+          metadata: region.metadata,
         });
       }
     });

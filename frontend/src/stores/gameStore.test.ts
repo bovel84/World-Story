@@ -19,6 +19,45 @@ describe('World snapshots from the real API', () => {
     expect(useGameStore.getState().currentWorld!.regions[region.id]).toMatchObject(delta);
   });
 
+  it('applies authoritative polity names at the store boundary, including owner changes', () => {
+    const beograd = { id: 'BEOGRAD', name: 'Belgrado', owner: 'SRB', polityName: 'Serbia' };
+    useGameStore.getState().setCurrentWorld({
+      id: 'world',
+      regions: [beograd],
+      polityNames: { SRB: 'Repubblica Federale di Jugoslavia', HRV: 'Repubblica di Croazia' },
+    } as unknown as World);
+
+    const loaded = useGameStore.getState().currentWorld!;
+    expect(loaded.regions.BEOGRAD).toMatchObject({
+      name: 'Belgrado',
+      owner: 'SRB',
+      polityName: 'Repubblica Federale di Jugoslavia',
+    });
+
+    useGameStore.getState().setCurrentWorld({
+      ...loaded,
+      regions: { ...loaded.regions, BEOGRAD: { ...loaded.regions.BEOGRAD, owner: 'HRV' } },
+    });
+    expect(useGameStore.getState().currentWorld!.regions.BEOGRAD.polityName).toBe('Repubblica di Croazia');
+  });
+
+  it('does not lend an old owner name to an unregistered new authority in a checkpoint', () => {
+    useGameStore.getState().setCurrentWorld({
+      id: 'world', regions: [{ id: 'region', name: 'Sirmia', owner: 'SRB' }],
+      polityNames: { SRB: 'Repubblica Federale di Jugoslavia' },
+    } as unknown as World);
+    const opened = useGameStore.getState().currentWorld!;
+    useGameStore.getState().setCurrentWorld({
+      ...opened, regions: { region: { ...opened.regions.region, owner: 'LGN' } },
+    });
+    const checkpoint = useGameStore.getState().currentWorld!;
+    expect(checkpoint.regions.region.polityName).toBeUndefined();
+    useGameStore.getState().setCurrentWorld({
+      ...checkpoint, regions: { region: { ...checkpoint.regions.region, polityName: 'Lega del Nord' } },
+    });
+    expect(useGameStore.getState().currentWorld!.regions.region.polityName).toBe('Lega del Nord');
+  });
+
   it('keeps already indexed worlds stable and accepts clearing the session', () => {
     const world = { id: 'world', regions: {} } as World;
     useGameStore.getState().setCurrentWorld(world);

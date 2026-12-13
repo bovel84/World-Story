@@ -22,6 +22,81 @@ import { WorldSelectMap } from './WorldSelectMap';
 export const countryDisplayName = (country: Pick<Country, 'code' | 'name'>): string =>
   displayPolityName(country.name, country.code);
 
+const MONTHS_IT = [
+  'gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno',
+  'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre',
+];
+
+const formatScenarioDate = (iso: string): string => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso.trim());
+  if (!match) return iso;
+  const [, year, month, day] = match;
+  const monthName = MONTHS_IT[Number(month) - 1];
+  return monthName ? `${Number(day)} ${monthName} ${year}` : iso;
+};
+
+export interface CountrySelectionModel {
+  countries: Country[];
+  selectableCountries: Country[];
+  selectableCodes: string[];
+  recommendedCodes: Set<string>;
+  nonPlayable: Array<{ code: string; name: string }>;
+  countryNames: Record<string, string>;
+  retiredCodes: Record<string, string>;
+  asOf: string | null;
+}
+
+/**
+ * Legge il template di uno scenario datato senza duplicare la verità nel JSX.
+ * `map_registry` è opzionale: senza registro il percorso legacy resta identico
+ * (nessuna esclusione, nessun sinonimo, nessuna nota).
+ */
+export function buildCountrySelectionModel(template: WorldTemplate): CountrySelectionModel {
+  const countries = template.countries ?? [];
+  const registry = template.map_registry ?? null;
+  const nonPlayableCodes = new Set(
+    (registry?.non_playable_codes ?? []).map(code => String(code).trim().toUpperCase()).filter(Boolean),
+  );
+  const selectableCountries = nonPlayableCodes.size
+    ? countries.filter(country => !nonPlayableCodes.has(String(country.code).trim().toUpperCase()))
+    : countries;
+  const selectableCodeSet = new Set(
+    selectableCountries.map(country => String(country.code).trim().toUpperCase()).filter(Boolean),
+  );
+  const recommendedSource = template.recommended_codes ?? template.country_codes ?? [];
+  const recommendedCodes = new Set(
+    recommendedSource
+      .map(code => String(code).trim().toUpperCase())
+      .filter(code => code && !nonPlayableCodes.has(code))
+      // In uno scenario con registro una raccomandazione deve essere anche una
+      // voce selezionabile: un codice ritirato o assente non gonfia il conteggio.
+      // Senza registro il percorso legacy resta identico.
+      .filter(code => !registry || selectableCodeSet.has(code)),
+  );
+  const nonPlayable = countries
+    .filter(country => nonPlayableCodes.has(String(country.code).trim().toUpperCase()))
+    .map(country => ({ code: country.code, name: countryDisplayName(country) }));
+  const countryNames = Object.fromEntries(
+    countries.map(country => [String(country.code).trim().toUpperCase(), countryDisplayName(country)]),
+  );
+  const retiredCodes = Object.fromEntries(
+    Object.entries(registry?.retired_codes ?? {})
+      .map(([from, to]) => [String(from).trim().toUpperCase(), String(to).trim().toUpperCase()])
+      .filter(([from, to]) => from && to),
+  );
+
+  return {
+    countries,
+    selectableCountries,
+    selectableCodes: selectableCountries.map(country => country.code),
+    recommendedCodes,
+    nonPlayable,
+    countryNames,
+    retiredCodes,
+    asOf: registry?.as_of ?? null,
+  };
+}
+
 /**
  * Chiave di ricerca: accenti, apostrofi e punteggiatura non contano, così
  * «costa d avorio», «costa d’avorio» e «Costa d'Avorio» sono lo stesso termine.
@@ -58,13 +133,11 @@ interface CountrySelectorProps {
 
 export const CountrySelector: React.FC<CountrySelectorProps> = ({ template, onSelect, onBack, difficulty }) => {
   // MAP-COMPLETE: `countries` è TUTTE le politie della mappa (non più solo le
-  // «nazioni giocabili»). `country_codes` è l'elenco delle CONSIGLIATE: nome e
-  // colore storico già applicati dal server, dati curati dal modello.
-  const countries: Country[] = useMemo(() => template.countries ?? [], [template]);
-  const recommendedCodes = useMemo(
-    () => new Set((template.country_codes ?? []).map(code => code.toUpperCase())),
-    [template.country_codes],
-  );
+  // «nazioni giocabili»). `country_codes`/`recommended_codes` sono le
+  // CONSIGLIATE. Per gli scenari datati `map_registry` esclude i territori non
+  // selezionabili e mappa i soli codici moderni ritirati di questo template.
+  const model = useMemo(() => buildCountrySelectionModel(template), [template]);
+  const { selectableCountries, recommendedCodes, countryNames, retiredCodes } = model;
   // Paese selezionato (ma non ancora confermato)
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   // false → i dati geografici non sono caricati, mostriamo la griglia fallback senza mappa
@@ -72,20 +145,22 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({ template, onSe
   // Ricerca paesi
   const [search, setSearch] = useState('');
 
-  // Codici paese del template — cliccabili sulla mappa
-  const availableCodes = useMemo(() => countries.map((c) => c.code), [countries]);
+  // Codici paese del template — cliccabili sulla mappa (i non selezionabili no).
+  const availableCodes = model.selectableCodes;
 
   // Paesi filtrati dalla ricerca — le nazioni consigliate restano in cima
   // (ordine stabile: prima chi ha un ruolo storico nello scenario).
   const filteredCountries = useMemo(() => {
-    const base = search.trim() ? countries.filter(c => countryMatchesQuery(c, search)) : countries;
+    const base = search.trim()
+      ? selectableCountries.filter(c => countryMatchesQuery(c, search))
+      : selectableCountries;
     return [...base].sort((a, b) => {
       const ra = recommendedCodes.has(a.code.toUpperCase()) ? 0 : 1;
       const rb = recommendedCodes.has(b.code.toUpperCase()) ? 0 : 1;
       if (ra !== rb) return ra - rb;
       return countryDisplayName(a).localeCompare(countryDisplayName(b), 'it');
     });
-  }, [countries, search, recommendedCodes]);
+  }, [selectableCountries, search, recommendedCodes]);
 
   // Testo descrizione difficoltà
   const difficultyLabel: Record<string, { label: string; effect: string }> = {
@@ -98,7 +173,7 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({ template, onSe
   const diff = difficultyLabel[difficulty] || { label: difficulty, effect: '—' };
 
   // Dossier strategico per il paese selezionato
-  const selectedCountry = countries.find((c) => c.code === selectedCode) ?? null;
+  const selectedCountry = selectableCountries.find((c) => c.code === selectedCode) ?? null;
 
   /** Conferma della scelta — solo dopo il clic su "Gioca" */
   const confirmSelection = () => {
@@ -115,7 +190,8 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({ template, onSe
       <div className="template-info">
         <div className="start-date">Inizio simulazione · {template.start_date}</div>
         <div className="map-completeness">
-          Mappa completa: <strong>{countries.length}</strong> entità
+          Mappa completa: <strong>{selectableCountries.length}</strong> entità selezionabili
+          {model.nonPlayable.length > 0 && <> · <strong>{model.nonPlayable.length}</strong> territorio non selezionabile</>}
           {recommendedCodes.size > 0 && <> · <strong>{recommendedCodes.size}</strong> consigliate (★)</>}
         </div>
         <details className="template-lore">
@@ -123,6 +199,25 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({ template, onSe
           <p>{template.description}</p>
         </details>
       </div>
+
+      {model.nonPlayable.length > 0 && (
+        <div
+          className="country-transition-note"
+          role="note"
+          aria-label="Territori non selezionabili"
+          data-non-playable-note
+        >
+          <strong>
+            Non selezionabili{model.asOf ? ` al ${formatScenarioDate(model.asOf)}` : ''}:
+          </strong>{' '}
+          {model.nonPlayable.map(({ code, name }, index) => (
+            <span key={code} data-non-playable={code}>
+              {name} ({code}){index < model.nonPlayable.length - 1 ? '; ' : ''}
+            </span>
+          ))}
+          {' '}il territorio resta sulla mappa, ma non è uno Stato selezionabile in questo scenario.
+        </div>
+      )}
 
       {mapAvailable ? (
 /* Modalità principale: mappa del mondo + elenco compatto */
@@ -132,6 +227,8 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({ template, onSe
               availableCodes={availableCodes}
               selectedCode={selectedCode}
               onSelect={setSelectedCode}
+              countryNames={countryNames}
+              retiredCodes={retiredCodes}
               onError={() => setMapAvailable(false)}
             />
             <div className="world-select-legend" aria-hidden="true">
@@ -153,6 +250,8 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({ template, onSe
               <button
                 key={country.code}
                 type="button"
+                data-country-code={country.code}
+                data-selectable="true"
                 className={`country-list-item${selectedCode === country.code ? ' selected' : ''}${recommendedCodes.has(country.code.toUpperCase()) ? ' recommended' : ''}`}
                 onClick={() => setSelectedCode(country.code)}
                 aria-pressed={selectedCode === country.code}
@@ -177,6 +276,8 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({ template, onSe
             <button
               key={country.code}
               type="button"
+              data-country-code={country.code}
+              data-selectable="true"
               className={`country-card${selectedCode === country.code ? ' selected' : ''}${recommendedCodes.has(country.code.toUpperCase()) ? ' recommended' : ''}`}
               onClick={() => setSelectedCode(country.code)}
               aria-pressed={selectedCode === country.code}

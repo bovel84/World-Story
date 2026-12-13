@@ -6,7 +6,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { chatsApi, gameApi } from '../../services/api';
-import { useChatStore, useUIStore } from '../../stores';
+import { combinePolityNames } from '../../services/gameWorld';
+import { useChatStore, useGameStore, useUIStore } from '../../stores';
 import { useSimulationStore } from '../../stores/simulationRuntime';
 import { findActiveBilateralChat } from './diplomaticChatNavigation';
 import type { Region } from '../../types';
@@ -93,7 +94,13 @@ export const DiplomacyPanel: React.FC<DiplomacyPanelProps> = ({
         names?: Record<string, string> | null;
       };
       setRelationships(wrapped.relationships ?? {});
-      setPolityNames(wrapped.names ?? null);
+      // Stessa autorità del resto della partita: la risposta strutturata del
+      // motore vince, `world.polityNames` copre le voci che non pubblica.
+      // Senza nomi del mondo resta la forma legacy, oggetto vuoto compreso.
+      setPolityNames(combinePolityNames(
+        useGameStore.getState().currentWorld?.polityNames,
+        wrapped.names,
+      ) ?? wrapped.names ?? null);
     } catch (e) {
       console.error('[DiplomacyPanel] Failed to load relationships:', e);
       setRelationships(null);

@@ -11,8 +11,10 @@ import { worldRepository, relationshipRepository } from '../repositories';
 import { svgPathToGeoJSON } from '../utils/svg-to-geojson';
 import { BalanceAgent } from '../agents/balance-agent';
 import { getLLMRouter } from '../llm';
-import { loadPreset, loadPresetMap, type PresetPackage } from '../utils/preset-loader';
+import { loadPreset, type PresetPackage } from '../utils/preset-loader';
 import { loadSimulationCatalog, catalogFingerprint } from '../scenario/loader';
+import { buildScenarioMapPlan, requiresScenarioIdentity, ScenarioMapIdentityError, type ScenarioMapPlan } from '../scenario/identity';
+import { openingIdentityMetadata } from '../scenario/world-naming';
 import { createWorldGenJob, getWorldGenJob, setWorldGenProgress, updateWorldGenJob } from '../utils/world-gen-jobs';
 import { computeBorders } from '../utils/borders';
 import { resolveRegionColor } from '../utils/color';
@@ -26,8 +28,7 @@ import {
 } from '../utils/map-detail';
 import { pointInGeometry } from '../utils/geo';
 import { paxSettlementObjectsForGeometry } from '../utils/pax-geography';
-import { loadNativeMap, resolveMapSource } from '../utils/native-maps';
-import { curatedPolityCodes, hasPolity, mapPolitiesFromFeatures, partitionMapFeatures } from '../utils/map-polities';
+import { hasPolity, partitionMapFeatures } from '../utils/map-polities';
 import { generatedWorldName } from '../utils/world-name';
 
 export const worldsRouter = Router();
@@ -110,7 +111,8 @@ async function runWorldGeneration(
   jobId: string,
   templateId: string,
   preset: PresetPackage,
-  playerCountryCode: string
+  playerCountryCode: string,
+  mapPlan: ScenarioMapPlan,
 ): Promise<unknown> {
   const onProgress = (done: number, total: number) =>
     setWorldGenProgress(
@@ -121,13 +123,13 @@ async function runWorldGeneration(
     );
 
   try {
+    // B1 — il piano di scenario è costruito UNA volta dal chiamante e porta
+    // già la proiezione storica: elenco, raccomandazioni e mondo generato
+    // leggono le stesse feature, gli stessi codici e gli stessi nomi.
     // Geometria delle regioni: map.geojson proprio del preset (vince sempre),
     // altrimenti la mappa nativa dichiarata con `map_base`, altrimenti la
     // mappa mondiale standard (Natural Earth). La scelta NON copia i file.
-    const mapSource = resolveMapSource({ hasCustomMap: preset.has_custom_map, mapBase: preset.map_base });
-    const sourceMap = mapSource.kind === 'preset'
-      ? loadPresetMap(templateId)
-      : loadNativeMap(mapSource.id);
+    const sourceMapFeatures = mapPlan.features;
     let geojsonFeatures: Record<string, any> = {};
     // Мировые пакеты уровня ПРОВИНЦИЙ: feature.properties.country = код страны-владельца.
     // Каждая province — отдельный регион игры, но полития (owner) — страна-мать.
@@ -136,7 +138,7 @@ async function runWorldGeneration(
     // utils/map-polities): una funzione pura, riusata dai test per provare che
     // ogni polity della mappa ha una geometria.
     ({ countryFeatures: geojsonFeatures, provinceFeaturesByCountry } =
-      partitionMapFeatures(sourceMap?.features || []));
+      partitionMapFeatures(sourceMapFeatures));
 
     // Livello di dettaglio della mappa scelto dal preset (retrocompatibile:
     // senza campo, mappa provinciale → full, altrimenti nations come oggi).
@@ -157,8 +159,8 @@ async function runWorldGeneration(
     // chi ha nome/colore storico (`countries`) e chi è consigliato al giocatore.
     // L'elenco è costruito una volta dalle feature della mappa: nessuna fonte
     // parallela, nessun secondo elenco da mantenere.
-    const mapPolities = mapPolitiesFromFeatures(preset, sourceMap?.features || []);
-    const curatedCodes = curatedPolityCodes(preset);
+    const mapPolities = mapPlan.polities;
+    const curatedCodes = mapPlan.recommendedCodes;
     if (mapPolities.length === 0) {
       throw new Error(`La mappa dello scenario non contiene alcuna entità: impossibile generare il mondo (preset ${templateId}).`);
     }
@@ -367,6 +369,19 @@ async function runWorldGeneration(
       : {};
     const bordersMap: Record<string, string[]> = { ...countryBorders, ...provinceBorders };
 
+    // B2 — Testimonianza d'apertura: preset, data e versione del registro con
+    // cui questo mondo è nato. Non copia i nomi (restano nel registro) e non
+    // crea colonne nuove: vive nella `metadata` di regione già esistente. Solo
+    // un mondo che la porta può essere letto con i nomi canonici; i mondi
+    // precedenti — anche con lo stesso preset — restano com'erano.
+    const openingIdentity = mapPlan.identity
+      ? openingIdentityMetadata({
+        presetId: templateId,
+        asOf: mapPlan.identity.asOf,
+        schemaVersion: mapPlan.identity.schemaVersion,
+      })
+      : null;
+
     const regionsArray = Object.entries(regionsObj).map(([code, region]) => ({
       id: `${worldId}_${code}`,
       worldId,
@@ -380,6 +395,9 @@ async function runWorldGeneration(
       flag: region.flag,
       // Этап 4: маркеры на карте (столица), иначе addRegion их не увидит
       objects: region.objects ?? [],
+      // B2: la metadata esistente conserva la testimonianza d'apertura (e i
+      // campi già prodotti dal generatore). Nessuna identità per gli altri preset.
+      metadata: openingIdentity ? { ...(region.metadata || {}), ...openingIdentity } : undefined,
       // GameSession keys regions by full id — store borders in the same id space
       borders: (bordersMap[code] ?? []).map(c => `${worldId}_${c}`),
     }));
@@ -423,6 +441,9 @@ async function runWorldGeneration(
         [playerCountryCode]: `${worldId}_${homeRegionByCountry[playerCountryCode] || playerCountryCode}`,
       },
       playerCountryCode,
+      // B1 — hook per B2: la stessa identità con cui è nato il mondo (data,
+      // sorgente, codici ritirati, territori non giocabili). Non è schema DB.
+      ...(mapPlan.metadata ? { map_registry: mapPlan.metadata } : {}),
     };
   } catch (e: any) {
     console.error('[Generate World] Error:', e);
@@ -431,9 +452,10 @@ async function runWorldGeneration(
 }
 
 worldsRouter.post('/generate', async (req, res) => {
-  const { templateId, playerCountryCode } = req.body;
+  const { templateId } = req.body;
+  const suppliedCode = typeof req.body.playerCountryCode === 'string' ? req.body.playerCountryCode.trim() : '';
 
-  if (!templateId || !playerCountryCode) {
+  if (!templateId || !suppliedCode) {
     res.status(400).json({ error: 'templateId and playerCountryCode are required' });
     return;
   }
@@ -447,12 +469,59 @@ worldsRouter.post('/generate', async (req, res) => {
     return;
   }
 
+  // B1 — piano unico di scenario (sorgente + proiezione + politie). Si costruisce
+  // PRIMA di creare il job: una voce ritirata/non giocabile non deve mai
+  // arrivare al modello né alla cache di bilanciamento.
+  let mapPlan: ScenarioMapPlan;
+  try {
+    mapPlan = buildScenarioMapPlan(preset);
+  } catch (e: any) {
+    console.warn('[Generate World] piano cartografico non disponibile:', e);
+    if (e instanceof ScenarioMapIdentityError || requiresScenarioIdentity(preset)) {
+      res.status(503).json({ code: 'scenario_identity_unavailable', error: 'Il registro storico dello scenario non è disponibile.' });
+    } else {
+      res.status(500).json({ error: 'Impossibile preparare la mappa dello scenario.' });
+    }
+    return;
+  }
+  const playerCountryCode = mapPlan.identity ? suppliedCode.toUpperCase() : suppliedCode;
+  if (mapPlan.identity) {
+    const code = playerCountryCode;
+    const asOf = mapPlan.identity.asOf;
+    const belongsTo = mapPlan.retired[code];
+    if (belongsTo) {
+      const targetName = mapPlan.polities.find(polity => polity.code === belongsTo)?.name ?? belongsTo;
+      res.status(400).json({
+        error: `La nazione scelta (${code}) non esiste il ${asOf}: le sue province appartengono a ${targetName} (${belongsTo}).`,
+        code: 'historic_merge',
+        belongs_to: belongsTo,
+      });
+      return;
+    }
+    if (mapPlan.nonPlayableCodes.includes(code)) {
+      const entity = mapPlan.identity.entities[code];
+      res.status(400).json({
+        error: `La nazione scelta (${code}) non è giocabile il ${asOf}${entity?.name ? `: ${entity.name}` : ''}. Il territorio resta sulla mappa, ma non è uno Stato selezionabile.`,
+        code: 'not_playable',
+        as_of: asOf,
+      });
+      return;
+    }
+    if (!mapPlan.polities.some(polity => polity.code === code)) {
+      res.status(400).json({
+        error: `La nazione scelta (${code}) non è presente nella mappa del preset ${templateId}.`,
+        code: 'unknown_polity',
+      });
+      return;
+    }
+  }
+
   // Retrocompatibilità: { sync: true } ripristina la vecchia esecuzione
   // dentro la richiesta (utile per script/curl; NON usarla dietro tunnel).
   if (req.body.sync === true) {
     const job = createWorldGenJob();
     try {
-      const result = await runWorldGeneration(job.id, templateId, preset, playerCountryCode);
+      const result = await runWorldGeneration(job.id, templateId, preset, playerCountryCode, mapPlan);
       updateWorldGenJob(job.id, { status: 'completed', result });
       res.json(result);
     } catch (e: any) {
@@ -468,7 +537,7 @@ worldsRouter.post('/generate', async (req, res) => {
   res.status(202).json({ jobId: job.id, status: job.status });
 
   // Fire and forget: gli errori finiscono sul job e vengono letti via polling.
-  void runWorldGeneration(job.id, templateId, preset, playerCountryCode)
+  void runWorldGeneration(job.id, templateId, preset, playerCountryCode, mapPlan)
     .then(result => updateWorldGenJob(job.id, { status: 'completed', result }))
     .catch(e => {
       console.error('[Generate World] Job error:', e);

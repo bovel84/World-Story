@@ -11,6 +11,8 @@ import fs from 'fs';
 import path from 'path';
 import { buildPresetZip, importPresetZip, PresetZipError } from '../utils/preset-zip';
 import { loadSimulationCatalog } from '../scenario/loader';
+import { loadScenarioMapIdentity, requiresScenarioIdentity } from '../scenario/identity';
+import { resolveMapSource } from '../utils/native-maps';
 import {
   getPresetFlagPath, loadPreset, PRESETS_DIR, PRESET_ID_RE, validatePresetJson,
 } from '../utils/preset-loader';
@@ -148,10 +150,22 @@ function savePreset(id: string, body: any, create: boolean): any {
     map_detail: body.map_detail ?? previous?.map_detail,
     map_grouping: body.map_grouping ?? previous?.map_grouping,
     map_base: body.map_base ?? previous?.map_base,
+    map_identity: previous?.map_identity,
     author: body.author ?? previous?.author,
     version: body.version ?? previous?.version,
   };
   const valid = validatePresetJson(raw, `preset ${id}`);
+  const registry = loadScenarioMapIdentity(id);
+  if (registry || requiresScenarioIdentity(valid)) {
+    const hasCustomMap = Object.prototype.hasOwnProperty.call(body, 'map_geojson')
+      ? Boolean(body.map_geojson)
+      : Boolean(previous?.has_custom_map);
+    const map = resolveMapSource({ hasCustomMap, mapBase: valid.map_base });
+    if (!registry || registry.asOf !== valid.start_date || registry.mapSource !== (map.kind === 'native' ? map.id : 'preset')
+      || (hasCustomMap && Object.prototype.hasOwnProperty.call(body, 'map_geojson'))) {
+      throw new Error('Data e mappa di un preset con registro storico non possono essere cambiate senza il registro aggiornato.');
+    }
+  }
   fs.mkdirSync(dir, { recursive: true });
 
   const json: any = { ...valid };

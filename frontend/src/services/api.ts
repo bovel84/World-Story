@@ -3037,7 +3037,12 @@ export const savesApi = {
 // ============================================================================
 
 export const healthApi = {
-  check: (): Promise<{ status: string; timestamp: string }> => {
+  check: (): Promise<{
+    status?: unknown;
+    timestamp?: unknown;
+    build?: unknown;
+    artifacts?: unknown;
+  }> => {
     return fetchApi('/health');
   },
 };

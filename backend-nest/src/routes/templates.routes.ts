@@ -8,7 +8,8 @@
 import { Router } from 'express';
 import { countryRepository } from '../repositories/country.repository';
 import { listPlayablePresets, loadPreset } from '../utils/preset-loader';
-import { curatedPolityCodes, mapPolitiesForPreset } from '../utils/map-polities';
+import { curatedPolityCodes } from '../utils/map-polities';
+import { buildScenarioMapPlan, requiresScenarioIdentity, ScenarioMapIdentityError } from '../scenario/identity';
 
 export const templatesRouter = Router();
 
@@ -51,11 +52,28 @@ templatesRouter.get('/:id', (req, res) => {
   // (nome/colore storico e dati dal modello). Se la mappa non è leggibile si
   // ricade sul registro, per non lasciare il selettore vuoto.
   let countries = countryRepository.findByCodes(preset.country_codes);
+  let countryCodes = preset.country_codes;
+  let recommendedCodes = curatedPolityCodes(preset);
+  let mapRegistry: Record<string, unknown> | null = null;
   try {
-    const polities = mapPolitiesForPreset(preset);
-    if (polities.length > 0) countries = polities;
+    // B1 — stesso piano puro per elenco, raccomandazioni e generazione: le
+    // feature reali vengono proiettate alla data del registro di scenario
+    // (se presente) e i codici ritirati non tornano nel selettore.
+    const plan = buildScenarioMapPlan(preset);
+    if (plan.polities.length > 0) countries = plan.polities;
+    if (plan.metadata) {
+      countryCodes = plan.recommendedCodes;
+      recommendedCodes = plan.recommendedCodes;
+      mapRegistry = { ...plan.metadata };
+    }
   } catch (e) {
     console.warn('[Templates] Politie di mappa non calcolate per', req.params.id, '-', e);
+    if (e instanceof ScenarioMapIdentityError || requiresScenarioIdentity(preset)) {
+      res.status(503).json({ code: 'scenario_identity_unavailable', error: 'Il registro storico dello scenario non è disponibile.' });
+      return;
+    }
+    // Ripiego solo per i preset legacy che non dichiarano un registro.
+    countries = countryRepository.findByCodes(preset.country_codes);
   }
 
   // Формат ответа совместим со старым: id/name/description/start_date/
@@ -63,9 +81,15 @@ templatesRouter.get('/:id', (req, res) => {
   // (simulation_rules, lore, has_custom_map, flags, source, author, version).
   res.json({
     ...preset,
+    // `country_codes` legacy segue la proiezione: niente codici ritirati nel
+    // selettore, stessa fonte delle raccomandazioni.
+    country_codes: countryCodes,
     countries,
     // Politie totali della mappa (≠ nazioni consigliate) — informazione esplicita.
     polity_count: countries.length,
-    recommended_codes: curatedPolityCodes(preset),
+    recommended_codes: recommendedCodes,
+    // B1 — hook per B2: data, sorgente, codici ritirati e territori non
+    // giocabili. Assente per i preset senza registro di scenario.
+    ...(mapRegistry ? { map_registry: mapRegistry } : {}),
   });
 });

@@ -18,6 +18,7 @@ import { loadSimulationCatalog } from './scenario/loader';
 import { semanticStateHash } from './domain/semantic-hash';
 import { CountryInitialProfileError } from './core/simulation/CountryInitialProfile';
 import { countryInitialProfiles } from './repositories/country-initial-profile.repository';
+import { resolveWorldNaming, NotPlayablePolityError } from './scenario/world-naming';
 import { BootstrapBusyError, BootstrapQueue, BOOTSTRAP_MAX_WAIT_MS, BOOTSTRAP_SYNC_INIT_FLOOR_MS } from './game/BootstrapQueue';
 
 /** Stato runtime del bootstrap del Dossier nazionale: nessuna migrazione DB. */
@@ -156,6 +157,20 @@ class SessionRegistry {
     const economyMode = catalog?.manifest.mode === 'strict' ? 'strict' as const : 'legacy' as const;
     const economyModelVersion = catalog ? `${catalog.manifest.id}@${catalog.manifest.version}` : null;
 
+    // B2 — La creazione diretta della partita è già una scelta di nazione: su un
+    // mondo nato con la proiezione storica una polity non giocabile (Timor Est
+    // sotto UNTAET) va rifiutata QUI, prima di qualunque job o chiamata al
+    // modello. La provenienza è quella esplicita del mondo, non il nome.
+    const opening = worldRepository.openingIdentity(worldId);
+    const naming = resolveWorldNaming({
+      templateId: typeof templateId === 'string' ? templateId : null,
+      startDate: world.start_date,
+      witness: opening.witness,
+    });
+    if (naming && !naming.isPlayable(region.owner)) {
+      throw new NotPlayablePolityError(region.owner, naming.asOf);
+    }
+
     // Create game in database
     gameRepository.create({
       id: gameId,
@@ -173,8 +188,11 @@ class SessionRegistry {
     if (world.start_date) gameRepository.updateTurnAndDate(gameId, 1, world.start_date);
 
     // Il soggetto pubblico è sempre la nazione controllata. Il nome profilo
-    // ricevuto dal client non deve riapparire in chat o nella cronaca.
-    const nationalName = polityDisplayNameIt(
+    // ricevuto dal client non deve riapparire in chat o nella cronaca. Su un
+    // mondo proiettato vince il nome canonico del registro (provenienza
+    // verificata); sui mondi legacy resta la regola storica, identica a prima.
+    const canonicalNationalName = naming?.canonicalName(region.owner) ?? null;
+    const nationalName = canonicalNationalName || polityDisplayNameIt(
       region.owner,
       countryRepository.findByCode(region.owner)?.name || region.name || region.owner,
     );
