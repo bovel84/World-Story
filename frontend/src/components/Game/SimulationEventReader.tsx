@@ -30,6 +30,10 @@ interface SimulationEventReaderProps {
   playback: PlaybackReaderState;
   loading: boolean;
   onContinue: () => void;
+  /** Prova del 13/12 — autorizza in un colpo i checkpoint rimanenti. */
+  onSkipToDestination?: () => void;
+  /** Vero mentre i checkpoint rimanenti vengono autorizzati. */
+  skipping?: boolean;
   onIntervene: () => void;
   /**
    * Task B — chiudere il lettore è **solo presentazione**: il checkpoint
@@ -66,6 +70,8 @@ export function SimulationEventReader({
   playback,
   loading,
   onContinue,
+  onSkipToDestination,
+  skipping = false,
   onIntervene,
   onDismiss,
   playerPolityName,
@@ -160,10 +166,20 @@ export function SimulationEventReader({
 
         <footer className="simulation-reader-actions">
           <button ref={continueButtonRef} type="button" className="btn-continue-next" onClick={onContinue} disabled={loading}>
-            {playback.remaining > 0
-              ? 'Evento successivo'
-              : `Procedi fino al ${formatCalendarOrText(playback.destination)}`}
+            {skipping
+              ? `Avanzo fino al ${formatCalendarOrText(playback.destination)}…`
+              : playback.remaining > 0
+                ? 'Evento successivo'
+                : `Procedi fino al ${formatCalendarOrText(playback.destination)}`}
           </button>
+          {onSkipToDestination && playback.remaining > 0 && (
+            <button type="button" className="btn-skip-destination" onClick={onSkipToDestination} disabled={loading}
+              title={playback.remaining === 1 ? 'L’altro evento resta nelle Notizie: il tempo avanza senza fermarsi.'
+                : `Gli altri ${playback.remaining} eventi restano nelle Notizie: il tempo avanza senza fermarsi.`}>
+              Salta al {formatCalendarOrText(playback.destination)}
+              <small>{playback.remaining === 1 ? '1 evento nelle Notizie' : `${playback.remaining} eventi nelle Notizie`}</small>
+            </button>
+          )}
           <button
             type="button"
             className="btn-intervene"

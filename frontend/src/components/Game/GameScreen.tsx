@@ -729,6 +729,8 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
               playback={playback.pausedReader}
               loading={loading}
               onContinue={playback.handleContinueNext}
+              onSkipToDestination={playback.handleSkipToDestination}
+              skipping={playback.skippingToDestination}
               onIntervene={playback.handleInterveneHere}
               onDismiss={() => setPlaybackReaderClosed(true)}
               impact={checkpointImpact}
