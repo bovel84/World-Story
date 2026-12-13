@@ -58,6 +58,8 @@ export interface ReaderPageInput {
   /** Identità del passo, da `nextFocusIdentity`. */
   requestId: number;
   scopeKey?: string;
+  /** Regione-patria del giocatore: inquadratura di ripiego senza luogo. */
+  homelandRegionId?: string | null;
 }
 
 export interface ReaderPageDecision {
@@ -69,12 +71,21 @@ export interface ReaderPageDecision {
 
 /** Inquadratura dell'evento aperto: solo regioni verificate, nessun attore. */
 export function describeReaderPage({
-  simulationId, event, index, requestId, scopeKey,
+  simulationId, event, index, requestId, scopeKey, homelandRegionId,
 }: ReaderPageInput): ReaderPageDecision {
   const key = readerFocusKey(Boolean(event), simulationId, event?.id);
   if (!key || !event) return { key: null, location: null, request: null };
   const location = resolveEventLocation(event, index);
-  if (!location) return { key, location: null, request: null };
+  // Prova del 13/12 — senza luogo verificabile la mappa non resta sul luogo
+  // del passo precedente (Berna mostrata su Israele): torna sulla patria.
+  if (!location) {
+    return {
+      key, location: null,
+      request: homelandRegionId
+        ? { regionId: homelandRegionId, presentation: 'event', homeland: true, requestId, ...(scopeKey ? { scopeKey } : {}) }
+        : null,
+    };
+  }
   return {
     key,
     location,
@@ -126,6 +137,8 @@ export function displayedFocusHighlights(input: DisplayedFocusInput): boolean {
   const { readerVisible, readerRequest, manualRequest, scopeKey, readerScopeKey = scopeKey } = input;
   if (!displayedMapFocus(input)) return false;
   if (!readerVisible && manualRequest && manualRequest.scopeKey === scopeKey) return true;
+  // La patria di ripiego è un'inquadratura, non il luogo dell'evento.
+  if (readerRequest?.homeland) return false;
   // Dopo la chiusura la pittura segue l'ultima pagina descritta, non la
   // richiesta conservata: un passo senza luogo non torna acceso.
   return Boolean(readerRequest && readerRequest.scopeKey === readerScopeKey);

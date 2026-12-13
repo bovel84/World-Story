@@ -15,6 +15,7 @@ import { GovernmentMessageVisuals } from './GovernmentMessageVisuals';
 import type { GovernmentVisualSnapshot, MapFocusVisual, GovernmentVisualMessage } from './governmentVisual';
 import { captureGovernmentMapRequest, safeGovernmentVisualText } from './governmentVisualRequest';
 import { parsePresentation } from './presentation';
+import { formatDateNumeric } from '../../utils/format';
 
 interface AdvisorChatProps {
   gameId: string;
@@ -220,7 +221,7 @@ export function AdvisorChat({ gameId, chartData, scopeKey = gameId, onOpenIssue,
     <div className="advisor-messages">
       {loading && <p className="advisor-loading" role="status">{ADVISOR_LOADING_TEXT}</p>}
       {opening && openingMessage && <article className="advisor-entry assistant advisor-opening">
-        <div className="entry-meta">Consulente · {opening.date}</div>
+        <div className="entry-meta">Consulente · {formatDateNumeric(opening.date, opening.date ?? "")}</div>
         <GovernmentMessageVisuals message={openingMessage} snapshot={visualBucket === bucket ? visualSnapshot : undefined} onFocusMap={onFocusMap} compactVisuals
           renderText={hasVisual => <div className="entry-text"><RichText text={safeGovernmentVisualText(openingMessage.content ?? '', hasVisual)} chartData={chartData} /></div>}
           belowText={<AdvisorQuestionCards situations={opening.situations ?? []} issues={opening.issues ?? []} allSituations={allSituations} allIssues={allIssues}

@@ -173,7 +173,8 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
     index: eventLocationIndex,
     requestId: readerIdentityRef.current.requestId,
     scopeKey: readerScopeKey,
-  }), [readerRunId, readerEvent, eventLocationIndex, readerIdentityRef.current.requestId, readerScopeKey]);
+    homelandRegionId: playerRegionId,
+  }), [readerRunId, readerEvent, eventLocationIndex, readerIdentityRef.current.requestId, readerScopeKey, playerRegionId]);
   const teaserEvent = currentNews && !playback.pausedReader ? currentNews : undefined;
   const teaserLocation = useMemo(() => (teaserEvent
     ? resolveEventLocation({ headline: teaserEvent.text, detail: teaserEvent.detail, regionIds: teaserEvent.regionIds }, eventLocationIndex)

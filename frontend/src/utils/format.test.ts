@@ -224,3 +224,15 @@ describe('format (U03 µ1)', () => {
     });
   });
 });
+
+describe('humanizeIsoDates — mai date ISO a schermo', () => {
+  it('converte i giorni civili nel testo e lascia stare timestamp, intervalli e giorni impossibili', async () => {
+    const { humanizeIsoDates } = await import('./format');
+    expect(humanizeIsoDates('Inizio simulazione · 2000-01-01')).toBe('Inizio simulazione · 01/01/2000');
+    expect(humanizeIsoDates('dal 2000-01-08 al 2000-02-01.')).toBe('dal 08/01/2000 al 01/02/2000.');
+    expect(humanizeIsoDates('2000-01-01T10:00:00Z')).toBe('2000-01-01T10:00:00Z');
+    expect(humanizeIsoDates('2001-02-29')).toBe('2001-02-29');
+    expect(humanizeIsoDates('codice 12000-01-011')).toBe('codice 12000-01-011');
+    expect(humanizeIsoDates(null)).toBe('');
+  });
+});

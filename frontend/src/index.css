@@ -4263,20 +4263,21 @@ html, body { margin: 0; }
   .forze-closure-grid { grid-template-columns: 1fr; }
 }
 
-/* Task A — voce «Versione»: discreta in copertina, verificabile se aperta. */
+/* Task A — voce «Versione»: discreta in copertina, verificabile se aperta.
+   Prova del 13/12 — inchiostro scuro sulla carta crema (contrasto AA). */
 .landing-version { margin-top: 22px; }
 .build-status {
   max-width: 760px;
   margin: 0 auto;
-  color: #9fb0bf;
+  color: #3e4c46;
   font: 400 12px/1.5 system-ui, sans-serif;
 }
 .build-status-summary {
   display: inline-block;
   padding: 4px 8px;
-  border: 1px solid rgba(159, 176, 191, 0.28);
+  border: 1px solid rgba(47, 61, 55, 0.45);
   border-radius: 999px;
-  color: #c9d3e1;
+  color: #2f3d37;
   cursor: pointer;
   list-style: none;
   letter-spacing: 0.04em;
@@ -4285,18 +4286,18 @@ html, body { margin: 0; }
 }
 .build-status-summary::-webkit-details-marker { display: none; }
 .build-status-summary:hover,
-.build-status-summary:focus-visible { border-color: rgba(201, 211, 225, 0.6); }
-.build-status-list { margin: 10px 0 0; padding: 10px 12px; border-left: 2px solid rgba(159, 176, 191, 0.28); }
+.build-status-summary:focus-visible { border-color: #2f3d37; }
+.build-status-list { margin: 10px 0 0; padding: 10px 12px; border-left: 2px solid rgba(47, 61, 55, 0.35); }
 .build-status-row { display: grid; grid-template-columns: 96px 1fr; gap: 8px; margin: 0 0 4px; }
 .build-status-row:last-child { margin-bottom: 0; }
-.build-status-row dt { color: #7d8d9c; }
+.build-status-row dt { color: #55625c; }
 .build-status-row dd { margin: 0; overflow-wrap: anywhere; }
-.build-status-id { color: #e6edf5 !important; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-.build-status-served { color: #7d8d9c !important; }
-.build-status-label { color: #e6edf5 !important; }
-[data-build-alignment='match'] .build-status-label { color: #8fd7a8 !important; }
-[data-build-alignment='mismatch'] .build-status-label { color: #ed9b9b !important; }
-[data-build-alignment='offline'] .build-status-label { color: #e6c07a !important; }
+.build-status-id { color: #1f2b26 !important; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.build-status-served { color: #55625c !important; }
+.build-status-label { color: #1f2b26 !important; }
+[data-build-alignment='match'] .build-status-label { color: #1f6b3a !important; }
+[data-build-alignment='mismatch'] .build-status-label { color: #9b2c2c !important; }
+[data-build-alignment='offline'] .build-status-label { color: #7a5400 !important; }
 @media (max-width: 390px) {
   .landing-version { margin-top: 18px; }
   .build-status-row { grid-template-columns: 1fr; gap: 0; }

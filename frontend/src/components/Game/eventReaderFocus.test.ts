@@ -185,3 +185,21 @@ describe('displayed map focus', () => {
     })).toBeNull();
   });
 });
+
+describe('Prova del 13/12 — evento senza luogo: la mappa torna sulla patria', () => {
+  it('nessun luogo verificabile → inquadra la regione del giocatore senza evidenziarla', () => {
+    const placeless = { id: 'ev-x', headline: 'Il governo federale si riunisce', detail: '' };
+    const page = describeReaderPage({ simulationId: 'sim-1', event: placeless, index, requestId: 7, scopeKey: 'scope', homelandRegionId: 'ita-roma' });
+    expect(page.location).toBeNull();
+    expect(page.request).toMatchObject({ regionId: 'ita-roma', homeland: true, presentation: 'event', requestId: 7, scopeKey: 'scope' });
+    const input = { readerVisible: true, readerRequest: page.request, manualRequest: null, retainedRequest: null, scopeKey: 'scope' };
+    expect(displayedMapFocus(input)).toBe(page.request);
+    expect(displayedFocusHighlights(input)).toBe(false);
+  });
+
+  it('un evento localizzato vince sempre sulla patria', () => {
+    const page = describeReaderPage({ simulationId: 'sim-1', event: eventA, index, requestId: 8, scopeKey: 'scope', homelandRegionId: 'ita-roma' });
+    expect(page.request?.homeland).toBeUndefined();
+    expect(page.request?.regionIds).toEqual(['ug-w']);
+  });
+});

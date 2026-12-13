@@ -208,6 +208,17 @@ export function formatDateNumeric(iso: string | null | undefined, fallback = '')
   return isCivilDay(year, month, day) ? `${m[3]}/${m[2]}/${m[1]}` : fallback;
 }
 
+/**
+ * Prova del 13/12 — mai una data ISO grezza a schermo: ogni giorno civile
+ * `YYYY-MM-DD` dentro un testo (prosa del modello, titoli del server)
+ * diventa GG/MM/AAAA. Timestamp (`…T10:00`), intervalli numerici più lunghi e
+ * giorni inesistenti restano come sono.
+ */
+export function humanizeIsoDates(text: string | null | undefined): string {
+  return String(text ?? '').replace(/(?<![\d-])(\d{4})-(\d{2})-(\d{2})(?![\d-]|T\d)/g, (match, y, mo, d) =>
+    isCivilDay(Number(y), Number(mo), Number(d)) ? `${d}/${mo}/${y}` : match);
+}
+
 /** Periodo da data di inizio a data di fine (es. "1 gen 1951 — 4 gen 1951"). */
 export function formatPeriod(start?: string | null, end?: string | null): string {
   const s = formatDate(start);

@@ -64,6 +64,9 @@ export function MapTools({ regions, recentRegionIds, ready, hasPlayer, onLocate,
         <button type="button" onClick={onWorld} disabled={!ready} title="Mostra tutto il mondo (0 con il focus sulla mappa)">◎ Mondo</button>
         <button type="button" onClick={onPlayer} disabled={!ready || !hasPlayer}>⌂ La mia nazione</button>
         <button type="button" className="map-changes-button" disabled={!ready || !recent.length}
+          // Prova del 13/12 — un pulsante spento dice perché.
+          title={!ready ? 'Mappa in caricamento' : recent.length ? 'Territori aggiornati durante questa sessione'
+            : 'Nessun territorio è cambiato in questa sessione: le modifiche compaiono dopo un avanzamento.'}
           aria-expanded={open && showChanges} aria-controls={open && showChanges ? resultsId : undefined}
           onClick={() => { setOpen(!(open && showChanges)); setShowChanges(true); }}>
           <span className="map-change-dot" aria-hidden="true" /> Modifiche {recent.length > 0 ? recent.length : ''}

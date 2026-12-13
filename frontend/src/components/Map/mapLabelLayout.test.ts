@@ -98,3 +98,14 @@ describe('spaziatura delle etichette', () => {
     expect(mapLabelPadding(6)).toBe(4);
   });
 });
+
+describe('Prova del 13/12 — microstati e controlli', () => {
+  it('San Marino non scrive il nome sopra l’Italia alla vista iniziale; Malta e Andorra sì', async () => {
+    const { isMicrostateLabelHidden } = await import('./mapLabelLayout');
+    expect(isMicrostateLabelHidden(0.007, 5)).toBe(true);
+    expect(isMicrostateLabelHidden(0.007, 7.5)).toBe(false);
+    expect(isMicrostateLabelHidden(0.032, 5)).toBe(false);
+    expect(isMicrostateLabelHidden(0.05, 3)).toBe(false);
+    expect(isMicrostateLabelHidden(0, 3)).toBe(false);
+  });
+});

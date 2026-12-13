@@ -18,7 +18,7 @@ import { AccessibleDialog } from '../ui/AccessibleDialog';
 import { buildStaticMap } from '../Map/staticMapModel';
 import type { Region } from '../../types';
 import type { GameOpeningBriefing } from './openingBriefing';
-import { formatDateNumeric } from '../../utils/format';
+import { formatDateNumeric, humanizeIsoDates } from '../../utils/format';
 
 export type OpeningDoor = 'orders' | 'map' | 'advisor';
 
@@ -123,10 +123,10 @@ export function OpeningPanelContent({ briefing, onFinish, onSkip, initialPage = 
             <p className="opening-world-name">{briefing.world.name}</p>
             {narrative.worldOrder ? (
               <>
-                {narrative.headline && <p className="opening-kicker">{narrative.headline}</p>}
-                <p className="opening-prose">{narrative.worldOrder}</p>
-                {narrative.regionalSituation && <p className="opening-prose">{narrative.regionalSituation}</p>}
-                {narrative.stakesForNation && <p className="opening-prose opening-stakes">{narrative.stakesForNation}</p>}
+                {narrative.headline && <p className="opening-kicker">{humanizeIsoDates(narrative.headline)}</p>}
+                <p className="opening-prose">{humanizeIsoDates(narrative.worldOrder)}</p>
+                {narrative.regionalSituation && <p className="opening-prose">{humanizeIsoDates(narrative.regionalSituation)}</p>}
+                {narrative.stakesForNation && <p className="opening-prose opening-stakes">{humanizeIsoDates(narrative.stakesForNation)}</p>}
               </>
             ) : (
               <p className="opening-prose opening-empty">Il mondo non ha ancora una descrizione.</p>

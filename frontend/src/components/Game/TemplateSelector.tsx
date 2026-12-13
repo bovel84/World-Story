@@ -10,6 +10,7 @@ import React, { Suspense, lazy, useState, useEffect, useRef } from 'react';
 import { templatesApi } from '../../services/api';
 import type { TemplateInfo } from '../../services/api';
 import type { WorldTemplate } from '../../types';
+import { formatDateNumeric } from '../../utils/format';
 const PresetEditorModal = lazy(() => import('./PresetEditorModal').then(mod => ({ default: mod.PresetEditorModal })));
 
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -255,7 +256,7 @@ export const TemplateSelector: React.FC<TemplateSelectorProps> = ({ onSelect, on
                 {expandedId === template.id ? template.description : pitch(template.description)}
               </div>
               <div className="template-meta">
-                <span>📅 {template.start_date}</span>
+                <span>📅 {formatDateNumeric(template.start_date, template.start_date)}</span>
                 <span>🌍 {template.country_count} paesi</span>
                 {template.has_rules && (
                   <span title="Regole di simulazione personalizzate">⚙</span>

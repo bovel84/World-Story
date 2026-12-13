@@ -823,3 +823,33 @@ html, body, #root, .app {
   color: #38434f !important;
   -webkit-text-fill-color: #38434f !important;
 }
+
+/* Prova del 13/12 — titoli e occhielli leggibili sul foglio crema
+   (WCAG AA ≥ 4,5:1): prima «Stato nazionale — attuale vs inizio» e simili
+   erano quasi bianchi (#f2f6ff, 1,06:1). */
+:is(.game-shell-desk, .nation-desk, .nation-dock) .nation-block-title {
+  color: #1f2b26 !important; -webkit-text-fill-color: #1f2b26 !important;
+}
+:is(.game-shell-desk, .nation-desk, .nation-dock) :is(.nation-module-kicker, .strategic-briefing-kicker) {
+  color: #4b3a8f !important; -webkit-text-fill-color: #4b3a8f !important;
+}
+:is(.game-shell-desk, .nation-desk, .nation-dock) .strategic-briefing-status { color: #1f2b26 !important; }
+:is(.game-shell-desk, .nation-desk, .nation-dock) .strategic-briefing.level-critical .strategic-briefing-status { color: #9b2c2c !important; }
+:is(.game-shell-desk, .nation-desk, .nation-dock) .strategic-briefing.level-attention .strategic-briefing-status { color: #7a5400 !important; }
+:is(.game-shell-desk, .nation-desk, .nation-dock) .strategic-briefing.level-stable .strategic-briefing-status { color: #1f6b3a !important; }
+:is(.game-shell-desk, .nation-desk, .nation-dock) :is(.nation-deepdive, .nation-synthesis-detail) > summary { color: #34463c !important; }
+/* Prova del 13/12 — testi secondari del Dossier e della Cronaca: i colori del
+   vecchio tema scuro (#9fb0c9, #e8eefb…) sul foglio crema scendevano a 1,1–2,6:1. */
+:is(.nation-dock, .nation-desk) :is(.nation-block-desc, .nation-footnote, .strategic-briefing-context,
+  .strategic-briefing-text small, .nation-equipment-head span, .nation-equipment-head em,
+  .diplomacy-summary, .diplomacy-header span) {
+  color: #4f5d55 !important; -webkit-text-fill-color: #4f5d55 !important;
+}
+:is(.nation-dock, .nation-desk) :is(.strategic-briefing-text b, .nation-crisis-headline, .nation-equipment-head b,
+  .strategic-briefing-pill) {
+  color: #1f2b26 !important; -webkit-text-fill-color: #1f2b26 !important;
+}
+.world-news-panel .event-feed-header .event-feed-readonly,
+.game-shell-desk .event-feed-header .event-feed-readonly {
+  color: #536e5d !important; -webkit-text-fill-color: #536e5d !important;
+}

@@ -11,6 +11,7 @@
 import React, { useMemo, useState } from 'react';
 import type { WorldTemplate, Country } from '../../types';
 import { displayPolityName } from '../../utils/displayNames';
+import { formatDateNumeric } from '../../utils/format';
 import { WorldSelectMap } from './WorldSelectMap';
 
 /**
@@ -188,7 +189,7 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({ template, onSe
       </div>
 
       <div className="template-info">
-        <div className="start-date">Inizio simulazione · {template.start_date}</div>
+        <div className="start-date">Inizio simulazione · {formatDateNumeric(template.start_date, template.start_date)}</div>
         <div className="map-completeness">
           Mappa completa: <strong>{selectableCountries.length}</strong> entità selezionabili
           {model.nonPlayable.length > 0 && <> · <strong>{model.nonPlayable.length}</strong> territorio non selezionabile</>}

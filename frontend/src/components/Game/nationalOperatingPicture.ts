@@ -12,7 +12,18 @@
  * giocatore si fa davvero, tutte derivate dai read model qui sopra. Nessuna
  * chiamata, nessun LLM, nessun numero nuovo: solo ciò che il motore pubblica.
  */
-import { formatMoney, formatNumber, formatPercent } from '../../utils/format';
+import { formatMoney, formatNumber, formatPercent, humanizeIsoDates } from '../../utils/format';
+
+/** Prova del 13/12 — la provenienza del motore in italiano, senza gergo né ISO. */
+const PROVENANCE_WORDS: Record<string, string> = {
+  'llm-estimate': 'stima del modello', 'historical+map': 'dati storici e mappa', deterministic: 'calcolo deterministico',
+  low: 'affidabilità bassa', medium: 'affidabilità media', high: 'affidabilità alta',
+};
+export function publicCapacitySources(text: string): string {
+  return humanizeIsoDates(text).replace(/\(([a-z+-]+), (low|medium|high)\)/g,
+    (match, source: string, confidence: string) => PROVENANCE_WORDS[source]
+      ? `(${PROVENANCE_WORDS[source]}, ${PROVENANCE_WORDS[confidence]})` : match);
+}
 import { MONEY_UNIT } from './NationDock/format';
 import type { NationAccount, NationResources, HistoryPoint } from './NationDock/types';
 import type { ArsenalResponse, Commitment, GovernmentSnapshot, NationalBudgetDetail, PeacetimePressure } from '../../services/api';
@@ -393,7 +404,7 @@ function operatingAnswers(args: {
     answer: `${formatNumber(industry.establishments ?? 0)} stabilimenti · ${formatNumber(industry.ports)} porti · ${formatNumber(industry.universities)} atenei`,
     tone: 'neutral',
     detail: input.account?.capacitySources
-      ? `Base nazionale calcolata dal motore: ${input.account.capacitySources}.`
+      ? `Base nazionale calcolata dal motore: ${publicCapacitySources(input.account.capacitySources)}.`
       : 'Fabbriche, porti e atenei sono quelli del conto nazionale e della mappa.',
   });
 

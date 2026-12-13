@@ -1,3 +1,4 @@
+import { humanizeIsoDates } from '../../utils/format';
 /**
  * World Story — resa leggibile del testo del Consulente
  * =====================================================
@@ -72,7 +73,8 @@ const startsBlock = (line: string): boolean =>
 
 /** Interpreta il testo in blocchi: titoli, paragrafi, elenchi, citazioni, divisori. */
 export function parseBlocks(source: string): BlockNode[] {
-  const lines = String(source ?? '').replace(/\r\n?/g, '\n').split('\n');
+  // Mai date ISO grezze nella prosa (consulente, ministri, dossier).
+  const lines = humanizeIsoDates(String(source ?? '')).replace(/\r\n?/g, '\n').split('\n');
   const blocks: BlockNode[] = [];
   let paragraph: string[] = [];
   let list: { ordered: boolean; items: string[] } | null = null;

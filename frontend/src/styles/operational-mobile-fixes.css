@@ -233,3 +233,12 @@
 .news-flash-overlay .news-flash-order p {
   margin-top: 8px;
 }
+
+/* Prova del 13/12 — la data in alto non si taglia mai («01/01/200»): né con il
+   badge di AVANZA né con il lettore eventi aperto, fino a 320 px. Il resto
+   dell'HUD cede spazio; la data no. */
+.hud-date-pill { max-width: none !important; flex-shrink: 0 !important; }
+.hud-date-display { flex: 0 0 auto !important; min-width: max-content !important; overflow: visible !important; }
+@media (max-width: 360px) {
+  .game-shell-hud .hud-date-display { padding-inline: 4px !important; letter-spacing: 0 !important; }
+}

@@ -193,7 +193,7 @@ for (const width of [390, 1280]) {
 }
 
 for (const width of [390, 1280]) {
-  test(`lettore: evento legacy ambiguo non muove la camera (${width}px)`, async ({ page }) => {
+  test(`lettore: evento legacy ambiguo inquadra la patria senza evidenziarla (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await installMockApi(page);
 
@@ -213,9 +213,12 @@ for (const width of [390, 1280]) {
     const reader = page.locator('.simulation-event-reader');
     await expect(reader).toBeVisible({ timeout: 15_000 });
 
-    // Nessuna etichetta di luogo e nessuna inquadratura: la mappa resta intera.
+    // Nessuna etichetta di luogo e nessun bersaglio inventato. Prova del
+    // 13/12: la camera non resta su un luogo estraneo, torna sulla patria
+    // (ALPHA) con l'inquadratura del lettore, senza evidenziarla.
     await expect(reader.locator('.simulation-reader-location')).toHaveCount(0);
-    await expect(mapSvg(page)).toHaveAttribute('viewBox', FULL_VIEWBOX);
+    await expect(mapSvg(page)).toHaveAttribute('viewBox', '-40 -94 180 432');
+    await expect(page.locator('.map-view-container path[stroke="#ffffff"]')).toHaveCount(0);
     expect(state.nextPosts).toBe(0);
   });
 }
@@ -526,7 +529,7 @@ async function openObjectMap(page, { webgl = true, reader } = {}) {
 }
 
 for (const width of [390, 1280]) {
-  test(`lettore WebGL: segue Italia → Francia, poi conserva la camera senza highlight (${width}px)`, async ({ page }) => {
+  test(`lettore WebGL: segue Italia → Francia, poi senza luogo torna sulla patria senza highlight (${width}px)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     const fixture = { ...game, world: { ...game.world, regions: {
@@ -558,7 +561,10 @@ for (const width of [390, 1280]) {
     await expect(reader.getByText('Liguria e Provenza discutono un accordo')).toBeVisible();
     await expect(page.locator('.hud-date-display')).toHaveAttribute('title', '1951-01-24');
     await expect(reader.locator('.simulation-reader-location')).toHaveCount(0);
-    await expect.poll(mapState).toEqual({ ...placed, region: [] });
+    // Prova del 13/12 — senza luogo la camera non resta sulla Francia: torna
+    // sulla patria (ITA1), senza evidenziarla come luogo dell'evento.
+    await expect.poll(mapState).toMatchObject({ region: [], lng: 15 });
+    expect(placed.lng).toBe(5);
   });
 }
 

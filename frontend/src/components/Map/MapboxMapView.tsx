@@ -52,7 +52,7 @@ import { buildThematicAssetMarkers, markerAriaLabel, markerSlotOffset } from './
 import { markerObjectGlyphScale, markerZoomProfile } from './markerPresentation';
 import { buildObjectInspector, objectChangeEvidence } from './mapObjectPresentation';
 import { isMapWork } from './workPresentation';
-import { layoutMapLabels, mapCityLabelBudget, mapLabelPadding, type MapLabelCandidate, type MapLabelRect } from './mapLabelLayout';
+import { isMicrostateLabelHidden, layoutMapLabels, MAP_CONTROL_OBSTACLES, mapCityLabelBudget, mapLabelPadding, type MapLabelCandidate, type MapLabelRect } from './mapLabelLayout';
 import { displayPlaceName, displayPolityName } from '../../utils/displayNames';
 
 const EMPTY_EVENTS: FeedItem[] = [];
@@ -1099,6 +1099,9 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
       label.dataset.repRegionId = representative.id;
       // Priorità cartografica per il decluttering a vista mondo.
       label.dataset.area = String(regionAreas.current[representative.id] || 0);
+      // Superficie dell'intera politia: decide se è un microstato (San Marino,
+      // Città del Vaticano, Monaco…), non la sola provincia-sede.
+      label.dataset.polityArea = String(countryRegions.reduce((sum, region) => sum + (regionAreas.current[region.id] || 0), 0));
       label.textContent = displayPolityName(representative.polityName || owner, owner);
       label.style.cssText = `
         pointer-events:none;color:#fff;font:800 11px/1.1 system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -1321,7 +1324,10 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
         // stesso nome nello stesso punto). `regionEls` è già la decisione
         // misurata, non uno stile lasciato dal frame precedente.
         const representativeVisible = regionEls.has(`region:${el.dataset.repRegionId || ''}`);
-        const visible = isInViewport(marker.getLngLat()) && !representativeVisible;
+        // Prova del 13/12 — un microstato non scrive il proprio nome sopra il
+        // paese che lo circonda finché non ci si avvicina (o lo si seleziona).
+        const microstateHidden = !selected && isMicrostateLabelHidden(Number(el.dataset.polityArea || area), zoom);
+        const visible = isInViewport(marker.getLngLat()) && !representativeVisible && !microstateHidden;
         if (!visible) { el.style.display = 'none'; return; }
         el.style.display = '';
         countryMeasurements.push({ id: `country:${el.dataset.owner || index}`, el, area, selected });
@@ -1379,6 +1385,16 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
       // ostacoli. Il nome esteso del fronte conta solo quando esce davvero
       // dalla faccia dipinta (in `compact` è nascosto e non ha box).
       const obstacles: MapLabelRect[] = [];
+      // Prova del 13/12 — i controlli sopra la mappa (ricerca, scorciatoie,
+      // zoom, legenda, scala, crediti) sono ostacoli: nessuna etichetta finisce
+      // sotto «Modifiche» o «Livelli e legenda». Solo le aree dipinte contano.
+      const mapRect = mapContainer.current?.getBoundingClientRect();
+      document.querySelectorAll<HTMLElement>(MAP_CONTROL_OBSTACLES).forEach(el => {
+        const rect = el.getBoundingClientRect();
+        if (!rect.width || !rect.height || !mapRect) return;
+        if (rect.right < mapRect.left || rect.left > mapRect.right || rect.bottom < mapRect.top || rect.top > mapRect.bottom) return;
+        obstacles.push(toLabelRect(rect));
+      });
       const obstacleRoot = mapContainer.current?.parentElement ?? mapContainer.current;
       obstacleRoot?.querySelectorAll<HTMLElement>(
         '.military-counter-visual, .military-overflow-visual, .military-front-visual, .military-front-name, .openpax-map-asset-glyph',
@@ -1428,12 +1444,19 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
     updateVisibilityRef.current = schedule;
     m.on('move', schedule);
     m.on('resize', schedule);
+    // Prova del 13/12 — dopo un ridimensionamento (scrivania aperta, rotazione)
+    // le posizioni dei marker si assestano dopo il primo frame: senza un
+    // secondo passaggio a mappa ferma due nomi accettati restavano sovrapposti.
+    m.on('moveend', schedule);
+    m.on('idle', schedule);
     schedule(); // Runs after all marker reconciliation effects, before paint.
 
     return () => {
       cancelAnimationFrame(frame);
       m.off('move', schedule);
       m.off('resize', schedule);
+      m.off('moveend', schedule);
+      m.off('idle', schedule);
       updateVisibilityRef.current = () => {};
     };
   }, [regions, mapLoaded, selectedRegionId, hoveredRegionId, filters, activeLayer, recentRegionIds, layerPresentation, infrastructureLayerTypes]);

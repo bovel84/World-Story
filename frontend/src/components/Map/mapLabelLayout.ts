@@ -123,3 +123,26 @@ export function layoutMapLabels(input: MapLabelLayoutInput): MapLabelLayoutResul
 
   return { accepted, suppressed, budgetUsed };
 }
+
+/**
+ * Prova del 13/12 — controlli sopra la mappa che le etichette non devono
+ * coprire né farsi coprire. Solo superfici dipinte: le aree di tocco restano.
+ */
+export const MAP_CONTROL_OBSTACLES = [
+  '.map-tools .map-search', '.map-shortcuts button', '.map-search-results',
+  '.maplibregl-ctrl-group', '.maplibregl-ctrl-scale', '.maplibregl-ctrl-attrib', '.map-legend',
+].join(', ');
+
+/**
+ * Superficie (gradi² di lon×lat) sotto cui una politia è un microstato:
+ * San Marino ≈ 0,007, Liechtenstein ≈ 0,02. Malta (≈ 0,03) e Andorra
+ * (≈ 0,05) restano etichettate come gli altri paesi.
+ */
+export const MICROSTATE_MAX_AREA_DEG2 = 0.025;
+/** Zoom da cui il nome di un microstato compare anche senza selezione. */
+export const MICROSTATE_LABEL_MIN_ZOOM = 7;
+
+export function isMicrostateLabelHidden(polityAreaDeg2: number, zoom: number): boolean {
+  return Number.isFinite(polityAreaDeg2) && polityAreaDeg2 > 0
+    && polityAreaDeg2 < MICROSTATE_MAX_AREA_DEG2 && zoom < MICROSTATE_LABEL_MIN_ZOOM;
+}

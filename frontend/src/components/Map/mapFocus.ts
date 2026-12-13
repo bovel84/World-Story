@@ -2,7 +2,12 @@
 export type MapRegionFocusRequest = (
   | { regionId: string; regionIds?: never }
   | { regionIds: readonly string[]; regionId?: never }
-) & { requestId: number; scopeKey?: string; presentation?: 'event'; center?: [number, number] };
+) & {
+  requestId: number; scopeKey?: string; presentation?: 'event'; center?: [number, number];
+  /** Prova del 13/12 — evento senza luogo verificabile: la camera torna sulla
+   * patria del giocatore, senza evidenziarla come luogo dell'evento. */
+  homeland?: true;
+};
 
 /** Leave the lower half for the event sheet in SVG fallbacks, too. */
 export function eventCameraViewBox(viewBox: string, request?: MapRegionFocusRequest | null): string {
