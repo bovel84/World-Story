@@ -27,6 +27,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
+import * as material from '../src/core/simulation/MaterialEconomy';
 import type { ResourceStock } from '../src/core/simulation/MaterialEconomy';
 
 const TEST_DB = path.join(
@@ -44,6 +45,8 @@ let gameRepository: any;
 
 const WORLD_ID = 'c2b_treasury_execution_world';
 const REGION_ID = `${WORLD_ID}_ITA`;
+const ITALY_2000_WORLD = 'd13_italy_2000';
+const ITALY_2000_HOME = `${ITALY_2000_WORLD}_pax-736`;
 const START_DATE = '2000-01-01';
 /** Chiusura del primo salto di 30 giorni. */
 const FIRST_CLOSE = '2000-01-31';
@@ -185,6 +188,7 @@ function newGame(): GameFixture {
 
 // ── Provider finto: eventi e esiti dichiarati dal test ────────────────────
 let eventsPerJump = 1;
+let ordinaryEventDate = '2000-01-15';
 /** Esiti per azione: il test decide se l'atto è «accettato» dal modello. */
 let outcomeForActionId: string | null = null;
 
@@ -235,7 +239,7 @@ function provider() {
           { headline: 'Seconda svolta', description: 'Secondo evento del periodo.', date: '2000-01-25', mapChanges: [] },
         ]
         : [
-          { headline: 'Svolta del periodo', description: 'Evento del percorso ordinario.', date: '2000-01-15', mapChanges: [] },
+          { headline: 'Svolta del periodo', description: 'Evento del percorso ordinario.', date: ordinaryEventDate, mapChanges: [] },
         ];
       const content = JSON.stringify({
         events,
@@ -279,6 +283,15 @@ beforeAll(async () => {
       borders: [], objects: [],
     }],
   );
+  const { openingIdentityMetadata } = await import('../src/scenario/world-naming');
+  const metadata = openingIdentityMetadata({ presetId: 'millennium_dawn', asOf: START_DATE, schemaVersion: 1 });
+  repos.worldRepository.createWithRegions(
+    { id: ITALY_2000_WORLD, templateId: 'millennium_dawn', name: 'Millennium Dawn — Italia 2000', startDate: START_DATE, basePrompt: 'Fixture isolata' },
+    [
+      { id: ITALY_2000_HOME, name: 'Roma', owner: 'ITA', flag: 'ITA', population: 40_000_000, gdp: 800, militaryPower: 70, geojson: '{"type":"Feature","properties":{"surface_type":"Coastal"},"geometry":null}', metadata: { ...metadata, isCapitalProvince: true }, objects: [{ type: 'factory', level: 44 }] },
+      { id: `${ITALY_2000_WORLD}_north`, name: 'Provincia del Nord', owner: 'ITA', flag: 'ITA', population: 17_000_000, gdp: 346, militaryPower: 25, metadata: { ...metadata, isCapitalProvince: false } },
+    ],
+  );
 });
 
 afterAll(() => {
@@ -287,6 +300,98 @@ afterAll(() => {
     db?.close();
     for (const suffix of ['', '-wal', '-shm']) fs.rmSync(TEST_DB + suffix, { force: true });
   } catch { /* fixture temporanea */ }
+});
+
+describe('D13 — Italia 2000, due mesi e rimborso separato dal bilancio', () => {
+  it('due aperture uguali, cassa riconciliata e un solo rimborso alla data firmata', async () => {
+    eventsPerJump = 1;
+    outcomeForActionId = null;
+    const make = async (label: string): Promise<GameFixture> => {
+      const created = registry.createSession(ITALY_2000_WORLD, label, ITALY_2000_HOME, '#008C45');
+      await created.ready;
+      return { gameId: created.gameId, session: created.session,
+        branchId: gameRepository.getHeadBranch(created.gameId) || gameRepository.ensureMainBranch(created.gameId), polityId: 'ITA' };
+    };
+    const ordinary = await make('Senza ordini');
+    const signed = await make('Con rimborso');
+    const initial = ordinary.session.getOpeningSnapshot();
+    expect(initial).toMatchObject({ date: START_DATE, turn: 1, account: {
+      population: 62_825_532, nominalGdpUsdBillions: 1_146, gdpPerCapitaUsd: 18_241, money: 22.92, debt: 1249.14,
+      monthlyRevenue: 9.88, monthlyExpenses: 6.25, monthlyBalance: 3.63,
+    } });
+    expect(signed.session.getOpeningSnapshot()).toEqual(initial);
+    expect(ordinary.session.getCountryInitialProfile()?.openingPolicy).toBe('italy-millennium-2000-v1');
+    const spy = vi.spyOn(material, 'advanceStock');
+    const closed = async (game: GameFixture, days: number, date: string, turn: number, act = 0) => {
+      spy.mockClear();
+      const cashBefore = stockOf(game).money;
+      const accountBefore = game.session.getNationalAccounts().ITA;
+      let result = act ? await game.session.processAllPendingActions(days) : await game.session.processWorldAdvance(days);
+      for (let count = 0; result?.paused && count < 10; count++) result = await game.session.continueSimulation(result.simulationId);
+      expect(game.session.getCurrentDate()).toBe(date);
+      expect(game.session.getCurrentTurn()).toBe(turn);
+      // Solo i tick datati sono subperiodi canonici; il Dossier usa lo
+      // stesso calcolo senza data per le proprie proiezioni in sola lettura.
+      const periods = spy.mock.calls.flatMap((call, index) =>
+        call[1].polityId === 'ITA' && call[4] ? [{ days: call[2], tick: spy.mock.results[index].value }] : []);
+      expect(periods.reduce((total, period) => total + period.days, 0)).toBe(days);
+      const saldo = periods.reduce((total, period) => total + period.tick.budget.periodBalance, 0);
+      const stock = stockOf(game);
+      expect(stock.money).toBeCloseTo(cashBefore + saldo - act, 5);
+      const account = game.session.getNationalAccounts().ITA;
+      expect(account.population - accountBefore.population).toBeGreaterThan(1500);
+      expect(account.population - accountBefore.population).toBeLessThan(5000);
+      expect(account.nominalGdpUsdBillions / accountBefore.nominalGdpUsdBillions - 1).toBeGreaterThanOrEqual(0.001);
+      expect(account.nominalGdpUsdBillions / accountBefore.nominalGdpUsdBillions - 1).toBeLessThanOrEqual(0.002);
+      return { stock, account, saldo };
+    };
+    try {
+      ordinaryEventDate = '2000-01-15';
+      const jan = await closed(ordinary, 31, '2000-02-01', 2);
+      expect(material.debtOf(jan.stock)).toBe(1249.14);
+      expect(effectsOf(ordinary)).toHaveLength(0);
+      // Ripresa da uno snapshot autentico, non solo lettura a caldo.
+      const saved = ordinary.session.save('Italia 2000, primo mese');
+      const snapshot = readSave(saved.saveId);
+      expect(() => ordinary.session.loadFromSave(snapshot)).not.toThrow();
+      expect(ordinary.session.getOpeningSnapshot()).toEqual(initial);
+      expect(ordinary.session.getCountryInitialProfile()?.openingPolicy).toBe('italy-millennium-2000-v1');
+      expect(stockOf(ordinary).money).toBe(jan.stock.money);
+      const forged = structuredClone(snapshot);
+      forged.countryInitialProfiles.profiles.find((profile: any) => profile.polityId === 'ITA').openingPolicy = 'future-unknown';
+      expect(() => ordinary.session.loadFromSave(forged)).toThrow('country_initial_profile_snapshot_invalid');
+      expect(stockOf(ordinary).money).toBe(jan.stock.money);
+
+      const { actionId } = signAct(signed);
+      expect(stockOf(signed).money).toBe(22.92);
+      expect(effectOf(signed, actionId).status).toBe('pending');
+      outcomeForActionId = actionId;
+      const signedJan = await closed(signed, 31, '2000-02-01', 2, 1);
+      expect(material.debtOf(signedJan.stock)).toBe(1248.14);
+      const effect = effectOf(signed, actionId);
+      expect(effect).toMatchObject({ status: 'applied', applied_date: '2000-02-01' });
+      const receipt = JSON.parse(effect.receipt_json);
+      expect(receipt).toMatchObject({ amountMld: 1, grossDebtBeforeMld: 1249.14, grossDebtAfterMld: 1248.14 });
+      expect(receipt.cashBeforeMld - receipt.cashAfterMld).toBeCloseTo(1, 10);
+
+      ordinaryEventDate = '2000-02-15';
+      outcomeForActionId = null;
+      const feb = await closed(ordinary, 29, '2000-03-01', 3);
+      const signedFeb = await closed(signed, 29, '2000-03-01', 3);
+      expect(material.debtOf(feb.stock)).toBe(1249.14);
+      expect(material.debtOf(signedFeb.stock)).toBe(1248.14);
+      expect(effectsOf(signed)).toHaveLength(1);
+      expect(effectOf(signed, actionId).receipt_json).toBe(effect.receipt_json);
+      expect(signed.session.getOpeningSnapshot()).toEqual(initial);
+      console.info('[D13] Italia fixture', [jan, feb, signedJan, signedFeb].map(({ stock, account, saldo }) => ({
+        cassa: stock.money, debito: material.debtOf(stock), pop: account.population, pil: account.nominalGdpUsdBillions, saldo,
+      })));
+    } finally {
+      spy.mockRestore();
+      ordinaryEventDate = '2000-01-15';
+      outcomeForActionId = null;
+    }
+  }, 120_000);
 });
 
 describe('C2b — turno ordinario', () => {

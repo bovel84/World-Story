@@ -14,6 +14,7 @@ import { LLMRouter } from './llm';
 import { CountryInitialProfileError, buildCountryInitialProfile, describeCountryProfileProvenance, generateCountryInitialProfile, countryProfileRegions, validateCountryInitialProfile, mapPopulationsAreModern, militaryEstimateConstraints, COUNTRY_BOOTSTRAP_SECTION_MAX_TOKENS, type CountryInitialProfile, type CountryProfileInput } from './core/simulation/CountryInitialProfile';
 import { BootstrapBusyError, BOOTSTRAP_WINDOW_EXHAUSTED_MESSAGE, bootstrapWindowExhausted } from './game/BootstrapQueue';
 import { countryInitialProfiles, type CountryInitialProfilesSnapshot } from './repositories/country-initial-profile.repository';
+import { openingMacroPolicy, openingPolicyForScenario } from './core/simulation/OpeningMacroPolicy';
 import { npcInitialEstimates } from './repositories/npc-initial-estimate.repository';
 import { selectNpcCandidates, npcEstimatedMilitaryProfile, type NpcEstimateBasis } from './core/simulation/NpcInitialProfiles';
 import { estimateNpcProfiles, NPC_ESTIMATE_SYSTEM, type NpcEstimateCandidate } from './game/NpcInitialEstimateService';
@@ -1005,8 +1006,11 @@ export class GameSession {
     if (!this.initialAccountsCache) {
       const profiles = this.initialProfileBook();
       const world = worldRepository.findById(this.worldId);
+      const macro = openingMacroPolicy(profiles.ITA);
+      const openingPopulations = macro && world?.start_date === macro.startDate ? { [macro.polityId]: macro.population } : undefined;
       this.initialAccountsCache = Object.keys(profiles).length && world
-        ? WorldStateEngine.accounts(countryProfileRegions(world.regions, world.start_date || '1951-01-01'), { startDate: world.start_date, modernFacts: hasModernReferenceFacts(world.start_date), initialProfiles: profiles, governmentsByPolity: this.governmentsByPolity() })
+        ? WorldStateEngine.accounts(countryProfileRegions(world.regions, world.start_date || '1951-01-01', openingPopulations),
+          { startDate: world.start_date, modernFacts: hasModernReferenceFacts(world.start_date), initialProfiles: profiles, governmentsByPolity: this.governmentsByPolity() })
         : worldInitialAccounts(this.worldId);
     }
     return this.initialAccountsCache;
@@ -3208,7 +3212,10 @@ export class GameSession {
     // quella riscrittura misurerebbe la reference, non la mappa del mondo.
     const rawRegions = [...this.regions.values()];
     const mapIsModern = mapPopulationsAreModern(rawRegions);
-    for (const normalized of countryProfileRegions(rawRegions, this.worldStartDate)) {
+    const openingPolicy = openingPolicyForScenario(this.polityNaming());
+    const macro = openingMacroPolicy({ openingPolicy, polityId: 'ITA', startDate: this.worldStartDate });
+    const openingPopulations = macro ? { [macro.polityId]: macro.population } : undefined;
+    for (const normalized of countryProfileRegions(rawRegions, this.worldStartDate, openingPopulations)) {
       const region = this.regions.get(normalized.id);
       if (region) region.population = normalized.population;
     }
@@ -3220,7 +3227,8 @@ export class GameSession {
     const prepared: Array<{ profile: CountryInitialProfile; input: CountryProfileInput }> = [];
     for (const polityId of owners) {
       if (countryInitialProfiles.get(this.id, polityId) || (estimate && polityId === this.playerPolityId)) continue;
-      const input: CountryProfileInput = { polityId, startDate: this.worldStartDate, regions, mapIsModern };
+      const input: CountryProfileInput = { polityId, startDate: this.worldStartDate, regions, mapIsModern,
+        openingPolicy: macro?.polityId === polityId ? macro.id : undefined };
       const profile = buildCountryInitialProfile(input);
       if (validateCountryInitialProfile(profile, input)) prepared.push({ profile, input });
       else console.warn(`[CountryInitialProfile] Invalid authored inputs for ${polityId}; preserving the legacy engine fallback.`);
@@ -3250,7 +3258,8 @@ export class GameSession {
     // frattempo, non si chiede nemmeno la stima (una richiesta LLM non potrebbe
     // più finire dentro la finestra). Errore leggibile, partita `failed`.
     if (bootstrapWindowExhausted(profileDeadlineAt)) throw new BootstrapBusyError(BOOTSTRAP_WINDOW_EXHAUSTED_MESSAGE);
-    const profileInput = { polityId, startDate: this.worldStartDate, regions, mapIsModern };
+    const profileInput: CountryProfileInput = { polityId, startDate: this.worldStartDate, regions, mapIsModern,
+      openingPolicy: macro?.polityId === polityId ? macro.id : undefined };
     // Reuse the existing bounded, deduplicated, persisted history path before
     // completing the player's profile. A failed baseline resolves null safely.
     return this.getPolityHistoricalBaseline(polityId).then(baseline => generateCountryInitialProfile({

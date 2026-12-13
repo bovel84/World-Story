@@ -30,6 +30,7 @@
     "tests/helpers/politicalAdvisorFixture.ts",
     "tests/infrastructure-unregistered.test.ts",
     "tests/initial-military-supply.test.ts",
+    "tests/italy-2000-macroeconomy.test.ts",
     "tests/legacy-treasury-snapshot.test.ts",
     "tests/military-p4-npc-units.test.ts",
     "tests/military-stock-override.test.ts",

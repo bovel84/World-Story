@@ -493,7 +493,7 @@ export const NationDock: React.FC<NationDockProps> = (props) => {
                   <Footnote><b>Il debito ha un prezzo e una data</b> ogni titolo paga interessi ogni anno e torna a scadenza: alla maturità il motore lo rifinanzia al tasso di mercato del momento. Più la nazione è indebitata, più alti sono tasso e premio di rischio; un rapporto debito/PIL elevato alza la tensione sociale e logora la stabilità. La cassa negativa è scoperto, non un titolo: si paga al tasso di sconto.</Footnote>
                 </div>
               )}
-              <Footnote><b>Come si muove la cassa</b> ogni mese la tesoreria cambia del saldo mensile (entrate + reddito da risorse − uscite − interessi sul debito). Le scelte del giocatore la muovono subito: un ordine eseguito preleva una spesa una tantum, gli acquisti militari e le compravendite sul mercato si pagano al momento, i movimenti di truppe costano carburante e denaro. Un saldo negativo la riduce; sotto zero la differenza è debito pubblico.</Footnote>
+              <Footnote><b>Come si muove la cassa</b> entrate, spese e saldo sono in miliardi USD per 30 giorni. Nei periodi più brevi o più lunghi matura soltanto la quota dei giorni trascorsi, con il saldo valido in ciascun periodo. Il saldo include già il reddito da risorse e gli interessi sul debito. Le scelte del giocatore la muovono subito: un ordine eseguito preleva una spesa una tantum, gli acquisti militari e le compravendite sul mercato si pagano al momento, i movimenti di truppe costano carburante e denaro. Un saldo negativo la riduce; sotto zero la differenza è debito pubblico.</Footnote>
             </DossierBlock>
 
             {/* Entrate, uscite, saldo, PIL e crescita sono nella scheda viva

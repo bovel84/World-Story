@@ -1,4 +1,5 @@
 import { WorldStateEngine, type WorldStateRegion, type NationalAccount } from './WorldStateEngine';
+import { calibratedOpeningEconomy, openingMacroPolicy, type OpeningMacroPolicyId } from './OpeningMacroPolicy';
 import { coastalFromGeojson } from './NationCapacity';
 import { militaryManpower, arsenalSeedUnits, epochForDate, individualWeaponShareFor } from './MilitaryDoctrine';
 import { equipmentById, EQUIPMENT_CATALOG, EQUIPMENT_CREW } from './MilitaryIndustry';
@@ -23,7 +24,7 @@ export interface CountryInitialResources {
  * valori vengono da una stima del modello o dal fallback deterministico, e
  * quali campi sono stati riparati restando nella sezione stimata. */
 export interface CountryProfileSectionProvenance {
-  source: 'llm-estimate' | 'fallback-deterministico';
+  source: 'llm-estimate' | 'fallback-deterministico' | 'preset-calibrato';
   /** Campi che NON sono una stima: valore deterministico. */
   fallbackFields: string[];
   /** Campi riparati in una sezione comunque stimata (es. un flusso assurdo). */
@@ -37,6 +38,9 @@ export interface CountryInitialProfile {
   polityId: string;
   startDate: string;
   population: number;
+  /** Presente solo nei profili nuovi nati con la calibrazione dello scenario. */
+  openingPolicy?: OpeningMacroPolicyId;
+  /** PIL nominale annuo e stock in mld USD; flussi PRIMARI in mld USD/mese di 30 giorni. */
   economy: { nominalGdpUsdBillions: number; debtRatioPct: number; treasuryUsdBillions: number; taxRatePct: number; monthlyRevenue: number; monthlyExpenses: number };
   military: { activePersonnel: number; reservePersonnel: number; formations: number; averageFormationSize: number; readinessPct: number; defenceBurdenPct: number; equipmentProfile: Record<string, number>; trainingPct: number; qualityPct: number; logisticsPct: number };
   society: { stability: number; socialTension: number };
@@ -58,6 +62,8 @@ export interface CountryProfileInput {
   polityId: string;
   startDate: string;
   regions: WorldStateRegion[];
+  /** Verificato lato server alla nascita della partita, mai dal modello. */
+  openingPolicy?: OpeningMacroPolicyId;
   historicalBaseline?: string;
   countryName?: string;
   /** R1 — L'epoca della mappa, calcolata sulle regioni GREZZE del mondo prima
@@ -67,13 +73,32 @@ export interface CountryProfileInput {
   mapIsModern?: boolean;
 }
 /** Return game-local population anchors; never mutate the shared world/preset. */
-export function countryProfileRegions(regions: WorldStateRegion[], startDate: string): WorldStateRegion[] {
+export function countryProfileRegions(
+  regions: WorldStateRegion[], startDate: string, openingPopulations?: Readonly<Record<string, number>>,
+): WorldStateRegion[] {
   const totals = new Map<string, number>();
   for (const r of regions) totals.set(r.owner, (totals.get(r.owner) || 0) + r.population);
   const assigned = new Map<string, number>();
   const last = new Map<string, string>();
   for (const r of regions) last.set(r.owner, r.id);
+  const explicitByRegion = new Map<string, number>();
+  for (const [owner, population] of Object.entries(openingPopulations ?? {})) {
+    if (!Number.isSafeInteger(population) || population <= 0) continue;
+    const owned = regions.filter(region => region.owner === owner).sort((a, b) => a.id.localeCompare(b.id));
+    const weights = owned.map(region => Number.isFinite(region.population) ? Math.max(0, region.population) : 0);
+    const total = weights.reduce((sum, weight) => sum + weight, 0);
+    let weight = 0;
+    let assigned = 0;
+    for (let i = 0; i < owned.length; i++) {
+      weight += total > 0 ? weights[i] : 1;
+      const cumulative = i === owned.length - 1 ? population : Math.round(population * weight / (total || owned.length));
+      explicitByRegion.set(owned[i].id, cumulative - assigned);
+      assigned = cumulative;
+    }
+  }
   return regions.map(r => {
+    const calibrated = explicitByRegion.get(r.id);
+    if (calibrated !== undefined) return { ...r, population: calibrated };
     const observed = referencePopulationForDate(r.owner, startDate);
     const total = totals.get(r.owner) || 0;
     if (observed === null || total <= 0) return { ...r };
@@ -366,8 +391,9 @@ export function buildCountryInitialProfile(
   const account = WorldStateEngine.accounts(input.regions, { modernFacts: input.startDate.startsWith('2024-'), startDate: input.startDate })[input.polityId];
   if (!account) throw new Error('Profile requires an owned region');
   const known = options.legacyHistoricalAnchors === false ? null : legacyHistoricalAnchor(input);
-  const population = referencePopulationForDate(input.polityId, input.startDate) ?? account.population;
-  const gdp = referenceGdpUsdBillionsForDate(input.polityId, input.startDate) ?? account.nominalGdpUsdBillions;
+  const macro = openingMacroPolicy(input);
+  const population = macro?.population ?? referencePopulationForDate(input.polityId, input.startDate) ?? account.population;
+  const gdp = macro?.nominalGdpUsdBillions ?? referenceGdpUsdBillionsForDate(input.polityId, input.startDate) ?? account.nominalGdpUsdBillions;
   const doctrine = militaryManpower({ population, formations: account.forces, mobilizedFormations: 0, epoch: epochForDate(input.startDate) });
   // Cap generic estimates by demography: sparse map armies cannot consume a small country's population.
   const authoredFormations = authoredFormationsFloor(input);
@@ -388,22 +414,34 @@ export function buildCountryInitialProfile(
   if (Number(input.startDate.slice(0, 4)) < 1940) delete equipment.apc;
   else if (equipment.apc) equipment.apc = Math.min(equipment.apc, Math.floor(active / 10));
   equipment.fucili = Math.round(active * individualWeaponShareFor(epochForDate(input.startDate)));
+  const caps = infrastructureCaps(input);
   return {
     version: 1, polityId: input.polityId, startDate: input.startDate, population,
-    economy: { nominalGdpUsdBillions: gdp, debtRatioPct: debt, treasuryUsdBillions: Math.max(0.005, round(gdp * 0.02)), taxRatePct: tax, monthlyRevenue: round(gdp * tax / 1200), monthlyExpenses: round(known ? gdp * known.expenses / 1200 : account.monthlyExpenses) },
+    ...(macro ? { openingPolicy: macro.id } : {}),
+    economy: macro ? calibratedOpeningEconomy(macro)
+      : { nominalGdpUsdBillions: gdp, debtRatioPct: debt, treasuryUsdBillions: Math.max(0.005, round(gdp * 0.02)), taxRatePct: tax, monthlyRevenue: round(gdp * tax / 1200), monthlyExpenses: round(known ? gdp * known.expenses / 1200 : account.monthlyExpenses) },
     military: { activePersonnel: active, reservePersonnel: Math.round(Math.min(Math.max(0, population * 0.15 - active), known?.reserve ?? doctrine.reservePersonnel)), formations, averageFormationSize: formations ? active / formations : 0, readinessPct: readiness, defenceBurdenPct: defence, equipmentProfile: equipment, trainingPct: readiness, qualityPct: readiness, logisticsPct: readiness },
     society: { stability: known?.stability ?? account.stability, socialTension: known?.tension ?? account.socialTension },
-    infrastructure: { factories: account.factories, ports: Math.min(account.ports, infrastructureCaps(input).ports), universities: account.universities },
+    infrastructure: {
+      // I tetti includono sempre l'inventario authored. Si limita solo la
+      // capacità inferita, per non perdere tutto il profilo calibrato.
+      factories: macro ? Math.min(account.factories, caps.factories) : account.factories,
+      ports: Math.min(account.ports, caps.ports),
+      universities: macro ? Math.min(account.universities, caps.universities) : account.universities,
+    },
     mapBaseline: { gdp: account.gdp, militaryPower: account.militaryPower, forces: authored(input, 'army') + authored(input, 'battalion') + authored(input, 'fleet') + authored(input, 'missile'), factories: authored(input, 'factory'), ports: authored(input, 'port'), universities: authored(input, 'university'), mobilized: account.mobilized, stability: account.stability, socialTension: account.socialTension },
     provenance: {
       source: known || referenceGdpUsdBillionsForDate(input.polityId, input.startDate) !== null ? 'historical+map' : 'deterministic',
       generatedAt: new Date().toISOString(),
       confidence: known ? 'medium' : 'low',
-      notes: ['Map inventory is authoritative; initial rates/coverage are estimates, not precise historical inventories.', ...(referenceDebt === null ? ['No date-correct debt observation: deterministic zero-debt fallback, not evidence of absence.'] : [])],
+      notes: ['Map inventory is authoritative; initial rates/coverage are estimates, not precise historical inventories.',
+        ...(macro ? ['Popolazione e quadro finanziario: calibrazione esplicita di gameplay del preset, non serie storiche.']
+          : referenceDebt === null ? ['No date-correct debt observation: deterministic zero-debt fallback, not evidence of absence.'] : []),
+      ],
       // C9 — Profilo interamente deterministico: ogni sezione lo dichiara, così
       // il Dossier non la presenta come stima del paese.
       sections: {
-        economy: { source: 'fallback-deterministico', fallbackFields: [], repairedFields: [] },
+        economy: { source: macro ? 'preset-calibrato' : 'fallback-deterministico', fallbackFields: [], repairedFields: [] },
         'national-state': { source: 'fallback-deterministico', fallbackFields: [], repairedFields: [] },
         'military-resources': { source: 'fallback-deterministico', fallbackFields: [], repairedFields: [] },
       },
@@ -705,7 +743,9 @@ export function validateCountryInitialProfile(raw: unknown, input: CountryProfil
   if (!raw || typeof raw !== 'object') return null;
   const p = raw as CountryInitialProfile;
   if (p.version !== 1 || p.polityId !== input.polityId || p.startDate !== input.startDate) return null;
-  const referencePopulation = referencePopulationForDate(input.polityId, input.startDate);
+  const macro = openingMacroPolicy(input);
+  if (p.openingPolicy !== macro?.id) return null;
+  const referencePopulation = macro?.population ?? referencePopulationForDate(input.polityId, input.startDate);
   const mapPopulation = input.regions.filter(r => r.owner === input.polityId).reduce((n, r) => n + r.population, 0);
   // Popolazione: riferimento storico autorevole; senza di esso una stima LLM
   // deve essere plausibile e, **se la mappa è l'ancora moderna**, distinguibile
@@ -723,6 +763,7 @@ export function validateCountryInitialProfile(raw: unknown, input: CountryProfil
   if (!e || !m || !s || !i || !p.provenance || !p.mapBaseline
     || !['gdp', 'militaryPower', 'forces', 'factories', 'ports', 'universities', 'mobilized', 'stability', 'socialTension'].every(key => positive(p.mapBaseline[key as keyof typeof p.mapBaseline]))) return null;
   if (!validEconomySection(e) || !validMilitarySection(m, input, p.population) || !validSocietySection(s) || !validInfrastructureSection(i, input)) return null;
+  if (macro && Object.entries(calibratedOpeningEconomy(macro)).some(([key, value]) => e[key as keyof typeof e] !== value)) return null;
   if (p.mapBaseline.gdp !== own.reduce((sum, r) => sum + r.gdp, 0)
     || p.mapBaseline.militaryPower !== own.reduce((sum, r) => sum + r.militaryPower, 0)) return null;
   // GDP estimates have a conservative demographic envelope, never arbitrary trillions for microstates.
@@ -737,7 +778,8 @@ export function validateCountryInitialProfile(raw: unknown, input: CountryProfil
       && (['economy', 'national-state', 'military-resources'] as const).every(section => {
         const record = sections[section];
         return record === undefined || (record && typeof record === 'object'
-          && (record.source === 'llm-estimate' || record.source === 'fallback-deterministico')
+          && (record.source === 'llm-estimate' || record.source === 'fallback-deterministico'
+            || (section === 'economy' && macro && record.source === 'preset-calibrato'))
           && Array.isArray(record.fallbackFields) && record.fallbackFields.every(f => typeof f === 'string')
           && Array.isArray(record.repairedFields) && record.repairedFields.every(f => typeof f === 'string'));
       });
@@ -891,7 +933,7 @@ export function countryProfileSections(
   // Una mappa vuota non è un dato: valgono le note.
   if (profile.provenance.sections && Object.keys(profile.provenance.sections).length) return profile.provenance.sections;
   const parsed: Partial<Record<CountryProfileSection, CountryProfileSectionProvenance>> = {};
-  const linePattern = /^(economy|national-state|military-resources): (llm-estimate|fallback-deterministico)(?: \(([^)]*)\))?$/;
+  const linePattern = /^(economy|national-state|military-resources): (llm-estimate|fallback-deterministico|preset-calibrato)(?: \(([^)]*)\))?$/;
   for (const line of profile.provenance.notes ?? []) {
     const match = linePattern.exec(String(line).trim());
     if (!match) continue;
@@ -948,7 +990,9 @@ export function describeCountryProfileProvenance(profile: CountryInitialProfile 
     const label = COUNTRY_PROFILE_SECTION_LABEL[section];
     const fallbackFields = boundedProvenanceFields(record.fallbackFields);
     const repairedFields = boundedProvenanceFields(record.repairedFields);
-    if (record.source === 'fallback-deterministico') {
+    if (record.source === 'preset-calibrato') {
+      parts.push(`${label}: condizioni d'apertura fissate dal preset`);
+    } else if (record.source === 'fallback-deterministico') {
       parts.push(`${label}: valori deterministici${fallbackFields.length ? ` (${fallbackFields.join(', ')})` : ''}`);
     } else if (repairedFields.length) {
       parts.push(`${label}: stima del modello con campi riparati (${repairedFields.join(', ')})`);
@@ -1146,8 +1190,9 @@ function nationalStatePrompt(input: CountryProfileInput, fallback: CountryInitia
     // Senza reference NON suggerire il valore della mappa come popolazione
     // storica: resta solo in `anchors.mapPopulation` come ordine di grandezza.
     fallback: { population: known ? referencePopulation : null, society: fallback.society, infrastructure: fallback.infrastructure },
-    populationRule: known
-      ? 'Popolazione di riferimento storica autorevole: riportala invariata.'
+    populationRule: openingMacroPolicy(input)
+      ? 'Popolazione fissata dalla calibrazione di gioco del preset: riportala invariata.'
+      : known ? 'Popolazione di riferimento storica autorevole: riportala invariata.'
       : mapTotalIsModern
         ? 'Popolazione storica sconosciuta. mapPopulation coincide con la popolazione 2024 del paese entro il margine di rumore della mappa: NON è l’ancora dell’epoca e copiarlo sarebbe un errore di secolo. Produci una stima storica propria, coerente con paese e data.'
         : mapIsModern
@@ -1192,8 +1237,8 @@ function militaryResourcesPrompt(input: CountryProfileInput, fallback: CountryIn
   });
 }
 
-/** Bootstrap canonico: TRE completion sequenziali (economia → stato nazionale →
- * militare/risorse), ognuna con retry transitorio limitato, poi merge e
+/** Bootstrap canonico: fino a tre completion sequenziali (economia, se non
+ * calibrata → stato nazionale → militare/risorse), con retry limitato, poi merge e
  * validazione server-side. Le stime del player falliscono chiuse: nessuna
  * sezione obbligatoria ripiega mai sul profilo deterministico completo. */
 export async function generateCountryInitialProfile(
@@ -1209,9 +1254,10 @@ export async function generateCountryInitialProfile(
     if (requireEstimate) throw new CountryInitialProfileError('servizio LLM non disponibile');
     return fallback;
   }
-  const gdp = referenceGdpUsdBillionsForDate(input.polityId, input.startDate);
-  const debt = referenceDebtToGdpPctForDate(input.polityId, input.startDate);
-  const referencePopulation = referencePopulationForDate(input.polityId, input.startDate);
+  const macro = openingMacroPolicy(input);
+  const gdp = macro?.nominalGdpUsdBillions ?? referenceGdpUsdBillionsForDate(input.polityId, input.startDate);
+  const debt = macro?.debtRatioPct ?? referenceDebtToGdpPctForDate(input.polityId, input.startDate);
+  const referencePopulation = macro?.population ?? referencePopulationForDate(input.polityId, input.startDate);
   const mapPopulation = input.regions.filter(r => r.owner === input.polityId).reduce((n, r) => n + r.population, 0);
   // R1 — Una sola determinazione dell'epoca della mappa, condivisa da prompt,
   // guardia e nota di provenienza: le tre letture non possono divergere.
@@ -1231,10 +1277,11 @@ export async function generateCountryInitialProfile(
     if (options.deadlineAt !== undefined && bootstrapWindowExhausted(options.deadlineAt)) {
       throw new CountryInitialProfileError('finestra del bootstrap esaurita prima della stima');
     }
-    // --- CALL 1 — economia / debito / tesoreria ---
-    const economyResponse = parseSectionJson(await completeSection('economy', economyPrompt(input, fallback, gdp, debt), complete, deadline), 'economy');
-    const economyBody = sectionBody(economyResponse, 'economy');
-    const { economy, fallbackFields: economyFallbackFields } = mergeEconomySection(economyBody, fallback.economy, gdp, debt);
+    // Economia già misurata nel preset: non richiedere una stima concorrente.
+    const { economy, fallbackFields: economyFallbackFields } = macro
+      ? { economy: fallback.economy, fallbackFields: [] as string[] }
+      : mergeEconomySection(sectionBody(parseSectionJson(await completeSection('economy',
+        economyPrompt(input, fallback, gdp, debt), complete, deadline), 'economy'), 'economy'), fallback.economy, gdp, debt);
     // La validità non è quella della risposta grezza ma quella del valore che
     // va in partita: `mergeEconomySection` ricalcola i campi derivati e ripara
     // i clamp. Un solo campo secondario (flusso) riparato non rende
@@ -1321,9 +1368,10 @@ export async function generateCountryInitialProfile(
     // Dossier e il Consigliere possono così dichiarare quale parte del profilo
     // iniziale è un fallback deterministico e quali campi sono stati riparati.
     const sections: Record<CountryProfileSection, CountryProfileSectionProvenance> = {
-      economy: economyValid
-        ? { source: 'llm-estimate', fallbackFields: [], repairedFields: [...economyFallbackFields] }
-        : { source: 'fallback-deterministico', fallbackFields: [...economyFallbackFields], repairedFields: [] },
+      economy: macro ? { source: 'preset-calibrato', fallbackFields: [], repairedFields: [] }
+        : economyValid
+          ? { source: 'llm-estimate', fallbackFields: [], repairedFields: [...economyFallbackFields] }
+          : { source: 'fallback-deterministico', fallbackFields: [...economyFallbackFields], repairedFields: [] },
       'national-state': stateValid
         ? { source: 'llm-estimate', fallbackFields: [], repairedFields: [] }
         : { source: 'fallback-deterministico', fallbackFields: [...stateFallbackFields], repairedFields: [] },
@@ -1336,13 +1384,14 @@ export async function generateCountryInitialProfile(
           confidence: populationAnchoredToPresent ? 'low' : input.historicalBaseline ? 'medium' : 'low',
           sections,
           notes: [
-            'Bootstrap LLM a sezioni sequenziali: economia, stato nazionale, militare/risorse.',
+            macro ? 'Economia e popolazione del preset: calibrazione di gameplay, non serie storiche. Stime per stato nazionale e militare/risorse.'
+              : 'Bootstrap LLM a sezioni sequenziali: economia, stato nazionale, militare/risorse.',
             sectionProvenanceNote('economy', sections.economy),
             sectionProvenanceNote('national-state', sections['national-state']),
             sectionProvenanceNote('military-resources', sections['military-resources']),
             'Ancore storiche preservate; inventario di mappa preservato (non riscritto dall’LLM).',
-            ...(gdp !== null ? ['PIL di riferimento storico applicato.'] : []),
-            ...(debt !== null ? ['Debito/PIL di riferimento storico applicato.'] : []),
+            ...(!macro && gdp !== null ? ['PIL di riferimento storico applicato.'] : []),
+            ...(!macro && debt !== null ? ['Debito/PIL di riferimento storico applicato.'] : []),
             ...(debt === null ? ['Nessuna serie storica del debito pubblico per paese/data: si conserva la stima LLM, non un default a zero.'] : []),
             ...(referencePopulation === null ? ['Popolazione senza serie storica: stima LLM validata, non il valore moderno di mappa spacciato per storico.'] : []),
             ...(populationNearMap
@@ -1357,6 +1406,7 @@ export async function generateCountryInitialProfile(
 
     const profile: CountryInitialProfile = {
       version: 1, polityId: input.polityId, startDate: input.startDate, population,
+      ...(macro ? { openingPolicy: macro.id } : {}),
       economy,
       military,
       society,
@@ -1365,7 +1415,7 @@ export async function generateCountryInitialProfile(
       mapBaseline: fallback.mapBaseline,
       provenance,
     };
-    const accepted = ['economy', 'national-state', 'military-resources'].filter(s => !failed.includes(s));
+    const accepted = (macro ? ['national-state', 'military-resources'] : ['economy', 'national-state', 'military-resources']).filter(s => !failed.includes(s));
     if (resources) accepted.push('resources');
     console.info(`[CountryInitialProfile] ${input.polityId}@${input.startDate} source=${provenance.source} llm=[${accepted.join(',')}] fallback=[${failed.join(',')}]`);
     const validated = validateCountryInitialProfile(profile, input);

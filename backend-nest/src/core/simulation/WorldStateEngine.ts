@@ -4,6 +4,7 @@ import { baselineCapacity, coastalFromGeojson } from './NationCapacity';
 import { fiscalEffects } from './FiscalPolicy';
 import { MAX_JUMP_DAYS } from './calendar';
 import type { CountryInitialProfile } from './CountryInitialProfile';
+import { openingMacroPolicy } from './OpeningMacroPolicy';
 
 /**
  * Deterministic long-term state for World Story.
@@ -107,6 +108,12 @@ export interface WorldStateTick {
 
 const finiteNonNegative = (value: unknown): number =>
   Number.isFinite(Number(value)) ? Math.max(0, Number(value)) : 0;
+
+const productiveCapacity = (assets: Pick<NationalAccount, 'factories' | 'ports' | 'universities'>): number =>
+  assets.factories * 0.0018 + assets.ports * 0.001 + assets.universities * 0.0012;
+
+const worldProfileMacro = (profile: CountryInitialProfile | undefined, options: WorldStateOptions) =>
+  profile && profile.startDate === options.startDate ? openingMacroPolicy(profile) : null;
 
 /** Opzioni della lettura dei conti nazionali. */
 export interface WorldStateOptions {
@@ -249,11 +256,16 @@ export class WorldStateEngine {
       // full of objects cannot make an economy explode exponentially. Una
       // nazione che richiama riserve comprime la crescita civile: l'economia
       // di guerra sottrae manodopera e capitali ai settori produttivi.
-      const baseGrowth = Math.min(
-        0.065,
-        0.012 + account.factories * 0.0018 + account.ports * 0.001 + account.universities * 0.0012,
-      );
-      const warDrag = 1 - Math.min(0.45, account.mobilized * 0.035 + account.forces * 0.004);
+      const macro = worldProfileMacro(profile, options);
+      // Nell'economia calibrata la dotazione iniziale non è un bonus annuo
+      // ricorrente. Conta la variazione della capacità, anche se il livello
+      // assoluto era già sopra il vecchio tetto.
+      const baseGrowth = Math.min(0.065, macro && profile
+        ? macro.annualOutputGrowth + productiveCapacity(account) - productiveCapacity(profile.infrastructure)
+        : 0.012 + account.factories * 0.0018 + account.ports * 0.001 + account.universities * 0.0012);
+      const mobilizationLoad = macro && profile ? Math.max(0, account.mobilized - profile.mapBaseline.mobilized) : account.mobilized;
+      const forceLoadAboveOpening = macro && profile ? Math.max(0, account.forces - profile.military.formations) : account.forces;
+      const warDrag = 1 - Math.min(0.45, mobilizationLoad * 0.035 + forceLoadAboveOpening * 0.004);
       account.annualGrowthRate = Math.max(0, baseGrowth * warDrag + (fiscal?.growthDelta ?? 0));
       // I valori provinciali sono un indice di simulazione; entrate e uscite
       // usano invece una scala nominale comparabile (miliardi USD), così il
@@ -352,7 +364,8 @@ export class WorldStateEngine {
       // province economies. Compounding gives the same outcome whether a
       // year is advanced in one step or in weekly ticks (unchanged rates).
       region.gdp = oldGDP * Math.pow(1 + account.annualGrowthRate, yearFraction);
-      region.population = oldPopulation * Math.pow(1.008, yearFraction);
+      const macro = worldProfileMacro(options.initialProfiles?.[region.owner], options);
+      region.population = oldPopulation * Math.pow(1 + (macro?.annualPopulationGrowth ?? 0.008), yearFraction);
       // Readiness slowly decays without an explicit mobilisation order; do not
       // erase units, only their abstract military power.
       region.militaryPower = oldMilitary * Math.pow(0.9975, yearFraction);
