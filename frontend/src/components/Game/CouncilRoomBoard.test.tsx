@@ -290,3 +290,21 @@ describe('CouncilRoomBoard — Tavola del Consiglio', () => {
     expect(html).toContain('<details><summary>Evidenze del motore</summary>Cifre verificate</details>');
   });
 });
+
+describe('Tavola — una sola fonte per la posizione del ministro', () => {
+  it('la posizione del journal prevale su quella dedotta dalla seduta e su «In attesa»', () => {
+    const room = { ...roomWithProposal(), positions: { tesoro: { status: 'pending' as const, reason: 'Valuto i numeri.', revision: 1 } } };
+    const html = renderToStaticMarkup(<CouncilRoomBoard room={room}
+      journalPositions={{ tesoro: { status: 'support', label: 'Favorevole — proposta il 01/01/2000' } }} />);
+    const positions = section(html, 'POSIZIONI');
+    const tesoro = positions.match(/<li[^>]*data-seat="tesoro"[\s\S]*?<\/li>/)?.[0] ?? '';
+    expect(tesoro).toContain('data-status="support"');
+    expect(tesoro).toContain('data-source="journal"');
+    expect(tesoro).toContain('Favorevole — proposta il 01/01/2000');
+    expect(tesoro).not.toContain('Valuto i numeri.');
+    expect(tesoro).not.toContain('Non ha ancora dichiarato');
+    // Le altre sedie restano sulla propria fonte.
+    const lavori = positions.match(/<li[^>]*data-seat="lavori"[\s\S]*?<\/li>/)?.[0] ?? '';
+    expect(lavori).toContain('data-source="none"');
+  });
+});

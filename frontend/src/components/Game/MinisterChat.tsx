@@ -334,9 +334,8 @@ export function MinisterChat({
   // WS-MINISTER-UX-07 (C) — Lo screen reader legge la risposta **conclusa**, non
   // ogni token: la regione viva annuncia solo l'ultimo messaggio del ministro
   // quando lo streaming è finito. Il testo è quello reso (senza blocco tavola).
-  const lastCompletedReply = !streaming
-    ? [...messages].reverse().find(message => message.role === 'assistant' && message.content.trim())?.content ?? ''
-    : '';
+  const completedReplies = streaming ? 0
+    : messages.filter(message => message.role === 'assistant' && message.content.trim()).length;
 
   return (
     <div className="minister-chat" aria-label={`Dialogo con ${address.label}`}>
@@ -424,7 +423,7 @@ export function MinisterChat({
       {/* WS-MINISTER-UX-07 (C) — Annuncio accessibile della sola risposta
           conclusa: evita la vocalizzazione token per token durante lo stream. */}
       <p className="minister-live sr-only" role="status" aria-live="polite">
-        {lastCompletedReply ? parsePresentation(lastCompletedReply).text.slice(0, 600) : ''}
+        {completedReplies > 0 ? `Risposta ${completedReplies} conclusa: ${address.label}.` : ''}
       </p>
 
       {hasUnreadReply && (

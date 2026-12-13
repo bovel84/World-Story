@@ -53,3 +53,13 @@ describe('CouncilRoomView — attesa del ministro senza prosa', () => {
     expect(html).not.toContain('Tempo trascorso:');
   });
 });
+
+describe('CouncilRoomView — una risposta è una voce', () => {
+  it('la regione accessibile annuncia chi ha concluso, senza ripetere la prosa', () => {
+    const prose = 'Titolo: Rimborso. Effetto atteso: debito lordo a 1.248,14 mld.';
+    const withReply = { ...room(), messages: [{ id: 'm1', role: 'assistant' as const, kind: 'speech' as const, seat: 'tesoro' as const, content: prose }] };
+    const html = view({ room: withReply, busy: false, speaking: null });
+    expect(html.split('Effetto atteso: debito lordo').length - 1).toBe(1);
+    expect(html).toContain('Intervento 1 concluso: Ministro del Tesoro.');
+  });
+});

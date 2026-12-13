@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from 'react';
-import { councilOpenQuestions, councilMeasureValue, type CouncilPosition, type CouncilRoomState } from './councilRoom';
+import { councilBoardPosition, councilOpenQuestions, councilMeasureValue, type CouncilJournalPosition, type CouncilPosition, type CouncilRoomState } from './councilRoom';
 import { seatSpeaker } from './councilMeeting';
 import { formatDateNumeric } from '../../utils/format';
 import {
@@ -15,6 +15,8 @@ export interface CouncilRoomBoardProps {
   onExclude?: (label: string) => void;
   onPrepare?: () => void;
   onConvene?: (seat: CabinetSeat) => void;
+  /** Posizioni registrate dal server (journal delle proposte): prevalgono. */
+  journalPositions?: Partial<Record<CabinetSeat, CouncilJournalPosition>>;
   children?: ReactNode;
 }
 
@@ -88,7 +90,7 @@ function VerifiedFactCard({ fact }: { fact: VerifiedFact }) {
 
 /** One question and one live proposal; declarations remain attributed to their speakers. */
 export function CouncilRoomBoard({
-  room, busy = false, canPrepare = false, onConfirm, onExclude, onPrepare, onConvene, children,
+  room, busy = false, canPrepare = false, onConfirm, onExclude, onPrepare, onConvene, journalPositions, children,
 }: CouncilRoomBoardProps) {
   const prepareReasonId = useId();
   const proposal = activeProposal(room.sharedBoard);
@@ -274,18 +276,19 @@ export function CouncilRoomBoard({
         <h3>POSIZIONI</h3>
         <ul className="council-board-list">
           {room.participants.map(seat => {
-            const position = room.positions[seat];
-            const status = position?.status ?? 'pending';
-            const stale = position !== undefined && position.revision < room.sharedBoard.revision;
+            const position = councilBoardPosition(room, seat, journalPositions);
+            const status = position.status;
+            const revision = position.source === 'room' ? position.revision : undefined;
+            const stale = revision !== undefined && revision < room.sharedBoard.revision;
             return (
               <li key={seat} className="council-board-position" data-seat={seat} data-status={status}
-                data-revision={position?.revision} data-stale={stale}>
+                data-source={position.source} data-revision={revision} data-stale={stale}>
                 <span className="council-board-position-speaker">{seatSpeaker(seat)}</span>
                 <span className="council-board-position-status">{POSITION_LABEL[status]}</span>
-                <p className="council-board-position-reason">{position?.reason || 'Non ha ancora dichiarato una posizione.'}</p>
+                <p className="council-board-position-reason">{position.reason || 'Non ha ancora dichiarato una posizione.'}</p>
                 {stale ? (
                   <p className="council-board-position-stale">
-                    Da aggiornare: posizione riferita alla revisione {position.revision}; proposta alla revisione {room.sharedBoard.revision}.
+                    Da aggiornare: posizione riferita alla revisione {revision}; proposta alla revisione {room.sharedBoard.revision}.
                   </p>
                 ) : null}
               </li>

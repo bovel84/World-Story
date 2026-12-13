@@ -41,6 +41,28 @@ export interface CouncilPosition {
   reason: string;
   revision: number;
 }
+/**
+ * Prova del 13/12 — posizione registrata nel journal delle proposte (server).
+ * Quando c'è, è l'unica fonte: la Tavola non mostra una seconda posizione
+ * dedotta dalla conversazione per la stessa sedia.
+ */
+export interface CouncilJournalPosition { status: CouncilPosition['status']; label: string }
+export type CouncilBoardPosition =
+  | (CouncilPosition & { source: 'room' })
+  | { status: CouncilPosition['status']; reason: string; source: 'journal' }
+  | { status: 'pending'; reason: null; source: 'none' };
+
+/** La posizione mostrata in Tavola per una sedia: journal → seduta → nessuna. */
+export function councilBoardPosition(
+  room: CouncilRoomState, seat: CabinetSeat,
+  journal?: Partial<Record<CabinetSeat, CouncilJournalPosition>>,
+): CouncilBoardPosition {
+  const recorded = journal?.[seat];
+  if (recorded) return { status: recorded.status, reason: recorded.label, source: 'journal' };
+  const declared = room.positions[seat];
+  if (declared) return { ...declared, source: 'room' };
+  return { status: 'pending', reason: null, source: 'none' };
+}
 export interface CouncilAssessment { agreements: string[]; disagreements: string[] }
 export interface CouncilRoomState {
   id: string;

@@ -873,3 +873,56 @@ test.describe('La firma esatta non si perde quando lo schermo cambia', () => {
     await expect(opening.getByRole('button', { name: 'Approva la proposta', exact: true })).toBeDisabled();
   });
 });
+
+/**
+ * Prova del 13/12 — una risposta del ministro è UNA voce della seduta, e la
+ * posizione del Tesoro è la stessa nella scheda (journal) e nella Tavola.
+ * La lettura per tecnologie assistive conta come lettura: l'albero accessibile
+ * non deve ripetere la stessa prosa due volte.
+ */
+const TESORO_REPLY = [
+  'Titolo: Rimborso di 1,00 mld di titoli.',
+  'Problema: il debito vale 1.249,14 mld e gli interessi assorbono il 15% delle entrate.',
+  'Azione: rimborsare 1,00 mld al valore nominale dalla cassa disponibile, senza nuove emissioni.',
+  'Costo: 1,00 mld di cassa, che scende da 22,92 a 21,92 mld.',
+  'Effetto atteso: debito lordo a 1.248,14 mld e interessi annui più bassi sui titoli più cari.',
+  'Rischio: meno margine di cassa per spese impreviste nel trimestre.',
+].join('\n');
+
+for (const width of [390, 1280]) {
+  test.describe(`Seduta del Tesoro ${width} — una risposta, una posizione`, () => {
+    test.use({ viewport: { width, height: width === 390 ? 844 : 900 } });
+
+    test('la risposta compare una sola volta e la Tavola legge la posizione del journal', async ({ page }) => {
+      await openGovernmentWithProposal(page);
+      const rosterStance = page.locator('.government-roster-seat[data-seat="tesoro"] .government-roster-stance');
+      await expect(rosterStance).toHaveText('Favorevole — proposta il 01/01/1951');
+      await page.route('**/government/minister/tesoro/stream', route =>
+        route.fulfill({ status: 200, contentType: 'text/plain', body: TESORO_REPLY }));
+      await page.locator('.cabinet-pick[data-seat="tesoro"]').click();
+      const room = page.locator('.council-room');
+      await expect(room).toBeVisible();
+      const replies = room.locator('.council-room-message.assistant:not(.council-room-stream)');
+      await expect(replies.first()).toBeVisible({ timeout: 15_000 });
+      const before = await replies.count();
+      const compose = room.locator('.council-room-compose');
+      await compose.locator('textarea').fill('Quanto possiamo rimborsare senza toccare la spesa corrente?');
+      await compose.getByRole('button', { name: 'Invia', exact: true }).click();
+      await expect(replies).toHaveCount(before + 1, { timeout: 20_000 });
+      await expect(compose.locator('textarea')).toBeEnabled();
+
+      const needle = 'Effetto atteso: debito lordo a 1.248,14 mld';
+      const text = await page.locator('body').innerText();
+      expect(text.split(needle).length - 1).toBe(1);
+      const tree = await page.locator('body').ariaSnapshot();
+      expect(tree.split(needle).length - 1).toBe(1);
+
+      await page.locator('.council-room-board-toggle').click();
+      const position = page.locator('.council-board-position[data-seat="tesoro"]');
+      await expect(position).toHaveAttribute('data-status', 'support');
+      await expect(position.locator('.council-board-position-status')).toHaveText('Favorevole');
+      await expect(position).toContainText('Favorevole — proposta il 01/01/1951');
+      await expect(position).not.toContainText('Non ha ancora dichiarato');
+    });
+  });
+}
