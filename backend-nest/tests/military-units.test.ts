@@ -259,6 +259,8 @@ describe('MILITARY-UNITS — raiseFormation crea un reparto reale (P3)', () => {
     const after = armyOf(session, 'a1');
     const created = unitOf(session, result.unit.id);
     expect(result.unit.id).toBe('a1-unit-005');
+    expect(created.mapDeployment).toEqual({ regionId: result.regionId });
+    expect(units(session).filter((item: any) => item.mapDeployment).map((item: any) => item.id)).toEqual([created.id]);
     expect(created).toBeTruthy();
     expect(created.legacyDerived).toBe(false);
     expect(created.personnel).toBe(result.men);

@@ -158,7 +158,11 @@ describe('MILITARY P6 — persistent strategic movement', () => {
     const intents = s.captureMovementIntents(actions);
     s.reconcileAcceptedMoves(actions, [{ actionId: 'm', status: 'rejected' }], intents);
     expect(unit(s).movement).toBeUndefined();
-    const apply = () => s.reconcileAcceptedMoves(actions, [{ actionId: 'm', status: 'accepted' }], intents);
+    const explicit = [{ type: 'move_unit', regionId: R.a, targetRegionName: 'Bologna',
+      feature: { type: 'battalion', name: 'Divisione Aurora', id: chosen.id } }];
+    s.applyMapChanges(explicit, '1940-01-01', intents);
+    expect(s.pendingNationalNotes.join(' ')).not.toContain('Movimento non eseguito');
+    const apply = () => s.reconcileAcceptedMoves(actions, [{ actionId: 'm', status: 'accepted' }], intents, explicit);
     apply();
     expect(unit(s)).toMatchObject({ id: chosen.id, regionId: R.a, movement: { targetRegionId: R.c } });
     const paid = stock(s);

@@ -3676,8 +3676,18 @@ export class GameSession {
   }
 
   /** Applica i mapChanges di un evento (implementazione in WorldMutationService). */
-  private applyMapChanges(mapChanges: MapChange[] | undefined, movedDate = this.currentDate): RegionState[] {
-    return this.worldMutation.applyMapChanges(mapChanges, movedDate);
+  private applyMapChanges(mapChanges: MapChange[] | undefined, movedDate = this.currentDate,
+    intents: MovementIntent[] = []): RegionState[] {
+    // Persistent movements have a single executor. A model echo must not
+    // also move a legacy object or emit a contradictory legacy failure.
+    const changes = mapChanges?.filter(change => {
+      if (change.type !== 'move_unit' && change.type !== 'move_battalion') return true;
+      const feature = change.feature;
+      return !intents.some(intent => intent.persistent && (feature?.id
+        ? intent.unitId === feature.id
+        : !!feature?.name && normalizeName(intent.unitName) === normalizeName(feature.name)));
+    });
+    return this.worldMutation.applyMapChanges(changes, movedDate);
   }
 
   private captureMovementIntents(actions: PendingAction[]): MovementIntent[] {

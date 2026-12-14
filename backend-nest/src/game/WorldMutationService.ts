@@ -16,6 +16,7 @@ import { validateStrictMapChanges, validateStrictWorldChanges } from '../core/si
 import { exactMovementRegion, resolveMovementRegion, UNIT_TYPES, unitMatchesType, unitNameMatchesPrefix } from '../utils/movement-orders';
 import { constructionProgressPatch } from '../utils/construction-progress';
 import { normalizeName, type PolityResolver, type RegionResolver } from '../utils/name-resolver';
+import { polityNameAliases } from '../utils/country-facts';
 import { shortId } from '../utils/short-id';
 import type { MapChange, SimulationEvent } from '../prompts/types';
 import type { NationalEffect } from '../core/simulation/NationalEffects';
@@ -163,7 +164,7 @@ export class WorldMutationService {
     for (const region of changed) {
       if (!region.objects?.length) continue;
       for (const object of region.objects as any[]) {
-        if (!formationTypes.has(object.type)) continue;
+        if (!formationTypes.has(object.type) || object.metadata?.mapDeployment?.cityId) continue;
         const name = String(object.name || '');
         if (!/frontier|frontiera|di confine|confine|border/i.test(name)) continue;
         const direct = this.ctx.mentionedNpcPolityIds([name]).filter(id => id !== this.ctx.playerPolityId());
@@ -211,12 +212,27 @@ export class WorldMutationService {
       return feature.name.trim().slice(0, 160);
     };
 
+    // Only exact, unambiguous aliases. A former sovereign may have no
+    // controlled territory left, so the control-only resolver isn't sufficient.
+    const exactPolity = (token?: string) => {
+      if (!token || !normalizeName(token)) return undefined;
+      const ids = new Set<string>();
+      for (const region of this.ctx.regions().values()) {
+        ids.add(region.owner);
+        if (region.occupation) ids.add(region.occupation.sovereignId);
+      }
+      if (ids.has(token)) return token;
+      const needle = normalizeName(token);
+      const aliases = [...ids].filter(id => id && id !== 'neutral' && polityNameAliases(id)
+        .some(name => normalizeName(name) === needle));
+      return aliases.length === 1 ? aliases[0] : undefined;
+    };
     for (const change of mapChanges) {
       if (change.type === 'annex_polity') {
         // Never expand a regional change, a fuzzy name, or a proposed treaty.
         // Control of the whole country must already have been established.
-        const from = change.previousSovereignId;
-        const to = change.newOwner;
+        const from = exactPolity(change.previousSovereignId);
+        const to = exactPolity(change.newOwner);
         if (!from || !to || from === to || from === 'neutral' || to === 'neutral') continue;
         const provinces = [...this.ctx.regions().values()].filter(r => (r.occupation?.sovereignId ?? r.owner) === from);
         if (!provinces.length || provinces.some(r => !r.occupation || r.status !== 'occupied')
@@ -250,15 +266,16 @@ export class WorldMutationService {
       const cities = deploying && change.cityName ? (liveRegion.objects || []).filter(obj =>
         (obj.type === 'city' || obj.type === 'capital') && normalizeName(obj.name || '') === normalizeName(change.cityName!)) : [];
       const city = cities[0];
-      if (deploying && change.cityName && (cities.length !== 1 || !city.id
-        || !Number.isFinite(city.lat) || !Number.isFinite(city.lng) || Math.abs(city.lat) > 90 || Math.abs(city.lng) > 180)) continue;
-      const mapDeployment = { regionId: liveRegion.id, ...(city ? { cityId: city.id } : {}) };
+      const invalidCity = deploying && change.cityName && (cities.length !== 1 || !city.id
+        || !Number.isFinite(city.lat) || !Number.isFinite(city.lng) || Math.abs(city.lat) > 90 || Math.abs(city.lng) > 180);
+      if (invalidCity && change.type !== 'complete_mobilization') continue;
+      const mapDeployment = { regionId: liveRegion.id, ...(city && !invalidCity ? { cityId: city.id } : {}) };
       let mutated = false;
 
       switch (change.type) {
         case 'transfer': {
           if (change.territorialEffect) {
-            const to = change.newOwner;
+            const to = exactPolity(change.newOwner);
             if (!to || to === 'neutral' || liveRegion.status === 'destroyed') break;
             const prior = liveRegion.occupation;
             const before = liveRegion.owner;
@@ -482,8 +499,9 @@ export class WorldMutationService {
             object.type === 'mobilization'
             && ((feature.id && object.id === feature.id) || normalizeName(object.name) === normalizeName(name))
             && (!object.metadata?.plannedType || object.metadata.plannedType === feature.type));
-          const center = city || this.ctx.geometry.regionCenter(liveRegion);
-          if (!center) break;
+          if (invalidCity && mobilizationIndex < 0) break;
+          const center = invalidCity ? liveRegion.objects[mobilizationIndex] : city || this.ctx.geometry.regionCenter(liveRegion);
+          if (!center || !Number.isFinite(center.lat) || !Number.isFinite(center.lng)) break;
           if (mobilizationIndex >= 0) {
             const mobilization = liveRegion.objects[mobilizationIndex];
             liveRegion.objects[mobilizationIndex] = {

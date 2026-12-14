@@ -180,6 +180,17 @@ describe('Этап 4: персистентность map features', () => {
       .toMatchObject({ owner: 'POL', color: original, status: 'active', occupation: null });
   });
 
+  it('recognizes full political names but never fuzzy prefixes in territorial effects', () => {
+    const { session } = createGame();
+    const id = WORLD_ID + '_POL';
+    const occupy = { type: 'transfer', territorialEffect: 'occupy', regionId: id };
+    expect(session.applyMapChanges([{ ...occupy, newOwner: 'Ital' }])).toEqual([]);
+    session.applyMapChanges([{ ...occupy, newOwner: 'Italia' }]);
+    expect(session.getRegion(id).owner).toBe('ITA');
+    session.applyMapChanges([{ type: 'annex_polity', previousSovereignId: 'Polonia', newOwner: 'Italia' }]);
+    expect(session.getRegion(id).occupation).toBeFalsy();
+  });
+
   it('annexation at unchanged control emits a patch; whole country only on explicit validated transfer', () => {
     const { session } = createGame();
     const pol = WORLD_ID + '_POL', ita = WORLD_ID + '_ITA';

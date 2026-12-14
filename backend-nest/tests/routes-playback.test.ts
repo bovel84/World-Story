@@ -138,6 +138,23 @@ afterAll(() => {
 });
 
 describe('Rotte HTTP del playback scaglionato (§9.3)', () => {
+  it('GET partita: annessione senza cambio di controllore sostituisce la bandiera dello scenario', async () => {
+    const { gameId, session, ready } = getSessionRegistry().createSession(WORLD_ID, 'Presidente', WORLD_ID + '_DEU');
+    await ready;
+    const id = WORLD_ID + '_POL';
+    const getRegion = async () => (await callRoute('GET', '/games/' + gameId)).body.world.regions.find((p: any) => p.id === id);
+    session.applyMapChanges([{ type: 'transfer', territorialEffect: 'occupy', regionId: id, newOwner: 'DEU' }]);
+    session.syncRegionsToDB();
+    const occupied = await getRegion();
+    expect(occupied).toMatchObject({ owner: 'DEU', flag: 'POL', occupation: { sovereignId: 'POL' } });
+    // The ruler's label, never the occupied province's name ("Польша").
+    expect(occupied.occupation.sovereignName).toBeTruthy();
+    expect(occupied.occupation.sovereignName).not.toBe('Польша');
+    session.applyMapChanges([{ type: 'annex_polity', previousSovereignId: 'POL', newOwner: 'DEU' }]);
+    session.syncRegionsToDB();
+    expect(await getRegion()).toMatchObject({ owner: 'DEU', flag: 'DEU', occupation: null });
+  });
+
   it('una polity multi-provincia senza voce nel registro ha un nome leggibile senza riscrivere il mondo', async () => {
     const sample = 'routes93_polity_name';
     worldRepository.createWithRegions({ id: sample, name: 'Mappa storica', startDate: '1936-01-01' }, [

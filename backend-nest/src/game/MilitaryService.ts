@@ -702,6 +702,7 @@ export class MilitaryService {
           readiness: 0,
           status,
           regionId: placed?.regionId ?? targetArmy.regionId,
+          ...(placed?.regionId ? { mapDeployment: { regionId: placed.regionId } } : {}),
           regionName: placed?.regionName ?? targetArmy.regionName,
           updatedDate: this.ctx.currentDate(),
           legacyDerived: false,

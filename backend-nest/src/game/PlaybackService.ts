@@ -233,7 +233,7 @@ export class PlaybackService {
     // Effetti mappa dell’evento: solo ora la proposta diventa applicata.
     const changedRegions = this.ctx.applyFrontierPlacements(
       event,
-      this.ctx.applyMapChanges(event.mapChanges, event.date),
+      this.ctx.applyMapChanges(event.mapChanges, event.date, state.movementIntents),
     ).map(region => ({
       id: region.id,
       owner: region.owner,

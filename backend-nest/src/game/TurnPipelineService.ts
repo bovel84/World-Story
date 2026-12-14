@@ -335,7 +335,7 @@ export class TurnPipelineService {
         }
         const changedRegions = this.ctx.applyFrontierPlacements(
           canonicalEvent,
-          this.ctx.applyMapChanges(canonicalEvent.mapChanges, canonicalEvent.date),
+          this.ctx.applyMapChanges(canonicalEvent.mapChanges, canonicalEvent.date, movementIntents),
           actions.map(item => item.text),
         ).map(region => ({
           id: region.id,
