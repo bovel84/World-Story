@@ -8,7 +8,7 @@ describe('TemplateSelector accessibility contract', () => {
   it('uses a native button to open each scenario and labels icon-only actions', () => {
     const source = fs.readFileSync(selectorComponent, 'utf8');
 
-    expect(source).toContain('<article key={template.id} className="template-card">');
+    expect(source).toContain("<article key={template.id} className={`template-card${template.archived ? ' archived' : ''}`}>");
     expect(source).toContain('className="template-card-select"');
     expect(source).toContain('aria-label={`Apri scenario ${template.name}`}');
     expect(source).toContain('aria-label={`Modifica preset ${template.name}`}');
