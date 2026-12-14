@@ -164,6 +164,7 @@ router.get('/:id', (req, res) => {
   const gameRegions = game.world.regions.map((region: any) => ({
     ...region,
     ...(dynamicRegions.get(region.id) || {}),
+    initialOwner: region.owner,
   }));
   const ownerRegionCounts = new Map<string, number>();
   const ownerRegionNames = new Map<string, string[]>();
@@ -252,7 +253,8 @@ router.get('/:id', (req, res) => {
         gdp: r.gdp,
         militaryPower: r.militaryPower,
         geojson: r.geojson,
-        flag: r.flag,
+        occupation: r.occupation ?? null,
+        flag: (r.occupation?.sovereignId ?? r.owner) === r.initialOwner ? r.flag : (r.occupation?.sovereignId ?? r.owner),
         // Nei mondi provinciali r.name è la provincia: usa il nome nazionale.
         // Su un mondo con provenienza storica verificata vince il nome
         // autorevole dell'owner corrente (canonico o dinamico reale), così il

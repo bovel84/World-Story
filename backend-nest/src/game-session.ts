@@ -149,6 +149,7 @@ import type { RelationshipType } from './core/RelationshipMatrix';
 import type { SSEEventType } from './sse';
 
 export interface RegionState {
+  occupation?: { sovereignId: string; sovereignColor: string; previousStatus?: 'independent' } | null;
   id: string;
   name: string;
   color: string;
@@ -259,6 +260,7 @@ export interface PausedRunState {
   /** Delta mappa cumulativo dei checkpoint applicati (per turn_complete). */
   changedRegions: Array<{
     id: string; owner: string; color: string; name: string;
+    occupation?: RegionState['occupation']; status?: RegionState['status'];
     population: number; gdp: number; militaryPower: number; objects: any[];
   }>;
   /** Payload di chiusura della risposta LLM, applicato solo a fine salto. */
@@ -2260,7 +2262,7 @@ export class GameSession {
       results: () => this.results,
       gameController: this.gameController,
       relationship: (from, to) => this.diplomacy.matrix().get(from, to),
-      transferRegion: (region, owner, color) => this.transferRegion(region, owner, color),
+      transferRegion: (region, owner, color) => this.transferRegion(region, owner, color, 'occupy'),
       seed: () => this.id,
       degradeRelationship: (from, to) => this.diplomacy.matrix().degrade(from, to),
       // MILITARY-UNITS PR2: quando la coppia e' gia' un fronte con reparti la
@@ -2317,7 +2319,7 @@ export class GameSession {
       operationalObjects: () => this.operationalStoreFor(),
       regions: () => this.regions,
       relationship: (from, to) => this.diplomacy.matrix().get(from, to),
-      transferRegion: (region, owner, color) => this.transferRegion(region, owner, color),
+      transferRegion: (region, owner, color) => this.transferRegion(region, owner, color, 'occupy'),
       regionColorOf: polityId => this.buildResolvers().polities.colorOf(polityId),
       resourceStock: polityId => this.resourceStock(polityId),
       saveResourceStock: (polityId, stock) => this.saveResourceStock(polityId, stock),
@@ -2458,7 +2460,7 @@ export class GameSession {
       playerPolityId: () => this.playerPolityId,
       buildResolvers: () => this.buildResolvers(),
       worldStateOptions: () => this.worldStateOptions(),
-      transferRegion: (region, newOwner, explicitColor) => this.transferRegion(region, newOwner, explicitColor),
+      transferRegion: (region, newOwner, explicitColor, effect) => this.transferRegion(region, newOwner, explicitColor, effect),
       geometry: {
         frontierPosition: (region, target) => this.geometry.frontierPosition(region, target),
         regionCenter: region => this.geometry.regionCenter(region),
@@ -3629,7 +3631,25 @@ export class GameSession {
    * deriva uno stabile dall'id. Un `newColor` sbagliato proposto dal modello non
    * può lasciare una provincia occupata del colore del vecchio sovrano.
    */
-  private transferRegion(region: RegionState, newOwner: string, explicitColor?: string): void {
+  private transferRegion(region: RegionState, newOwner: string, explicitColor?: string, effect?: MapChange['territorialEffect']): void {
+    const prior = region.occupation;
+    // Duplicate reports of control (including worldChanges) cannot ratify an annexation.
+    if (newOwner === region.owner && effect !== 'annex') return;
+    if (effect === 'liberate' && prior?.sovereignId !== newOwner) return;
+    if (effect === 'occupy' && prior?.sovereignId !== newOwner && region.owner !== 'neutral') {
+      region.occupation = prior ?? { sovereignId: region.owner, sovereignColor: region.color,
+        ...(region.status === 'independent' ? { previousStatus: 'independent' as const } : {}) };
+      region.status = 'occupied';
+    } else if (prior) {
+      region.occupation = null;
+      region.status = effect === 'annex' ? 'active' : prior.previousStatus || 'active';
+      if (newOwner === region.owner) return;
+      if (newOwner === prior.sovereignId) {
+        region.owner = newOwner;
+        region.color = prior.sovereignColor;
+        return;
+      }
+    }
     const canonical = this.polityColor(newOwner, region.id);
     const explicit = explicitColor ? normalizeHexColor(explicitColor) || undefined : undefined;
     region.owner = newOwner;
@@ -3856,6 +3876,8 @@ export class GameSession {
       militaryPower: region.militaryPower,
       owner: region.owner,
       color: region.color,
+      status: region.status,
+      occupation: region.occupation ?? null,
       // Этап 4: маркеры на карте (столицы/батальоны) — передаём всегда,
       // иначе updateRegionsBatch их не сохранял и объекты терялись при рестарте
       objects: region.objects || [],

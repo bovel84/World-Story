@@ -236,6 +236,7 @@ export class PlaybackService {
     ).map(region => ({
       id: region.id,
       owner: region.owner,
+      status: region.status, occupation: region.occupation ?? null,
       color: region.color,
       name: region.name,
       population: region.population,
@@ -696,6 +697,7 @@ export class PlaybackService {
       for (const region of this.ctx.reconcileAcceptedMoves(reconciliationActions, completion.actionOutcomes || [], state.movementIntents || [], state.movementChanges || [], finalDate)) {
         const snapshot = {
           id: region.id, owner: region.owner, color: region.color, name: region.name,
+        status: region.status, occupation: region.occupation ?? null,
           population: region.population, gdp: region.gdp, militaryPower: region.militaryPower,
           objects: region.objects,
         };

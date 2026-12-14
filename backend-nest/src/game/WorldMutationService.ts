@@ -29,7 +29,7 @@ export interface WorldMutationContext {
   playerPolityId(): string;
   buildResolvers(): { regions: RegionResolver; polities: PolityResolver };
   worldStateOptions(): { modernFacts: boolean; startDate: string; taxRateByPolity?: Record<string, number> };
-  transferRegion(region: RegionState, newOwner: string, explicitColor?: string): void;
+  transferRegion(region: RegionState, newOwner: string, explicitColor?: string, effect?: MapChange['territorialEffect']): void;
   geometry: {
     frontierPosition(region: RegionState, targetPolityId: string): GeoPoint | null;
     regionCenter(region: RegionState): GeoPoint | null;
@@ -212,6 +212,24 @@ export class WorldMutationService {
     };
 
     for (const change of mapChanges) {
+      if (change.type === 'annex_polity') {
+        // Never expand a regional change, a fuzzy name, or a proposed treaty.
+        // Control of the whole country must already have been established.
+        const from = change.previousSovereignId;
+        const to = change.newOwner;
+        if (!from || !to || from === to || from === 'neutral' || to === 'neutral') continue;
+        const provinces = [...this.ctx.regions().values()].filter(r => (r.occupation?.sovereignId ?? r.owner) === from);
+        if (!provinces.length || provinces.some(r => !r.occupation || r.status !== 'occupied')
+          || !provinces.some(r => r.owner === to)) continue;
+        const color = resolvers.polities.colorOf(to) || provinces.find(r => r.owner === to)!.color;
+        // A third party's temporary control survives the treaty.
+        for (const province of provinces) {
+          if (province.owner === to) this.ctx.transferRegion(province, to, color, 'annex');
+          else province.occupation = { sovereignId: to, sovereignColor: color };
+          changed.set(province.id, province);
+        }
+        continue;
+      }
       const regionKey = change.regionId || change.regionName;
       // Movement/removal can locate a unique unit even with an omitted or stale origin.
       if (change.type === 'move_unit' || change.type === 'move_battalion' || change.type === 'remove_unit') {
@@ -220,7 +238,7 @@ export class WorldMutationService {
       }
       // Oggetti e opere richiedono destinazioni reali. Mai interpretare
       // "random"/"coastal" come una provincia e collocare il marker a caso.
-      const liveRegion = objectChangeTypes.has(change.type)
+      const liveRegion = change.territorialEffect || objectChangeTypes.has(change.type)
         ? exactRegion(regionKey)
         : this.ctx.geometry.resolveRegionFlexible(regionKey, resolvers.regions);
       if (!liveRegion) {
@@ -239,6 +257,20 @@ export class WorldMutationService {
 
       switch (change.type) {
         case 'transfer': {
+          if (change.territorialEffect) {
+            const to = change.newOwner;
+            if (!to || to === 'neutral' || liveRegion.status === 'destroyed') break;
+            const prior = liveRegion.occupation;
+            const before = liveRegion.owner;
+            const restoration = prior?.sovereignId === to;
+            if (change.territorialEffect === 'liberate' && !restoration) break;
+            if (change.territorialEffect === 'annex' && (!prior || before !== to)) break;
+            if (!restoration && ![...this.ctx.regions().values()].some(r => r.owner === to)) break;
+            this.ctx.transferRegion(liveRegion, to, resolvers.polities.colorOf(to), change.territorialEffect);
+            mutated = before !== liveRegion.owner || prior !== liveRegion.occupation;
+            if (before !== liveRegion.owner) conquestAttrition(liveRegion, before, liveRegion.owner);
+            break;
+          }
           const ownerResolution = resolvers.polities.resolve(change.newOwner);
           if (!ownerResolution) break;
           const previous = `${liveRegion.owner}:${liveRegion.color}`;
@@ -282,6 +314,10 @@ export class WorldMutationService {
         }
         case 'delete': {
           mutated = liveRegion.owner !== 'neutral' || liveRegion.color !== '#888888';
+          if (liveRegion.occupation) {
+            liveRegion.occupation = null;
+            liveRegion.status = 'active';
+          }
           liveRegion.owner = 'neutral';
           liveRegion.color = '#888888';
           break;

@@ -1229,6 +1229,11 @@ export function initDatabase() {
     )
   `);
 
+  // Nullable for pre-occupation games; keep the authored world immutable.
+  const gameRegionColumns = new Set((db.prepare('PRAGMA table_info(game_regions)').all() as { name: string }[]).map(row => row.name));
+  if (!gameRegionColumns.has('occupation')) db.exec('ALTER TABLE game_regions ADD COLUMN occupation TEXT');
+  if (!gameRegionColumns.has('region_status')) db.exec('ALTER TABLE game_regions ADD COLUMN region_status TEXT');
+
   // Relazioni diplomatiche di una singola partita. Le relazioni del world
   // restano il baseline del preset e non possono essere mutate da un game.
   db.exec(`

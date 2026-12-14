@@ -98,7 +98,8 @@ function regionStatesFromDb(worldId: string, gameId: string): [string, any][] {
       objects: state?.objects || r.objects || [],
       svgPath: r.svgPath,
       borders: r.borders || [],
-      status: r.status || 'active',
+      status: state?.status || r.status || 'active',
+      ...(state?.occupation ? { occupation: state.occupation } : {}),
       coastal: r.coastal,
     }];
   });

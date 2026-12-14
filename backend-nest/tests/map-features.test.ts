@@ -158,6 +158,51 @@ describe('Этап 4: персистентность map features', () => {
     expect(JSON.stringify(session.getRegion(`${WORLD_ID}_DEU`).objects)).toBe(before);
   });
 
+  it('occupation survives cold restore and a second occupier; liberation restores the original sovereign', () => {
+    const { gameId, session } = createGame();
+    const id = WORLD_ID + '_POL';
+    const original = session.getRegion(id).color;
+    const occupy = { type: 'transfer', regionId: id, territorialEffect: 'occupy', newOwner: 'DEU' };
+    session.applyMapChanges([occupy]);
+    expect(session.applyMapChanges([occupy])).toHaveLength(0);
+    session.applyMapChanges([{ ...occupy, newOwner: 'ITA' }]);
+    session.syncRegionsToDB();
+    initSessionRegistry(stubProvider);
+    getSessionRegistry().reloadActiveSessions();
+    const restored = getSessionRegistry().getSession(gameId);
+    expect(restored.getRegion(id)).toMatchObject({ owner: 'ITA', status: 'occupied',
+      occupation: { sovereignId: 'POL', sovereignColor: original } });
+    restored.applyMapChanges([{ ...occupy, territorialEffect: 'liberate' }]);
+    expect(restored.getRegion(id).owner).toBe('ITA');
+    restored.applyMapChanges([{ ...occupy, territorialEffect: 'liberate', newOwner: 'POL' }]);
+    restored.syncRegionsToDB();
+    expect(gameRepository.getGameRegions(gameId).find((r: any) => r.id === id))
+      .toMatchObject({ owner: 'POL', color: original, status: 'active', occupation: null });
+  });
+
+  it('annexation at unchanged control emits a patch; whole country only on explicit validated transfer', () => {
+    const { session } = createGame();
+    const pol = WORLD_ID + '_POL', ita = WORLD_ID + '_ITA';
+    const occupy = { type: 'transfer', regionId: pol, territorialEffect: 'occupy', newOwner: 'DEU' };
+    const annex = { type: 'annex_polity', previousSovereignId: 'POL', newOwner: 'DEU' };
+    expect(session.applyMapChanges([annex])).toEqual([]);
+    session.applyMapChanges([occupy]);
+    expect(session.applyMapChanges([{ ...occupy, territorialEffect: 'annex' }])).toHaveLength(1);
+    expect(session.getRegion(pol).occupation).toBeFalsy();
+    const { session: second } = createGame();
+    second.applyMapChanges([{ type: 'transfer', regionId: ita, newOwner: 'POL' }, occupy]);
+    expect(second.applyMapChanges([annex])).toEqual([]);
+    expect(second.getRegion(pol).occupation.sovereignId).toBe('POL');
+    second.applyMapChanges([{ ...occupy, regionId: ita }]);
+    expect(second.applyMapChanges([{ ...annex, newOwner: '???' }])).toEqual([]);
+    expect(second.applyMapChanges([annex])).toHaveLength(2);
+    for (const id of [pol, ita]) {
+      expect(second.getRegion(id).owner).toBe('DEU');
+      expect(second.getRegion(id).occupation).toBeFalsy();
+    }
+    expect(second.applyMapChanges([annex])).toEqual([]);
+  });
+
   it('objects переживают «рестарт»: sync → новая registry → reloadActiveSessions', async () => {
     const { gameId, session } = createGame();
 

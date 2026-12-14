@@ -292,6 +292,7 @@ export class TurnPipelineService {
       // da pubblicare insieme al checkpoint durevole.
       const checkpointChanges = new Map<string, {
         id: string; owner: string; color: string; name: string;
+        status: RegionState['status']; occupation: RegionState['occupation'];
         population: number; gdp: number; militaryPower: number; objects: any[];
       }>();
       let consumedEvents = 0;
@@ -338,6 +339,7 @@ export class TurnPipelineService {
         ).map(region => ({
           id: region.id,
           owner: region.owner,
+          status: region.status, occupation: region.occupation ?? null,
           color: region.color,
           name: region.name,
           population: region.population,
@@ -489,6 +491,7 @@ export class TurnPipelineService {
         for (const region of reconciled) {
           checkpointChanges.set(region.id, {
             id: region.id, owner: region.owner, color: region.color, name: region.name,
+            status: region.status, occupation: region.occupation ?? null,
             population: region.population, gdp: region.gdp, militaryPower: region.militaryPower,
             objects: region.objects,
           });
