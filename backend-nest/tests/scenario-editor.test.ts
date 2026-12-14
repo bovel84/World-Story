@@ -79,12 +79,18 @@ function readFixtureFile(name: string): Buffer {
 
 beforeAll(async () => {
   process.env.OPEN_PAX_DB_PATH = TEST_DB;
-  await import('../src/database');
+  process.env.WORLD_STORY_SCENARIO_ARCHIVE = `${TEST_DB}.scenario-revisions`;
+  // Lo Studio pubblica revisioni registrate in SQLite: il server inizializza
+  // sempre lo schema all'avvio, il test fa lo stesso.
+  (await import('../src/database')).initDatabase();
   ({ presetsRouter } = await import('../src/routes/presets.routes'));
 });
 
 afterAll(() => {
-  try { fs.rmSync(TEST_DB, { force: true }); } catch { /* best effort */ }
+  try {
+    fs.rmSync(TEST_DB, { force: true });
+    fs.rmSync(`${TEST_DB}.scenario-revisions`, { recursive: true, force: true });
+  } catch { /* best effort */ }
 });
 
 describe('M01 µ4 — GET /templates/:id/scenario (rapporto per l’editor)', () => {
@@ -128,13 +134,14 @@ describe('M01 µ4 — import strict: nessuna importazione con dati bloccanti (MA
     const { statusCode, payload } = await callRoute('POST', '/templates/import?overwrite=1', zip.toBuffer());
     expect(statusCode).toBe(201);
     expect(payload.template.id).toBe('import_ok_m01');
-    // il catalogo è arrivato su disco
-    expect(fs.existsSync(path.join(process.cwd(), 'data', 'presets', 'import_ok_m01', 'simulation', 'recipes.json'))).toBe(true);
-    const { report } = await import('../src/scenario/loader').then(m => m.loadSimulationCatalog(
-      path.join(process.cwd(), 'data', 'presets', 'import_ok_m01')));
+    // Studio: il catalogo è nella revisione pubblicata, non fra i preset distribuiti.
+    const { resolveCatalogPackage } = await import('../src/scenario/package-binding');
+    const published = resolveCatalogPackage('import_ok_m01')!;
+    expect(published.revisionId).toBeTruthy();
+    expect(fs.existsSync(path.join(published.directory, 'simulation', 'recipes.json'))).toBe(true);
+    expect(fs.existsSync(path.join(process.cwd(), 'data', 'presets', 'import_ok_m01'))).toBe(false);
+    const { report } = await import('../src/scenario/loader').then(m => m.loadSimulationCatalog(published.directory));
     expect(report.ok).toBe(true);
-    // pulizia
-    fs.rmSync(path.join(process.cwd(), 'data', 'presets', 'import_ok_m01'), { recursive: true, force: true });
   });
 
   it('zip con catalogo ROTTO → 400 con percorso e motivo, NIENTE scrittura su disco', async () => {

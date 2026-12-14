@@ -81,6 +81,11 @@ export interface PresetPackage {
   map_base?: NativeMapId;
   /** Registro storico richiesto dal preset. Il nome è fisso nel pacchetto. */
   map_identity?: 'map-identity.json';
+  /**
+   * Studio scenari: `alternative` dichiara esplicitamente una variante senza
+   * la proiezione storica del preset originale (nessun registro richiesto).
+   */
+  identity_variant?: 'alternative';
   has_custom_map: boolean;
   flags: string[];
   author?: string;
@@ -200,6 +205,12 @@ export function validatePresetJson(raw: any, context = 'preset.json'): Omit<Pres
   if (raw.map_identity !== undefined && raw.map_identity !== 'map-identity.json') {
     throw new Error(`${context}: map_identity deve essere "map-identity.json"`);
   }
+  if (raw.identity_variant !== undefined && raw.identity_variant !== 'alternative') {
+    throw new Error(`${context}: identity_variant ammette solo "alternative"`);
+  }
+  if (raw.identity_variant === 'alternative' && raw.map_identity !== undefined) {
+    throw new Error(`${context}: una variante alternativa non può dichiarare il registro storico`);
+  }
   return {
     id: raw.id,
     name: raw.name,
@@ -216,6 +227,7 @@ export function validatePresetJson(raw: any, context = 'preset.json'): Omit<Pres
     map_grouping: normalizeMapGrouping(grouping),
     map_base: normalizeMapBase(mapBase),
     ...(raw.map_identity ? { map_identity: 'map-identity.json' as const } : {}),
+    ...(raw.identity_variant === 'alternative' ? { identity_variant: 'alternative' as const } : {}),
     author: typeof raw.author === 'string' ? raw.author : undefined,
     version: typeof raw.version === 'string' ? raw.version : undefined,
   };
@@ -322,11 +334,11 @@ export function loadPresetMap(id: string, directory?: string): any | null {
 }
 
 /** Абсолютный путь к файлу флага пресета (для отдачи через sendFile). */
-export function getPresetFlagPath(id: string, filename: string): string | null {
+export function getPresetFlagPath(id: string, filename: string, directory?: string): string | null {
   if (!PRESET_ID_RE.test(id)) return null;
   // Защита от traversal: имя файла без каталогов
   const safe = path.basename(filename);
   if (!/^[A-Za-z0-9_-]+\.(svg|png)$/i.test(safe)) return null;
-  const p = path.join(PRESETS_DIR, id, 'flags', safe);
+  const p = path.join(directory ?? path.join(PRESETS_DIR, id), 'flags', safe);
   return fs.existsSync(p) ? p : null;
 }

@@ -10,6 +10,7 @@ import { countryRepository } from '../repositories/country.repository';
 import { listPlayablePresets } from '../utils/preset-loader';
 import { boundScenarioPreset, resolveCatalogPackage } from '../scenario/package-binding';
 import { listScenarioPublications } from '../scenario/revision-store';
+import { studioPublicationState } from '../scenario/studio-publication';
 import { curatedPolityCodes } from '../utils/map-polities';
 import { buildScenarioMapPlan, requiresScenarioIdentity, ScenarioMapIdentityError } from '../scenario/identity';
 
@@ -39,7 +40,7 @@ templatesRouter.get('/', (req, res) => {
       has_rules: !!p.simulation_rules,
       has_map: p.has_custom_map,
       flags_count: p.flags.length,
-      ...(studio ? { archived: entry?.archived ?? false, canRestoreOriginal: Boolean(entry?.baselineRevisionId), activeRevisionId: entry?.activeRevisionId ?? null } : {}),
+      ...(studio ? studioPublicationState(id) : {}),
         }];
       } catch (e) {
         console.warn('[Templates] Revisione non leggibile', id, e);

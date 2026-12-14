@@ -115,8 +115,10 @@ export class ScenarioMapIdentityError extends Error {
 
 /** Il preset distribuito richiede il pacchetto storico anche se i dati del
  * deployment sono rimasti alla versione precedente. */
-export function requiresScenarioIdentity(preset: Pick<PresetPackage, 'id' | 'map_identity'>): boolean {
-  return preset.id === 'millennium_dawn' || preset.map_identity === 'map-identity.json';
+export function requiresScenarioIdentity(preset: Pick<PresetPackage, 'id' | 'map_identity'> & { identity_variant?: string }): boolean {
+  if (preset.map_identity === 'map-identity.json') return true;
+  // Solo una variante dichiarata esplicitamente nello Studio rinuncia al registro.
+  return preset.id === 'millennium_dawn' && preset.identity_variant !== 'alternative';
 }
 
 /** Percorso convenzionale del registro, dentro il pacchetto del preset. */
