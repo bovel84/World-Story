@@ -22,3 +22,11 @@ Ramo feat/mappa-controllo, base eef381a. Nessuna pubblicazione. Tutte le prove u
 - Un eco testuale di `move_unit` su un reparto persistente non produce più «Movimento non eseguito» accanto alla marcia reale: il movimento persistente ha un solo esecutore. Test in military-p6.
 - La lettura pubblica espone `occupation.sovereignName` con la stessa fonte dei nomi politici, e la bandiera torna quella dello scenario quando il sovrano occupato coincide con l'apertura; dopo l'annessione la bandiera segue il nuovo proprietario. Test in routes-playback.
 - Verifica mirata dopo le correzioni: 154 backend, 246 frontend, TypeScript e typecheck dei test puliti, 17 browser mock (incluse occupazione/liberazione/annessione a 390 e 1280 px e rewind).
+
+## Seconda revisione (d5b53ed)
+
+- `mapDeployment` segue il `regionId` finale del reparto, non solo il piazzamento legacy: un reparto con una regione è sempre proiettato, anche senza `addArmyObject`.
+- Gli alias politici esatti includono codice, nome del registro, nome italiano curato e alias canonici del mondo verificato: un'annessione nominata «Poland» o «Repubblica di Polonia» risolve, mentre un prefisso come «Ital» resta rifiutato. Il test di annessione usa il nome del registro, non quello italiano.
+- Aggiunto il verso opposto del filtro: l'eco di movimento di un reparto persistente viene scartato, ma l'eco di un oggetto legacy diverso arriva ancora al servizio di mutazione.
+- Il `transfer` legacy senza effetto territoriale mantiene di proposito il resolver tollerante (compatibilità con i salvataggi e con i mondi esistenti); solo gli effetti territoriali espliciti e `annex_polity` richiedono alias esatti. Resta un'incoerenza dichiarata, non una regressione.
+- Verifica: 155 test backend mirati, entrambi i typecheck puliti. Suite backend completa: 4243/4243 in 346 file. Browser reale di controllo: 1/1 a 390 e 1280 px.

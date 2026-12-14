@@ -187,7 +187,8 @@ describe('Этап 4: персистентность map features', () => {
     expect(session.applyMapChanges([{ ...occupy, newOwner: 'Ital' }])).toEqual([]);
     session.applyMapChanges([{ ...occupy, newOwner: 'Italia' }]);
     expect(session.getRegion(id).owner).toBe('ITA');
-    session.applyMapChanges([{ type: 'annex_polity', previousSovereignId: 'Polonia', newOwner: 'Italia' }]);
+    // Registry name, not only the curated Italian one: the alias must resolve.
+    session.applyMapChanges([{ type: 'annex_polity', previousSovereignId: 'Poland', newOwner: 'Italia' }]);
     expect(session.getRegion(id).occupation).toBeFalsy();
   });
 

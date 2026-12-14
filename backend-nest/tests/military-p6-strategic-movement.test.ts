@@ -147,6 +147,26 @@ describe('MILITARY P6 — persistent strategic movement', () => {
     expect(transfer(session, R.b).unit.movement.daysPerHop).toBe(12);
   });
 
+  it('un eco su un oggetto legacy non viene scartato quando esiste un intent persistente', () => {
+    const { session } = createGame();
+    const s = session as any;
+    setTech(s, []);
+    const chosen = unit(s);
+    store(s).saveUnits(units(s).map(item => item.id === chosen.id ? { ...item, name: 'Divisione Aurora' } : item));
+    const actions = [{ id: 'm', text: 'Sposta Divisione Aurora verso Bologna' }];
+    const intents = s.captureMovementIntents(actions);
+    expect(intents.some((intent: any) => intent.persistent)).toBe(true);
+    // The persistent unit's own echo is filtered: no legacy failure note.
+    s.applyMapChanges([{ type: 'move_unit', regionId: R.a, targetRegionName: 'Firenze',
+      feature: { type: 'battalion', id: chosen.id, name: 'Divisione Aurora' } }], '1940-01-01', intents);
+    expect(s.pendingNationalNotes.join(' ')).not.toContain('Movimento non eseguito');
+    // A different legacy unit's echo still reaches the mutation service: the
+    // fixture has no geometry, so the note itself proves it was not filtered.
+    s.applyMapChanges([{ type: 'move_unit', regionId: R.a, targetRegionName: 'Firenze',
+      feature: { type: 'army', id: 'army-p6', name: 'Armata P6' } }], '1940-01-01', intents);
+    expect(s.pendingNationalNotes.join(' ')).toContain('Firenze');
+  });
+
   it('ordine testuale accettato: un solo trasferimento persistente, senza salto o doppia spesa', () => {
     const { session } = createGame();
     const s = session as any;

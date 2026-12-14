@@ -688,6 +688,9 @@ export class MilitaryService {
         }
         const rifles = equipmentQuantity(moved, rifleEquipmentId());
         const status = unitStatusFromCoverage({ assigned: rifles, required: rifleRequirement(epoch, 1) });
+        // The projection follows the region the unit actually occupies, not the
+        // optional legacy placement: a unit with a region must be on the map.
+        const deployedRegionId = placed?.regionId || targetArmy.regionId || '';
         createdUnit = {
           id: pending?.id ?? unitIdFor(targetArmy.id, index),
           // P4 — la nazionalità è esplicita: i reparti creati dal giocatore sono
@@ -701,8 +704,8 @@ export class MilitaryService {
           monthlyNeeds: this.needsForArmy(epoch, 1),
           readiness: 0,
           status,
-          regionId: placed?.regionId ?? targetArmy.regionId,
-          ...(placed?.regionId ? { mapDeployment: { regionId: placed.regionId } } : {}),
+          regionId: deployedRegionId,
+          ...(deployedRegionId ? { mapDeployment: { regionId: deployedRegionId } } : {}),
           regionName: placed?.regionName ?? targetArmy.regionName,
           updatedDate: this.ctx.currentDate(),
           legacyDerived: false,

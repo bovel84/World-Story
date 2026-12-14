@@ -17,6 +17,7 @@ import { exactMovementRegion, resolveMovementRegion, UNIT_TYPES, unitMatchesType
 import { constructionProgressPatch } from '../utils/construction-progress';
 import { normalizeName, type PolityResolver, type RegionResolver } from '../utils/name-resolver';
 import { polityNameAliases } from '../utils/country-facts';
+import { countryRepository } from '../repositories/country.repository';
 import { shortId } from '../utils/short-id';
 import type { MapChange, SimulationEvent } from '../prompts/types';
 import type { NationalEffect } from '../core/simulation/NationalEffects';
@@ -29,6 +30,8 @@ export interface WorldMutationContext {
   currentDate(): string;
   playerPolityId(): string;
   buildResolvers(): { regions: RegionResolver; polities: PolityResolver };
+  /** Alias canonici del mondo verificato (solo quando la provenienza li attesta). */
+  polityAliases?(polityId: string): string[];
   worldStateOptions(): { modernFacts: boolean; startDate: string; taxRateByPolity?: Record<string, number> };
   transferRegion(region: RegionState, newOwner: string, explicitColor?: string, effect?: MapChange['territorialEffect']): void;
   geometry: {
@@ -223,8 +226,9 @@ export class WorldMutationService {
       }
       if (ids.has(token)) return token;
       const needle = normalizeName(token);
-      const aliases = [...ids].filter(id => id && id !== 'neutral' && polityNameAliases(id)
-        .some(name => normalizeName(name) === needle));
+      const aliases = [...ids].filter(id => id && id !== 'neutral'
+        && [...polityNameAliases(id, countryRepository.findByCode(id)?.name), ...(this.ctx.polityAliases?.(id) ?? [])]
+          .some(name => normalizeName(name) === needle));
       return aliases.length === 1 ? aliases[0] : undefined;
     };
     for (const change of mapChanges) {

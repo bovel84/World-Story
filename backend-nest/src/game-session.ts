@@ -2459,6 +2459,7 @@ export class GameSession {
       currentDate: () => this.currentDate,
       playerPolityId: () => this.playerPolityId,
       buildResolvers: () => this.buildResolvers(),
+      polityAliases: polityId => this.polityNaming()?.aliasesFor(polityId) ?? [],
       worldStateOptions: () => this.worldStateOptions(),
       transferRegion: (region, newOwner, explicitColor, effect) => this.transferRegion(region, newOwner, explicitColor, effect),
       geometry: {
