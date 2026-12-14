@@ -1085,6 +1085,9 @@ export function installMockApi(page, opts = {}) {
     ],
   }));
   page.route(`${API_BASE}/templates`, (route) => json(route, { templates: [MOCK_TEMPLATE] }));
+  // Studio scenari: la stessa lista con lo stato di pubblicazione.
+  page.route(url => url.pathname.endsWith('/api/templates') && url.searchParams.get('studio') === '1', (route) =>
+    json(route, { templates: [{ ...MOCK_TEMPLATE, archived: false, canRestoreOriginal: false, revisionId: null }] }));
   page.route(`${API_BASE}/templates/${MOCK_TEMPLATE.id}`, (route) => json(route, MOCK_TEMPLATE));
   // Editor del preset (tab «5. Mappa»): dati editabili + rapporto catalogo.
   // Il preset mock non ha map.geojson: il selettore di mappe native è attivo.

@@ -3088,7 +3088,15 @@ export interface TemplateInfo {
   has_map: boolean;
 /** Numero di bandiere nel pacchetto */
   flags_count: number;
+  /** Solo nello Studio: fuori dal catalogo delle nuove partite. */
+  archived?: boolean;
+  /** Solo nello Studio: esiste una versione originale diversa da quella attiva. */
+  canRestoreOriginal?: boolean;
+  revisionId?: string | null;
 }
+
+/** Studio: archivia, ripristina o torna alla versione originale. */
+export type ScenarioPublicationAction = 'archive' | 'restore' | 'original';
 
 /** M01 µ4: issue del validatore di catalogo con percorso JSON preciso. */
 export interface ScenarioIssueView {
@@ -3137,6 +3145,13 @@ export interface PresetEditorData {
   /** Mappa nativa di riferimento (usata se non c'è un map.geojson proprio). */
   map_base?: PresetMapBase;
   map_geojson?: any;
+  /** Revisione letta dall'editor: il server rifiuta un salvataggio superato. */
+  revisionId?: string | null;
+  expected_revision_id?: string | null;
+  /** Variante esplicita senza il registro storico dello scenario originale. */
+  identity_variant?: 'alternative';
+  /** Presente se lo scenario usa un registro storico (sola lettura). */
+  map_identity?: 'map-identity.json';
 }
 
 export type PresetMapDetail = 'nations' | 'grouped' | 'full';
@@ -3161,8 +3176,12 @@ export const templatesApi = {
   /**
 * Ottieni tutti i template
    */
-  list: (): Promise<{ templates: TemplateInfo[] }> => {
-    return fetchApi('/templates');
+  list: (options: { studio?: boolean } = {}): Promise<{ templates: TemplateInfo[] }> => {
+    return fetchApi(options.studio ? '/templates?studio=1' : '/templates');
+  },
+
+  setPublication: (templateId: string, action: ScenarioPublicationAction): Promise<{ id: string; archived: boolean }> => {
+    return fetchApi(`/templates/${templateId}/publication`, { method: 'PATCH', body: JSON.stringify({ action }) });
   },
 
   /**

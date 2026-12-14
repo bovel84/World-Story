@@ -52,6 +52,8 @@ function presetPayload(preset: any, id = preset.id) {
     storylines: preset.storylines ?? null,
     source: preset.source,
     has_custom_map: preset.has_custom_map,
+    ...(preset.map_identity ? { map_identity: preset.map_identity } : {}),
+    ...(preset.identity_variant ? { identity_variant: preset.identity_variant } : {}),
     author: preset.author || '',
     version: preset.version || '',
   };
