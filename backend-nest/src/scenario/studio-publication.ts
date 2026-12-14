@@ -101,13 +101,21 @@ export function publishStudioScenario(
   if (options.expectedRevisionId !== undefined && (current?.binding.revisionId ?? null) !== options.expectedRevisionId) {
     throw new StudioScenarioError('stale', 'Lo scenario è stato modificato altrove. Riaprilo prima di salvare.');
   }
-  // Prima modifica di uno scenario distribuito: si congela l'originale.
-  const base = current ? ensureOriginalScenarioRevision(current.binding) : null;
+  // Bozza e validazione PRIMA di ogni cambiamento persistente: un errore non
+  // congela l'originale e non sposta il puntatore (il nuovo tentativo resta valido).
   const revision = stageScenarioRevision(id, dir => {
-    if (options.mode === 'update' && base) copyPackage(base.directory, dir);
+    if (options.mode === 'update' && current) copyPackage(current.binding.directory, dir);
     write(dir, current?.preset ?? null);
     validatePackage(dir, id);
+    if (options.mode === 'replace' && current
+      && fs.existsSync(path.join(current.binding.directory, 'simulation'))
+      && !fs.existsSync(path.join(dir, 'simulation'))) {
+      throw new StudioScenarioError('invalid',
+        'Lo scenario ha un catalogo di simulazione: il pacchetto importato deve includere la cartella simulation/.');
+    }
   });
+  // Prima modifica di uno scenario distribuito: solo ora si congela l'originale.
+  const base = current ? ensureOriginalScenarioRevision(current.binding) : null;
   publishScenarioRevision(revision, base
     ? { expectedActiveRevisionId: base.revisionId }
     : { baseline: revision, expectedActiveRevisionId: null });

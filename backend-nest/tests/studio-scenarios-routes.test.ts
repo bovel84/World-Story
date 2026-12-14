@@ -131,6 +131,27 @@ describe('Studio scenari — modifiche come revisioni', () => {
     expect((await call('GET', '/millennium_dawn')).body.map_registry?.as_of).toBe('2000-01-01');
   });
 
+  it('un primo salvataggio non valido non congela nulla e il nuovo tentativo riesce', async () => {
+    expect(publication('mondo_1936')).toBeUndefined();
+    const current = (await call('GET', '/mondo_1936/edit')).body;
+    expect(current.revisionId).toBeNull();
+    expect((await call('PUT', '/mondo_1936', { ...current, base_prompt: '', expected_revision_id: null })).status).toBe(400);
+    expect(publication('mondo_1936')).toBeUndefined();
+    const retry = await call('PUT', '/mondo_1936', { ...current, name: 'Mondo 1936 — rivisto', expected_revision_id: null });
+    expect(retry.status).toBe(200);
+    expect(publication('mondo_1936')!.a).not.toBe(publication('mondo_1936')!.b);
+  });
+
+  it('un ZIP che sostituisce uno scenario strict senza catalogo viene rifiutato', async () => {
+    const exported = new AdmZip((await call('GET', '/realism_test_world/export')).raw!);
+    const before = publication('realism_test_world')?.a ?? null;
+    const partial = zip({ 'preset.json': exported.readAsText('preset.json') });
+    const refused = await call('POST', '/import?overwrite=1', partial);
+    expect(refused.status).toBe(400);
+    expect(refused.body.error).toMatch(/catalogo/i);
+    expect(publication('realism_test_world')?.a ?? null).toBe(before);
+  });
+
   it('una modifica dei soli testi conserva catalogo strict e mappa del pacchetto', async () => {
     const current = (await call('GET', '/realism_test_world/edit')).body;
     expect((await call('PUT', '/realism_test_world', { ...current, lore: 'Nuovo dossier.' })).status).toBe(200);
