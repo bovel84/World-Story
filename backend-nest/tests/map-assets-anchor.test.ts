@@ -258,6 +258,22 @@ describe('BUG 3 — mondo già creato, risoluzione a read-time', () => {
     expect(worldRepository.regionFacts(personal)[0].isCapital).toBe(false);
   });
 
+  it('letture ripetute non rileggono la mappa del pacchetto dello scenario', () => {
+    const id = 'repeated_preset_map_world';
+    worldRepository.createWithRegions({ id, name: id, startDate: '1951-01-01', templateId: 'realism_test_world' }, [
+      { id: `${id}_ALPHA-nord`, name: 'Nord', owner: 'ALP', flag: 'ALP', population: 100_000, gdp: 1, militaryPower: 1 },
+    ]);
+    worldRepository.regionFacts(id);
+    const reads = vi.spyOn(fs, 'readFileSync');
+    try {
+      worldRepository.regionFacts(id);
+      worldRepository.regionFacts(id);
+      expect(reads.mock.calls.filter(([file]) => String(file).endsWith('map.geojson'))).toHaveLength(0);
+    } finally {
+      reads.mockRestore();
+    }
+  });
+
   it('riesamina la mappa effettiva dopo che vengono aggiunte regioni allo stesso mondo', () => {
     const id = 'extended_personal_world';
     const capital = mapFacts('pax_modern_provinces', id).find(fact => fact.country === 'ITA' && fact.isCapital);

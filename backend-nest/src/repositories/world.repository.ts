@@ -3,6 +3,8 @@
  * ===========================
  */
 
+import fs from 'fs';
+import path from 'path';
 import db from '../database';
 import { enrichGeographicObjects, getCapitalsRegistry } from '../utils/cities';
 import { coastalFromGeojson } from '../core/simulation/NationCapacity';
@@ -55,6 +57,30 @@ function nativeCapitalIndex(id: string): CapitalMapIndex | null {
   return index;
 }
 
+/** Candidato preferito del pacchetto, in cache per cartella. Le revisioni
+ * sono immutabili; per i pacchetti distribuiti conta anche la data dei file. */
+const packageCapitalCandidates = new Map<string, { stamp: string; index: CapitalMapIndex | null; nativeId?: string }>();
+
+function fileStamp(file: string): string {
+  try { return String(fs.statSync(file).mtimeMs); } catch { return '-'; }
+}
+
+function packageCapitalCandidate(bound: ScenarioPackageBinding): { index: CapitalMapIndex | null; nativeId?: string } {
+  const stamp = bound.revisionId ?? `${fileStamp(path.join(bound.directory, 'preset.json'))}:${fileStamp(path.join(bound.directory, 'map.geojson'))}`;
+  const cached = packageCapitalCandidates.get(bound.directory);
+  if (cached && cached.stamp === stamp) return cached;
+  let entry: { stamp: string; index: CapitalMapIndex | null; nativeId?: string } = { stamp, index: null };
+  const preset = boundScenarioPreset(bound);
+  if (preset) {
+    const source = resolveMapSource({ hasCustomMap: preset.has_custom_map, mapBase: preset.map_base });
+    entry = source.kind === 'preset'
+      ? { stamp, index: indexCapitalMap(loadPresetMap(bound.scenarioId, bound.directory)) }
+      : { stamp, index: nativeCapitalIndex(source.id), nativeId: source.id };
+  }
+  packageCapitalCandidates.set(bound.directory, entry);
+  return entry;
+}
+
 /** Sceglie la mappa con più province combacianti. A parità vince il
  * candidato del preset; senza corrispondenze non si indovina una capitale. */
 function nativeCapitalCodes(bound: ScenarioPackageBinding | null, provinceCodes: string[]): ReadonlySet<string> {
@@ -62,14 +88,10 @@ function nativeCapitalCodes(bound: ScenarioPackageBinding | null, provinceCodes:
   const candidates: CapitalMapIndex[] = [];
   let preferredNative: string | undefined;
   if (bound) {
-    const preset = boundScenarioPreset(bound);
-    if (preset) {
-      const source = resolveMapSource({ hasCustomMap: preset.has_custom_map, mapBase: preset.map_base });
-      const preferred = source.kind === 'preset' ? indexCapitalMap(loadPresetMap(bound.scenarioId, bound.directory)) : nativeCapitalIndex(source.id);
-      if (preferred) {
-        candidates.push(preferred);
-        if (source.kind === 'native') preferredNative = source.id;
-      }
+    const preferred = packageCapitalCandidate(bound);
+    if (preferred.index) {
+      candidates.push(preferred.index);
+      preferredNative = preferred.nativeId;
     }
   }
   for (const def of NATIVE_MAPS) {
