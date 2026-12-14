@@ -191,6 +191,10 @@ export function resolveMapObjectCoordinate(input: {
 }
 
 /** Per-map cache: unchanged borders are parsed once; deleted regions are evicted. */
+export function occupationPattern(color: string): string {
+  return 'occupied-' + (/^#[0-9a-f]{6}$/i.test(color) ? color.slice(1).toLowerCase() : '788797');
+}
+
 export class RegionFeatureIndex {
   private cache = new Map<string, { raw?: string; feature: GeoJSON.Feature | null }>();
 
@@ -207,7 +211,11 @@ export class RegionFeatureIndex {
         continue;
       }
       const properties = {
-        id: region.id, name: region.name, color: region.color || '#788797',
+        id: region.id, name: region.name, color: region.occupation?.sovereignColor || region.color || '#788797',
+        occupied: !!region.occupation,
+        sovereignId: region.occupation?.sovereignId || region.owner || '',
+        sovereignColor: region.occupation?.sovereignColor || region.color || '#788797',
+        occupationPattern: region.occupation ? occupationPattern(region.color) : '',
         owner: region.owner || '', isPlayer: region.owner === (playerCountryCode || 'player'),
       };
       const same = cached?.feature?.geometry === geometry

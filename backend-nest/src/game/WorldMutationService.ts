@@ -16,6 +16,8 @@ import { validateStrictMapChanges, validateStrictWorldChanges } from '../core/si
 import { exactMovementRegion, resolveMovementRegion, UNIT_TYPES, unitMatchesType, unitNameMatchesPrefix } from '../utils/movement-orders';
 import { constructionProgressPatch } from '../utils/construction-progress';
 import { normalizeName, type PolityResolver, type RegionResolver } from '../utils/name-resolver';
+import { polityNameAliases } from '../utils/country-facts';
+import { countryRepository } from '../repositories/country.repository';
 import { shortId } from '../utils/short-id';
 import type { MapChange, SimulationEvent } from '../prompts/types';
 import type { NationalEffect } from '../core/simulation/NationalEffects';
@@ -28,8 +30,10 @@ export interface WorldMutationContext {
   currentDate(): string;
   playerPolityId(): string;
   buildResolvers(): { regions: RegionResolver; polities: PolityResolver };
+  /** Alias canonici del mondo verificato (solo quando la provenienza li attesta). */
+  polityAliases?(polityId: string): string[];
   worldStateOptions(): { modernFacts: boolean; startDate: string; taxRateByPolity?: Record<string, number> };
-  transferRegion(region: RegionState, newOwner: string, explicitColor?: string): void;
+  transferRegion(region: RegionState, newOwner: string, explicitColor?: string, effect?: MapChange['territorialEffect']): void;
   geometry: {
     frontierPosition(region: RegionState, targetPolityId: string): GeoPoint | null;
     regionCenter(region: RegionState): GeoPoint | null;
@@ -163,7 +167,7 @@ export class WorldMutationService {
     for (const region of changed) {
       if (!region.objects?.length) continue;
       for (const object of region.objects as any[]) {
-        if (!formationTypes.has(object.type)) continue;
+        if (!formationTypes.has(object.type) || object.metadata?.mapDeployment?.cityId) continue;
         const name = String(object.name || '');
         if (!/frontier|frontiera|di confine|confine|border/i.test(name)) continue;
         const direct = this.ctx.mentionedNpcPolityIds([name]).filter(id => id !== this.ctx.playerPolityId());
@@ -211,7 +215,41 @@ export class WorldMutationService {
       return feature.name.trim().slice(0, 160);
     };
 
+    // Only exact, unambiguous aliases. A former sovereign may have no
+    // controlled territory left, so the control-only resolver isn't sufficient.
+    const exactPolity = (token?: string) => {
+      if (!token || !normalizeName(token)) return undefined;
+      const ids = new Set<string>();
+      for (const region of this.ctx.regions().values()) {
+        ids.add(region.owner);
+        if (region.occupation) ids.add(region.occupation.sovereignId);
+      }
+      if (ids.has(token)) return token;
+      const needle = normalizeName(token);
+      const aliases = [...ids].filter(id => id && id !== 'neutral'
+        && [...polityNameAliases(id, countryRepository.findByCode(id)?.name), ...(this.ctx.polityAliases?.(id) ?? [])]
+          .some(name => normalizeName(name) === needle));
+      return aliases.length === 1 ? aliases[0] : undefined;
+    };
     for (const change of mapChanges) {
+      if (change.type === 'annex_polity') {
+        // Never expand a regional change, a fuzzy name, or a proposed treaty.
+        // Control of the whole country must already have been established.
+        const from = exactPolity(change.previousSovereignId);
+        const to = exactPolity(change.newOwner);
+        if (!from || !to || from === to || from === 'neutral' || to === 'neutral') continue;
+        const provinces = [...this.ctx.regions().values()].filter(r => (r.occupation?.sovereignId ?? r.owner) === from);
+        if (!provinces.length || provinces.some(r => !r.occupation || r.status !== 'occupied')
+          || !provinces.some(r => r.owner === to)) continue;
+        const color = resolvers.polities.colorOf(to) || provinces.find(r => r.owner === to)!.color;
+        // A third party's temporary control survives the treaty.
+        for (const province of provinces) {
+          if (province.owner === to) this.ctx.transferRegion(province, to, color, 'annex');
+          else province.occupation = { sovereignId: to, sovereignColor: color };
+          changed.set(province.id, province);
+        }
+        continue;
+      }
       const regionKey = change.regionId || change.regionName;
       // Movement/removal can locate a unique unit even with an omitted or stale origin.
       if (change.type === 'move_unit' || change.type === 'move_battalion' || change.type === 'remove_unit') {
@@ -220,17 +258,40 @@ export class WorldMutationService {
       }
       // Oggetti e opere richiedono destinazioni reali. Mai interpretare
       // "random"/"coastal" come una provincia e collocare il marker a caso.
-      const liveRegion = objectChangeTypes.has(change.type)
+      const liveRegion = change.territorialEffect || objectChangeTypes.has(change.type)
         ? exactRegion(regionKey)
         : this.ctx.geometry.resolveRegionFlexible(regionKey, resolvers.regions);
       if (!liveRegion) {
         console.warn('[GameSession] mapChange: region not resolved:', regionKey);
         continue;
       }
+      // Only a unique canonical city can replace the default province anchor.
+      const deploying = ['start_mobilization', 'complete_mobilization', 'spawn_unit', 'spawn_battalion'].includes(change.type);
+      const cities = deploying && change.cityName ? (liveRegion.objects || []).filter(obj =>
+        (obj.type === 'city' || obj.type === 'capital') && normalizeName(obj.name || '') === normalizeName(change.cityName!)) : [];
+      const city = cities[0];
+      const invalidCity = deploying && change.cityName && (cities.length !== 1 || !city.id
+        || !Number.isFinite(city.lat) || !Number.isFinite(city.lng) || Math.abs(city.lat) > 90 || Math.abs(city.lng) > 180);
+      if (invalidCity && change.type !== 'complete_mobilization') continue;
+      const mapDeployment = { regionId: liveRegion.id, ...(city && !invalidCity ? { cityId: city.id } : {}) };
       let mutated = false;
 
       switch (change.type) {
         case 'transfer': {
+          if (change.territorialEffect) {
+            const to = exactPolity(change.newOwner);
+            if (!to || to === 'neutral' || liveRegion.status === 'destroyed') break;
+            const prior = liveRegion.occupation;
+            const before = liveRegion.owner;
+            const restoration = prior?.sovereignId === to;
+            if (change.territorialEffect === 'liberate' && !restoration) break;
+            if (change.territorialEffect === 'annex' && (!prior || before !== to)) break;
+            if (!restoration && ![...this.ctx.regions().values()].some(r => r.owner === to)) break;
+            this.ctx.transferRegion(liveRegion, to, resolvers.polities.colorOf(to), change.territorialEffect);
+            mutated = before !== liveRegion.owner || prior !== liveRegion.occupation;
+            if (before !== liveRegion.owner) conquestAttrition(liveRegion, before, liveRegion.owner);
+            break;
+          }
           const ownerResolution = resolvers.polities.resolve(change.newOwner);
           if (!ownerResolution) break;
           const previous = `${liveRegion.owner}:${liveRegion.color}`;
@@ -274,6 +335,10 @@ export class WorldMutationService {
         }
         case 'delete': {
           mutated = liveRegion.owner !== 'neutral' || liveRegion.color !== '#888888';
+          if (liveRegion.occupation) {
+            liveRegion.occupation = null;
+            liveRegion.status = 'active';
+          }
           liveRegion.owner = 'neutral';
           liveRegion.color = '#888888';
           break;
@@ -406,7 +471,7 @@ export class WorldMutationService {
             && (object.type === feature.type
               || (object.type === 'mobilization' && object.metadata?.plannedType === feature.type))
           );
-          const center = this.ctx.geometry.regionCenter(liveRegion);
+          const center = city || this.ctx.geometry.regionCenter(liveRegion);
           if (duplicate || !center) break;
           liveRegion.objects.push({
             id: feature.id || shortId(),
@@ -418,6 +483,7 @@ export class WorldMutationService {
             lng: center.lng,
             metadata: {
               ...(feature.metadata || {}),
+              mapDeployment,
               status: 'forming',
               plannedType: feature.type,
               startedDate: this.ctx.currentDate(),
@@ -437,8 +503,9 @@ export class WorldMutationService {
             object.type === 'mobilization'
             && ((feature.id && object.id === feature.id) || normalizeName(object.name) === normalizeName(name))
             && (!object.metadata?.plannedType || object.metadata.plannedType === feature.type));
-          const center = this.ctx.geometry.regionCenter(liveRegion);
-          if (!center) break;
+          if (invalidCity && mobilizationIndex < 0) break;
+          const center = invalidCity ? liveRegion.objects[mobilizationIndex] : city || this.ctx.geometry.regionCenter(liveRegion);
+          if (!center || !Number.isFinite(center.lat) || !Number.isFinite(center.lng)) break;
           if (mobilizationIndex >= 0) {
             const mobilization = liveRegion.objects[mobilizationIndex];
             liveRegion.objects[mobilizationIndex] = {
@@ -452,6 +519,7 @@ export class WorldMutationService {
                 ...(mobilization.metadata || {}),
                 ...(feature.metadata || {}),
                 status: 'operational',
+                mapDeployment: mobilization.metadata?.mapDeployment || mapDeployment,
                 plannedType: undefined,
                 deployedDate: this.ctx.currentDate(),
               },
@@ -460,7 +528,7 @@ export class WorldMutationService {
             liveRegion.objects.push({
               id: feature.id || shortId(), type: feature.type, name, level: 1,
               owner: liveRegion.owner, lat: center.lat, lng: center.lng,
-              metadata: { ...(feature.metadata || {}), status: 'operational', deployedDate: this.ctx.currentDate() },
+              metadata: { ...(feature.metadata || {}), mapDeployment, status: 'operational', deployedDate: this.ctx.currentDate() },
             });
           }
           mutated = true;
@@ -488,7 +556,7 @@ export class WorldMutationService {
             || `${requestedType === 'army' ? 'Armata' : requestedType === 'fleet' ? 'Flotta' : requestedType === 'missile' ? 'Batteria' : 'Battaglione'} ${liveRegion.name} ${liveRegion.objects.filter((object: any) => object.type === requestedType).length + 1}`;
           if (liveRegion.objects.some((object: any) => object.type === requestedType
               && normalizeName(object.name) === normalizeName(name))) break;
-          const center = this.ctx.geometry.regionCenter(liveRegion);
+          const center = city || this.ctx.geometry.regionCenter(liveRegion);
           if (!center) break;
           liveRegion.objects.push({
             id: feature?.id || shortId(),
@@ -498,7 +566,7 @@ export class WorldMutationService {
             owner: liveRegion.owner,
             lat: center.lat,
             lng: center.lng,
-            metadata: { ...(feature?.metadata || {}), status: 'operational', deployedDate: this.ctx.currentDate() },
+            metadata: { ...(feature?.metadata || {}), mapDeployment, status: 'operational', deployedDate: this.ctx.currentDate() },
           });
           mutated = true;
           break;
@@ -584,6 +652,7 @@ export class WorldMutationService {
     const previous = this.ctx.geometry.regionCenter(source);
     unit.metadata = {
       ...(unit.metadata || {}), status: unit.metadata?.status || 'operational', movedDate,
+      mapDeployment: { regionId: target.id },
       previousRegionId: source.id, previousRegionName: source.name,
       previousLng: Number.isFinite(unit.lng) ? unit.lng : previous?.lng,
       previousLat: Number.isFinite(unit.lat) ? unit.lat : previous?.lat,

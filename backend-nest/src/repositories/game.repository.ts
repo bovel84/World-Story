@@ -245,13 +245,15 @@ export const gameRepository = {
 
   getGameRegions: (gameId: string) => {
     const rows = db.prepare(`
-      SELECT region_id, owner, color, population, gdp, military_power, objects
+      SELECT region_id, owner, color, population, gdp, military_power, objects, region_status, occupation
       FROM game_regions WHERE game_id = ?
     `).all(gameId) as any[];
     return rows.map(row => ({
       id: row.region_id,
       owner: row.owner,
       color: row.color,
+      ...(row.region_status ? { status: row.region_status } : {}),
+      occupation: row.occupation ? JSON.parse(row.occupation) : null,
       population: Number(row.population),
       gdp: Number(row.gdp),
       militaryPower: Number(row.military_power),
@@ -261,17 +263,20 @@ export const gameRepository = {
 
   upsertGameRegions: (gameId: string, regions: Array<{
     id: string; owner: string; color: string; population: number; gdp: number; militaryPower: number; objects: any[];
+    status?: string; occupation?: { sovereignId: string; sovereignColor: string } | null;
   }>) => {
     const upsert = db.prepare(`
-      INSERT INTO game_regions (game_id, region_id, owner, color, population, gdp, military_power, objects)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO game_regions (game_id, region_id, owner, color, population, gdp, military_power, objects, region_status, occupation)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(game_id, region_id) DO UPDATE SET
         owner = excluded.owner, color = excluded.color, population = excluded.population,
-        gdp = excluded.gdp, military_power = excluded.military_power, objects = excluded.objects
+        gdp = excluded.gdp, military_power = excluded.military_power, objects = excluded.objects,
+        region_status = excluded.region_status, occupation = excluded.occupation
     `);
     db.transaction((items: typeof regions) => items.forEach(region => upsert.run(
       gameId, region.id, region.owner, region.color, region.population,
       region.gdp, region.militaryPower, JSON.stringify(region.objects || []),
+      region.status ?? null, region.occupation ? JSON.stringify(region.occupation) : null,
     )))(regions);
   },
 

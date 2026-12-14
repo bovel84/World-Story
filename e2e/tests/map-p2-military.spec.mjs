@@ -39,7 +39,7 @@ const unit = (id, polityId, regionId, patch = {}) => ({
   id, polityId, armyId: `army-${polityId.toLowerCase()}`, name: id,
   personnel: 8430, equipment: { rifles: 5000 }, monthlyNeeds: { fuel: 1, weapons: 2, food: 3 },
   readiness: 0.62, status: 'operational', regionId, regionName: regionId,
-  updatedDate: '1951-02-01', legacyDerived: false, order: 'defend', frontId: null, ...patch,
+  updatedDate: '1951-02-01', legacyDerived: false, mapDeployment: { regionId }, order: 'defend', frontId: null, ...patch,
 });
 
 const front = (id, attackerPolityId, defenderPolityId, regionIds, objectiveRegionId, patch = {}) => ({
@@ -49,6 +49,8 @@ const front = (id, attackerPolityId, defenderPolityId, regionIds, objectiveRegio
 });
 
 const SNAPSHOTS = {
+  opening: { units: [unit('reserve', 'ITA', 'ITA1', { mapDeployment: undefined }),
+    unit('active', 'ITA', 'ITA1')], fronts: [] },
   before: {
     units: [
       unit('ita-alpha', 'ITA', 'ITA1', { order: 'attack', frontId: 'F1', status: 'degraded' }),
@@ -195,6 +197,7 @@ async function openMilitaryMap(page, phase = 'before', worldGame = game) {
 
 /** Passa a una nuova fase e forza il refresh del lifecycle militare. */
 async function switchPhase(page, phase) {
+  const update = page.waitForResponse(response => response.url().endsWith('/military/units'));
   page.__phase = phase;
   await page.evaluate(async (nextPhase) => {
     window.__phase = nextPhase;
@@ -211,8 +214,7 @@ async function switchPhase(page, phase) {
       currentGame: { ...state.currentGame, worldRevision: revision, currentDate: '1951-02-01' },
     });
   }, phase);
-  await expect.poll(() => page.evaluate(() => window.__phase)).toBe(phase);
-  await page.waitForTimeout(400);
+  await update;
 }
 
 /**
@@ -249,6 +251,47 @@ async function applyGameState(page, { phase, currentTurn, currentDate, worldRevi
 const counter = (page, id) => page.locator(`[data-unit-id="${id}"]`);
 const route = (page, id) => page.locator(`[data-movement-unit-id="${id}"]`);
 const context = (page, kind, id) => page.locator(`[data-map-context="${kind}"][data-map-context-id="${id}"]`);
+
+for (const width of [390, 1280]) {
+  test('MAP controllo — occupazione, liberazione, annessione ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await openMilitaryMap(page, 'opening');
+    const transition = async (owner, occupied) => {
+      await page.evaluate(async ({ owner, occupied }) => {
+        const { useGameStore } = await window.__wsAppModules();
+        const { currentWorld, setCurrentWorld } = useGameStore.getState();
+        const regions = currentWorld.regions;
+        setCurrentWorld({ ...currentWorld, regions: { ...regions,
+          AUT1: { ...regions.AUT1, owner, color: owner === 'ITA' ? '#609f87' : '#c08d76',
+            occupation: occupied ? { sovereignId: 'AUT', sovereignColor: '#c08d76' } : null }
+        } });
+        window.__testMap.jumpTo({ center: [25, 45], zoom: 4 });
+      }, { owner, occupied });
+      await expect.poll(() => page.evaluate(() => {
+        const map = window.__testMap;
+        if (!map.getLayer('regions-occupation') || !map.isSourceLoaded('regions')) return null;
+        const shapes = map.queryRenderedFeatures(map.project([25, 45]), { layers: ['regions-occupation'] });
+        return shapes.some(item => item.properties.id === 'AUT1');
+      })).toBe(occupied);
+    };
+    const austria = page.locator('.openpax-country-label[data-owner="AUT"]');
+    await transition('ITA', true);
+    await expect(austria).toHaveCount(1);
+    await expect(austria).toHaveText('Austria');
+    await transition('AUT', false);
+    await expect(austria).toHaveCount(1);
+    await transition('ITA', true);
+    await transition('ITA', false);
+    await expect(austria).toHaveCount(0);
+    await expect(page.locator('.openpax-country-label[data-owner="ITA"]')).toHaveCount(1);
+  });
+}
+
+test('MAP P2 / apertura — non mostra le riserve nella stessa provincia del reparto attivato', async ({ page }) => {
+  await openMilitaryMap(page, 'opening');
+  await expect(counter(page, 'active')).toBeVisible();
+  await expect(counter(page, 'reserve')).toHaveCount(0);
+});
 
 test('MAP P2 / A — reparti persistenti: counter distinti per polity, fronti visibili', async ({ page }) => {
   const errors = [];
@@ -323,6 +366,7 @@ test('MAP P2 / F — dopo il primo hop il counter e la rotta ripartono dalla nuo
   await page.evaluate(() => window.__testMap.jumpTo({ center: [17, 45], zoom: 3.4 }));
   await expect(counter(page, 'ita-move')).toHaveAttribute('data-unit-region', 'ITA2');
   await switchPhase(page, 'after');
+  await expect.poll(() => page.evaluate(() => Math.round(window.__testMap.getCenter().lng))).toBe(25);
   await expect(counter(page, 'ita-move')).toHaveAttribute('data-unit-region', 'AUT1');
   await expect(route(page, 'ita-move')).toHaveAttribute('data-route-path', 'AUT1,HUN1');
 });
@@ -332,6 +376,7 @@ test('MAP P2 / G — all’arrivo il counter è sulla destinazione e la rotta at
   await page.evaluate(() => window.__testMap.jumpTo({ center: [25, 45], zoom: 3.4 }));
   await expect(route(page, 'ita-move')).toHaveCount(1);
   await switchPhase(page, 'arrived');
+  await expect.poll(() => page.evaluate(() => Math.round(window.__testMap.getCenter().lng))).toBe(35);
   await expect(counter(page, 'ita-move')).toHaveAttribute('data-unit-region', 'HUN1');
   await expect(route(page, 'ita-move')).toHaveCount(0);
 });

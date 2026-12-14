@@ -106,6 +106,7 @@ export interface MapObject {
 }
 
 export interface Region {
+  occupation?: { sovereignId: string; sovereignColor: string; sovereignName?: string } | null;
   id: string;
   name: string;
   svgPath?: string;  // SVG path d attribute (fallback)

@@ -149,6 +149,7 @@ import type { RelationshipType } from './core/RelationshipMatrix';
 import type { SSEEventType } from './sse';
 
 export interface RegionState {
+  occupation?: { sovereignId: string; sovereignColor: string; previousStatus?: 'independent' } | null;
   id: string;
   name: string;
   color: string;
@@ -259,6 +260,7 @@ export interface PausedRunState {
   /** Delta mappa cumulativo dei checkpoint applicati (per turn_complete). */
   changedRegions: Array<{
     id: string; owner: string; color: string; name: string;
+    occupation?: RegionState['occupation']; status?: RegionState['status'];
     population: number; gdp: number; militaryPower: number; objects: any[];
   }>;
   /** Payload di chiusura della risposta LLM, applicato solo a fine salto. */
@@ -2260,7 +2262,7 @@ export class GameSession {
       results: () => this.results,
       gameController: this.gameController,
       relationship: (from, to) => this.diplomacy.matrix().get(from, to),
-      transferRegion: (region, owner, color) => this.transferRegion(region, owner, color),
+      transferRegion: (region, owner, color) => this.transferRegion(region, owner, color, 'occupy'),
       seed: () => this.id,
       degradeRelationship: (from, to) => this.diplomacy.matrix().degrade(from, to),
       // MILITARY-UNITS PR2: quando la coppia e' gia' un fronte con reparti la
@@ -2317,7 +2319,7 @@ export class GameSession {
       operationalObjects: () => this.operationalStoreFor(),
       regions: () => this.regions,
       relationship: (from, to) => this.diplomacy.matrix().get(from, to),
-      transferRegion: (region, owner, color) => this.transferRegion(region, owner, color),
+      transferRegion: (region, owner, color) => this.transferRegion(region, owner, color, 'occupy'),
       regionColorOf: polityId => this.buildResolvers().polities.colorOf(polityId),
       resourceStock: polityId => this.resourceStock(polityId),
       saveResourceStock: (polityId, stock) => this.saveResourceStock(polityId, stock),
@@ -2457,8 +2459,9 @@ export class GameSession {
       currentDate: () => this.currentDate,
       playerPolityId: () => this.playerPolityId,
       buildResolvers: () => this.buildResolvers(),
+      polityAliases: polityId => this.polityNaming()?.aliasesFor(polityId) ?? [],
       worldStateOptions: () => this.worldStateOptions(),
-      transferRegion: (region, newOwner, explicitColor) => this.transferRegion(region, newOwner, explicitColor),
+      transferRegion: (region, newOwner, explicitColor, effect) => this.transferRegion(region, newOwner, explicitColor, effect),
       geometry: {
         frontierPosition: (region, target) => this.geometry.frontierPosition(region, target),
         regionCenter: region => this.geometry.regionCenter(region),
@@ -3629,7 +3632,25 @@ export class GameSession {
    * deriva uno stabile dall'id. Un `newColor` sbagliato proposto dal modello non
    * può lasciare una provincia occupata del colore del vecchio sovrano.
    */
-  private transferRegion(region: RegionState, newOwner: string, explicitColor?: string): void {
+  private transferRegion(region: RegionState, newOwner: string, explicitColor?: string, effect?: MapChange['territorialEffect']): void {
+    const prior = region.occupation;
+    // Duplicate reports of control (including worldChanges) cannot ratify an annexation.
+    if (newOwner === region.owner && effect !== 'annex') return;
+    if (effect === 'liberate' && prior?.sovereignId !== newOwner) return;
+    if (effect === 'occupy' && prior?.sovereignId !== newOwner && region.owner !== 'neutral') {
+      region.occupation = prior ?? { sovereignId: region.owner, sovereignColor: region.color,
+        ...(region.status === 'independent' ? { previousStatus: 'independent' as const } : {}) };
+      region.status = 'occupied';
+    } else if (prior) {
+      region.occupation = null;
+      region.status = effect === 'annex' ? 'active' : prior.previousStatus || 'active';
+      if (newOwner === region.owner) return;
+      if (newOwner === prior.sovereignId) {
+        region.owner = newOwner;
+        region.color = prior.sovereignColor;
+        return;
+      }
+    }
     const canonical = this.polityColor(newOwner, region.id);
     const explicit = explicitColor ? normalizeHexColor(explicitColor) || undefined : undefined;
     region.owner = newOwner;
@@ -3656,13 +3677,46 @@ export class GameSession {
   }
 
   /** Applica i mapChanges di un evento (implementazione in WorldMutationService). */
-  private applyMapChanges(mapChanges: MapChange[] | undefined, movedDate = this.currentDate): RegionState[] {
-    return this.worldMutation.applyMapChanges(mapChanges, movedDate);
+  private applyMapChanges(mapChanges: MapChange[] | undefined, movedDate = this.currentDate,
+    intents: MovementIntent[] = []): RegionState[] {
+    // Persistent movements have a single executor. A model echo must not
+    // also move a legacy object or emit a contradictory legacy failure.
+    const changes = mapChanges?.filter(change => {
+      if (change.type !== 'move_unit' && change.type !== 'move_battalion') return true;
+      const feature = change.feature;
+      return !intents.some(intent => intent.persistent && (feature?.id
+        ? intent.unitId === feature.id
+        : !!feature?.name && normalizeName(intent.unitName) === normalizeName(feature.name)));
+    });
+    return this.worldMutation.applyMapChanges(changes, movedDate);
   }
 
   private captureMovementIntents(actions: PendingAction[]): MovementIntent[] {
     if (this.isStrictGame()) return [];
-    return actions.flatMap(action => parseMovementOrder(action.text, [...this.regions.values()], this.playerPolityId, action.id));
+    if (!actions.length) return [];
+    const regions = [...this.regions.values()];
+    const units = this.operationalStoreFor().persistedUnits();
+    return actions.flatMap(action => {
+      // Only explicitly named persistent units enter the existing order grammar.
+      // Do not turn generic legacy or collective instructions into new orders.
+      const text = ' ' + normalizeName(action.text) + ' ';
+      const named = units.filter(unit => unit.polityId === this.playerPolityId && unit.regionId && unit.status !== 'destroyed'
+        && unit.name && text.includes(' ' + normalizeName(unit.name) + ' '));
+      if (!named.length) return parseMovementOrder(action.text, regions, this.playerPolityId, action.id);
+      const candidates = regions.map(region => {
+        const here = named.filter(unit => unit.regionId === region.id);
+        if (!here.length) return region;
+        const objects = [...region.objects || []];
+        for (const unit of here) {
+          if (!objects.some(obj => obj.id === unit.id)) {
+            objects.push({ id: unit.id, name: unit.name, owner: unit.polityId, type: 'battalion' });
+          }
+        }
+        return { ...region, objects };
+      });
+      return parseMovementOrder(action.text, candidates, this.playerPolityId, action.id)
+        .map(intent => named.some(unit => unit.id === intent.unitId) ? { ...intent, persistent: true } : intent);
+    });
   }
 
   /**
@@ -3685,6 +3739,16 @@ export class GameSession {
     for (const intent of eligible) {
       // Competing destinations or any explicit model move/removal take precedence.
       if (eligible.some(other => other.unitId === intent.unitId && other.targetId !== intent.targetId)) continue;
+      if (intent.persistent) {
+        const unit = this.operationalStoreFor().persistedUnits().find(item => item.id === intent.unitId);
+        if (unit && unit.polityId === this.playerPolityId && unit.regionId === intent.originId
+          && unit.name === intent.unitName && !unit.movement
+          && this.regions.get(intent.targetId)?.owner === this.playerPolityId
+          && !explicitChanges.some(change => change.feature?.id === unit.id && change.type === 'remove_unit')) {
+          this.unitAction({ action: 'transfer', unitId: unit.id, regionId: intent.targetId });
+        }
+        continue;
+      }
       if (explicitChanges.some(change => ['move_unit', 'move_battalion', 'remove_unit'].includes(change.type)
         && (change.feature?.id ? change.feature.id === intent.unitId
           : change.feature?.name ? normalizeName(change.feature.name) === normalizeName(intent.unitName)
@@ -3734,15 +3798,24 @@ export class GameSession {
     if (this.isStrictGame()) return [];
     const regions = [...this.regions.values()];
     const acceptedIds = this.acceptedActionIds(actions, outcomes);
-    return buildMovementNotices({
-      accepted: actions.filter(action => acceptedIds.has(action.id)).map(action => ({ actionId: action.id, text: action.text })),
+    const persistent = intents.filter(intent => intent.persistent && acceptedIds.has(intent.actionId));
+    const units = persistent.length ? this.operationalStoreFor().persistedUnits() : [];
+    const notes = persistent.map(intent => {
+      const current = units.find(unit => unit.id === intent.unitId);
+      const target = this.regions.get(intent.targetId)?.name || intent.targetId;
+      return current?.movement?.targetRegionId === intent.targetId
+        ? `«${intent.unitName}» in trasferimento verso ${target}.`
+        : `Trasferimento non avviato: «${intent.unitName}» verso ${target}.`;
+    });
+    return notes.concat(buildMovementNotices({
+      accepted: actions.filter(action => acceptedIds.has(action.id) && !persistent.some(i => i.actionId === action.id)).map(action => ({ actionId: action.id, text: action.text })),
       analyses: actions.map(action => ({
         actionId: action.id,
         block: analyzeMovementOrder(action.text, regions, this.playerPolityId, action.id).block,
       })),
       intents,
       regions,
-    });
+    }));
   }
 
   /**
@@ -3814,6 +3887,8 @@ export class GameSession {
       militaryPower: region.militaryPower,
       owner: region.owner,
       color: region.color,
+      status: region.status,
+      occupation: region.occupation ?? null,
       // Этап 4: маркеры на карте (столицы/батальоны) — передаём всегда,
       // иначе updateRegionsBatch их не сохранял и объекты терялись при рестарте
       objects: region.objects || [],

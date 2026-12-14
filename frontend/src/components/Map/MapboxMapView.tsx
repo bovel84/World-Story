@@ -28,8 +28,8 @@ import { MapTools } from './MapTools';
 import { regionIdsForFocus, type MapRegionFocusRequest } from './mapFocus';
 import { MapLegend } from '../Shell/MapLegend';
 import { MilitaryStateOverlay } from './MilitaryStateOverlay';
-import { buildMilitaryMapModel } from './militaryMapModel';
-import { RegionFeatureIndex, diffRegionFeatures, objectIconFor, objectIsVisibleForLayer, objectQualifiesAtZoom, regionLabelVisible, fixedCityCoordinate, resolveMapObjectCoordinate, DEFAULT_MAP_FILTERS, EMPTY_IDS, INFRASTRUCTURE_OBJECT_TYPES, STRATEGIC_OBJECT_TYPES, type MapLayer, type MapFilters, type MapSearchEntry } from './mapModel';
+import { buildMilitaryMapModel, deployedOnMap, visibleMapObject } from './militaryMapModel';
+import { occupationPattern, RegionFeatureIndex, diffRegionFeatures, objectIconFor, objectIsVisibleForLayer, objectQualifiesAtZoom, regionLabelVisible, fixedCityCoordinate, resolveMapObjectCoordinate, DEFAULT_MAP_FILTERS, EMPTY_IDS, INFRASTRUCTURE_OBJECT_TYPES, STRATEGIC_OBJECT_TYPES, type MapLayer, type MapFilters, type MapSearchEntry } from './mapModel';
 import {
   DIPLOMACY_COLORS,
   DIPLOMACY_LABELS,
@@ -305,6 +305,20 @@ const OFFLINE_STYLE: StyleSpecification = {
 const REGIONS_SOURCE_ID = 'regions';
 const FILL_LAYER_ID = 'regions-fill';
 const LINE_LAYER_ID = 'regions-line';
+const OCCUPATION_LAYER_ID = 'regions-occupation';
+
+// A seamless, transparent eight-pixel tile per occupying color. The layer
+// reuses province geometry and is never a separate click target.
+function ensureOccupationPattern(map: maplibregl.Map, color: string) {
+  const name = occupationPattern(color);
+  if (map.hasImage(name)) return;
+  const rgb = parseInt(name.slice(-6), 16);
+  const data = new Uint8Array(8 * 8 * 4);
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+    if ((x + y) % 8 < 3) data.set([rgb >> 16, (rgb >> 8) & 255, rgb & 255, 230], (y * 8 + x) * 4);
+  }
+  map.addImage(name, { width: 8, height: 8, data });
+}
 const GRATICULE_SOURCE_ID = 'graticule';
 const GRATICULE_LAYER_ID = 'graticule-line';
 
@@ -509,7 +523,7 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
   // MAP P2 — read model derivato dello stato militare persistente. La mappa
   // resta un read model: nessuno stato militare parallelo vive qui.
   const militaryModel = useMemo(() => buildMilitaryMapModel({
-    regions, units: militaryUnits, fronts: militaryFronts,
+    regions, units: militaryUnits.filter(deployedOnMap), fronts: militaryFronts,
   }), [regions, militaryUnits, militaryFronts]);
   // MAP P3 — read model tematico puro: economia, diplomazia, infrastrutture,
   // risorse. Costruito solo da stato canonico, mai persistito.
@@ -760,6 +774,12 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
         },
       });
 
+      m.addLayer({
+        id: OCCUPATION_LAYER_ID, type: 'fill', source: REGIONS_SOURCE_ID,
+        filter: ['==', ['get', 'occupied'], true],
+        paint: { 'fill-pattern': ['get', 'occupationPattern'] },
+      });
+
       // Confini delle regioni
       m.addLayer({
         id: LINE_LAYER_ID,
@@ -860,6 +880,7 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
     if (!source) return;
     const diff = diffRegionFeatures(sentFeatures.current, features);
     if (diff) {
+      for (const region of regions) if (region.occupation) ensureOccupationPattern(m, region.color);
       for (const id of diff.remove || []) m.removeFeatureState({ source: REGIONS_SOURCE_ID, id });
       source.updateData(diff);
       sentFeatures.current = features;
@@ -957,6 +978,7 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
       // `regions-line` comunica la selezione).
       : thematicFillExpression();
     map.current.setPaintProperty(FILL_LAYER_ID, 'fill-color', fillColor as never);
+    map.current.setLayoutProperty(OCCUPATION_LAYER_ID, 'visibility', presentation.thematic === 'none' ? 'visible' : 'none');
   }, [activeLayer, mapLoaded, sourceRevision]);
 
   // I valori tematici vivono in feature-state: uno switch di layer aggiorna
@@ -1072,10 +1094,11 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
 
     const byOwner = new Map<string, Region[]>();
     regions.forEach(region => {
-      if (!region.owner || region.owner === 'neutral' || !features.has(region.id)) return;
-      const list = byOwner.get(region.owner) || [];
+      const sovereign = region.occupation?.sovereignId ?? region.owner;
+      if (!sovereign || sovereign === 'neutral' || !features.has(region.id)) return;
+      const list = byOwner.get(sovereign) || [];
       list.push(region);
-      byOwner.set(region.owner, list);
+      byOwner.set(sovereign, list);
     });
     byOwner.forEach((countryRegions, owner) => {
       const capitalRegion = countryRegions.find(region => region.objects?.some(object => object.type === 'capital'));
@@ -1102,7 +1125,10 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
       // Superficie dell'intera politia: decide se è un microstato (San Marino,
       // Città del Vaticano, Monaco…), non la sola provincia-sede.
       label.dataset.polityArea = String(countryRegions.reduce((sum, region) => sum + (regionAreas.current[region.id] || 0), 0));
-      label.textContent = displayPolityName(representative.polityName || owner, owner);
+      const sovereignName = representative.occupation
+        ? representative.occupation.sovereignName || countryRegions.find(region => !region.occupation)?.polityName
+        : representative.polityName;
+      label.textContent = displayPolityName(sovereignName || owner, owner);
       label.style.cssText = `
         pointer-events:none;color:#fff;font:800 11px/1.1 system-ui,-apple-system,"Segoe UI",sans-serif;
         letter-spacing:1.1px;text-transform:uppercase;white-space:nowrap;
@@ -1485,7 +1511,7 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
     regions.forEach(region => {
       (region.objects || []).forEach((obj: MapObject) => {
         // MAP P2: il reparto persistente vince come stato operativo.
-        if (MILITARY_TYPES.has(obj.type) && persistentMilitaryIds.has(obj.id)) return;
+        if (!visibleMapObject(obj, region.id) || (MILITARY_TYPES.has(obj.type) && persistentMilitaryIds.has(obj.id))) return;
         raw.push({
           ...obj,
           regionId: region.id,

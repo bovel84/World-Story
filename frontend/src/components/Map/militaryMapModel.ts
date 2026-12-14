@@ -77,6 +77,18 @@ export interface MilitaryMapReadModel {
 
 export const MILITARY_UNITS_PER_REGION = 3;
 const LEGACY_MILITARY_TYPES = new Set(['army', 'battalion', 'fleet', 'missile']);
+
+/** Political overlay only. The roster and inspectors still receive the full inventory. */
+export function deployedOnMap(unit: MilitaryUnitPayload): boolean {
+  return !!unit.regionId && unit.status !== 'destroyed'
+    && (!!unit.movement || unit.mapDeployment?.regionId === unit.regionId);
+}
+
+export function visibleMapObject(object: MapObject, regionId: string): boolean {
+  if (!LEGACY_MILITARY_TYPES.has(object.type)) return true;
+  const meta = object.metadata;
+  return meta?.mapDeployment?.regionId === regionId || !!meta?.movedDate || !!meta?.deployedDate;
+}
 const FALLBACK_POLITY_COLORS = ['#78909c', '#8d7f6f', '#6f8799', '#8d6f78', '#748c79', '#80739a'];
 
 const compareText = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0;

@@ -147,6 +147,56 @@ describe('MILITARY P6 — persistent strategic movement', () => {
     expect(transfer(session, R.b).unit.movement.daysPerHop).toBe(12);
   });
 
+  it('un eco su un oggetto legacy non viene scartato quando esiste un intent persistente', () => {
+    const { session } = createGame();
+    const s = session as any;
+    setTech(s, []);
+    const chosen = unit(s);
+    store(s).saveUnits(units(s).map(item => item.id === chosen.id ? { ...item, name: 'Divisione Aurora' } : item));
+    const actions = [{ id: 'm', text: 'Sposta Divisione Aurora verso Bologna' }];
+    const intents = s.captureMovementIntents(actions);
+    expect(intents.some((intent: any) => intent.persistent)).toBe(true);
+    // The persistent unit's own echo is filtered: no legacy failure note.
+    s.applyMapChanges([{ type: 'move_unit', regionId: R.a, targetRegionName: 'Firenze',
+      feature: { type: 'battalion', id: chosen.id, name: 'Divisione Aurora' } }], '1940-01-01', intents);
+    expect(s.pendingNationalNotes.join(' ')).not.toContain('Movimento non eseguito');
+    // A different legacy unit's echo still reaches the mutation service: an
+    // unknown destination yields its own note, proving it was not filtered.
+    s.applyMapChanges([{ type: 'move_unit', regionId: R.a, targetRegionName: 'Atlantide',
+      feature: { type: 'army', id: 'army-p6', name: 'Armata P6' } }], '1940-01-01', intents);
+    expect(s.pendingNationalNotes.join(' ')).toContain('non è una regione valida');
+  });
+
+  it('ordine testuale accettato: un solo trasferimento persistente, senza salto o doppia spesa', () => {
+    const { session } = createGame();
+    const s = session as any;
+    setTech(s, []);
+    const chosen = unit(s);
+    expect(s.captureMovementIntents([{ id: 'amb', text: 'Sposta ' + chosen.name + ' verso Bologna' }])).toEqual([]);
+    store(s).saveUnits(units(s).map(item => item.id === chosen.id ? { ...item, name: 'Divisione Aurora' } : item));
+    const actions = [{ id: 'm', text: 'Sposta Divisione Aurora verso Bologna' }];
+    const intents = s.captureMovementIntents(actions);
+    s.reconcileAcceptedMoves(actions, [{ actionId: 'm', status: 'rejected' }], intents);
+    expect(unit(s).movement).toBeUndefined();
+    const explicit = [{ type: 'move_unit', regionId: R.a, targetRegionName: 'Bologna',
+      feature: { type: 'battalion', name: 'Divisione Aurora', id: chosen.id } }];
+    s.applyMapChanges(explicit, '1940-01-01', intents);
+    expect(s.pendingNationalNotes.join(' ')).not.toContain('Movimento non eseguito');
+    const apply = () => s.reconcileAcceptedMoves(actions, [{ actionId: 'm', status: 'accepted' }], intents, explicit);
+    apply();
+    expect(unit(s)).toMatchObject({ id: chosen.id, regionId: R.a, movement: { targetRegionId: R.c } });
+    const paid = stock(s);
+    apply();
+    expect(stock(s)).toEqual(paid);
+    expect(s.movementNotices(actions, [{ actionId: 'm', status: 'accepted' }], intents).join(' ')).toContain('Bologna');
+    advance(s, 30, '1940-01-31');
+    advance(s, 30, '1940-01-31');
+    expect(unit(s).regionId).toBe(R.b);
+    advance(s, 30, '1940-03-01');
+    expect(unit(s)).toMatchObject({ id: chosen.id, regionId: R.c, mapDeployment: { regionId: R.c } });
+    expect(unit(s).movement).toBeUndefined();
+  });
+
   it('5: percorso multi-hop avanza A → B → C → D senza comparire subito in D', () => {
     const { session } = createGame();
     setTech(session, []);

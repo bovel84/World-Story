@@ -112,11 +112,21 @@ export function normalizeGameWorld(world: World | null | undefined, previous?: W
   for (const region of sourceRegions) {
     if (!region || typeof region !== 'object') continue;
     const before = previous?.id === world.id ? previous.regions[region.id] : undefined;
-    const stale = polityNames && before && before.owner !== region.owner
+    const stale = before && before.owner !== region.owner
       && region.polityName === before.polityName && !authoritativePolityName(polityNames, region.owner);
     // I delta parziali riusano il vecchio oggetto e possono conservare il
     // nome dell'ex proprietario. Non lo prestiamo ad autorità sconosciute.
-    const normalized = withAuthoritativePolityName(stale ? { ...region, polityName: undefined } : region, polityNames);
+    const sovereign = region.occupation?.sovereignId ?? region.owner;
+    const previously = before?.occupation?.sovereignId ?? before?.owner;
+    const changedFlag = before && previously !== sovereign && region.flag === before.flag;
+    const name = region.occupation && (authoritativePolityName(polityNames, sovereign)
+      || region.occupation.sovereignName
+      || (previously === sovereign && (before?.occupation?.sovereignName || before?.polityName)));
+    let normalized = withAuthoritativePolityName(stale ? { ...region, polityName: undefined } : region, polityNames);
+    if (changedFlag) normalized = { ...normalized, flag: sovereign === 'neutral' ? undefined : sovereign };
+    if (name && region.occupation && name !== region.occupation.sovereignName) {
+      normalized = { ...normalized, occupation: { ...region.occupation, sovereignName: name } };
+    }
     if (isArray) {
       if (region.id) nextRegions![region.id] = normalized;
       continue;

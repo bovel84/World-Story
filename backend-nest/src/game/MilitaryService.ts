@@ -688,6 +688,9 @@ export class MilitaryService {
         }
         const rifles = equipmentQuantity(moved, rifleEquipmentId());
         const status = unitStatusFromCoverage({ assigned: rifles, required: rifleRequirement(epoch, 1) });
+        // The projection follows the region the unit actually occupies, not the
+        // optional legacy placement: a unit with a region must be on the map.
+        const deployedRegionId = placed?.regionId || targetArmy.regionId || '';
         createdUnit = {
           id: pending?.id ?? unitIdFor(targetArmy.id, index),
           // P4 — la nazionalità è esplicita: i reparti creati dal giocatore sono
@@ -701,7 +704,8 @@ export class MilitaryService {
           monthlyNeeds: this.needsForArmy(epoch, 1),
           readiness: 0,
           status,
-          regionId: placed?.regionId ?? targetArmy.regionId,
+          regionId: deployedRegionId,
+          ...(deployedRegionId ? { mapDeployment: { regionId: deployedRegionId } } : {}),
           regionName: placed?.regionName ?? targetArmy.regionName,
           updatedDate: this.ctx.currentDate(),
           legacyDerived: false,
@@ -737,8 +741,9 @@ export class MilitaryService {
       applied: true,
       formations,
       name: placed?.name || preview.target.armyName,
-      regionId: placed?.regionId || preview.target.regionId,
-      regionName: placed?.regionName || '',
+      // The response must describe the unit that was actually created.
+      regionId: createdUnit?.regionId ?? placed?.regionId ?? preview.target.regionId,
+      regionName: createdUnit?.regionName ?? placed?.regionName ?? '',
       spentMln: Math.round(preview.plan.initialCostMln * 100) / 100,
       financedMln: Math.round(financing.debtUsed * 1000),
       men: preview.plan.men,
@@ -1219,6 +1224,7 @@ export class MilitaryService {
       const next: MilitaryUnitState = {
         ...unit,
         frontId: null,
+        mapDeployment: { regionId: path[0] },
         movement: {
           path: [...path],
           targetRegionId: String(target.id),

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { MilitaryUnitPayload, WarFrontPayload } from '../../services/api';
 import type { Region } from '../../types';
 import {
-  buildMilitaryMapModel,
+  buildMilitaryMapModel, deployedOnMap, visibleMapObject,
   militaryPolityPresentation,
   militaryRegionAnchor,
   militaryUnitDensity,
@@ -28,6 +28,16 @@ const region = (id: string, owner: string, offset = 0, overrides: Partial<Region
     coordinates: [[[offset, 0], [offset + 4, 0], [offset + 4, 4], [offset, 4], [offset, 0]]],
   } }),
   ...overrides,
+});
+
+it('nessun marker iniziale, neppure dal canale legacy; marcia e arrivo visibili', () => {
+  const hidden = unit('hidden', 'AAA', 'a');
+  const moving = unit('moving', 'AAA', 'a', { movement: movement() });
+  const arrived = { ...hidden, id: 'arrived', mapDeployment: { regionId: 'a' } };
+  expect([hidden, moving, arrived].filter(deployedOnMap)).toEqual([moving, arrived]);
+  expect(visibleMapObject({ id: 'old', type: 'army' } as any, 'a')).toBe(false);
+  expect(visibleMapObject({ type: 'army', metadata: { movedDate: '2000-01-02' } } as any, 'a')).toBe(true);
+  expect(visibleMapObject({ type: 'city' } as any, 'a')).toBe(true);
 });
 
 const unit = (

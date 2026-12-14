@@ -19,6 +19,16 @@ describe('World snapshots from the real API', () => {
     expect(useGameStore.getState().currentWorld!.regions[region.id]).toMatchObject(delta);
   });
 
+  it('occupation retains the sovereign flag, annexation replaces it even without another owner change', () => {
+    const store = useGameStore.getState();
+    const world = { id: 'm', polityNames: { AUT: 'Austria', ITA: 'Italia' } };
+    const occupied = { id: 'x', owner: 'ITA', flag: 'AUT', occupation: { sovereignId: 'AUT', sovereignColor: '#112233' } };
+    store.setCurrentWorld({ ...world, regions: [occupied] } as unknown as World);
+    expect(useGameStore.getState().currentWorld!.regions.x.flag).toBe('AUT');
+    store.setCurrentWorld({ ...world, regions: [{ ...occupied, occupation: null }] } as unknown as World);
+    expect(useGameStore.getState().currentWorld!.regions.x).toMatchObject({ flag: 'ITA', polityName: 'Italia' });
+  });
+
   it('applies authoritative polity names at the store boundary, including owner changes', () => {
     const beograd = { id: 'BEOGRAD', name: 'Belgrado', owner: 'SRB', polityName: 'Serbia' };
     useGameStore.getState().setCurrentWorld({

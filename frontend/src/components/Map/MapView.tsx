@@ -9,6 +9,7 @@ import type { Region, MapObject } from '../../types';
 import type { MapLayer } from './mapModel';
 import { eventCameraViewBox, regionIdsForFocus, type MapRegionFocusRequest } from './mapFocus';
 import { focusViewBox } from '../Game/regionFocus';
+import { visibleMapObject } from './militaryMapModel';
 import { buildObjectInspector } from './mapObjectPresentation';
 import { workPresentationForObject } from './workPresentation';
 import { displayPlaceName, displayPolityName } from '../../utils/displayNames';
@@ -121,7 +122,7 @@ export const MapView: React.FC<MapViewProps> = ({
     () => new Map(regions.map(region => [region.id, getCentroid(region.svgPath || '')])),
     [regions],
   );
-  const allObjects = useMemo(() => regions.flatMap(r => (r.objects || []).map(o => {
+  const allObjects = useMemo(() => regions.flatMap(r => (r.objects || []).filter(o => visibleMapObject(o, r.id)).map(o => {
     const country = String(r.flag || r.owner || '').toUpperCase();
     if (o.x !== undefined && o.y !== undefined) return { ...o, __country: country, __regionName: r.name };
     if (typeof o.lat === 'number' && typeof o.lng === 'number') {
@@ -320,10 +321,16 @@ export const MapView: React.FC<MapViewProps> = ({
                   style={{ filter: 'blur(15px)' }}
                 />
               )}
+              {region.occupation && <defs>
+                <pattern id={`occupation-${encodeURIComponent(region.id)}`} width="8" height="8" patternUnits="userSpaceOnUse">
+                  <rect width="8" height="8" fill={region.occupation.sovereignColor} />
+                  <path d="M-1 1L1 -1M0 8L8 0M7 9L9 7" stroke={region.color} strokeWidth="3" />
+                </pattern>
+              </defs>}
               <path
                 d={region.svgPath}
                 data-region-id={region.id}
-                fill={region.color}
+                fill={region.occupation ? `url(#occupation-${encodeURIComponent(region.id)})` : region.color}
                 fillOpacity={isSelected ? 1.0 : isHovered ? 0.95 : 0.85}
                 stroke={isSelected ? '#ffffff' : isHovered ? '#666666' : '#1a1a1a'}
                 strokeWidth={isSelected ? 3 : isHovered ? 2 : 2}

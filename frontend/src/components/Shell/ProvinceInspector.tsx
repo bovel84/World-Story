@@ -143,7 +143,8 @@ function InspectorHeader({ eyebrow, title, code, color, onClose, headingId, head
 function LayerThematicBlock({ context }: { context: RegionThematicContext }) {
   if (context.layer === 'political') {
     return <dl className="thematic-facts">
-      <div><dt>Proprietario</dt><dd>{context.political.ownerName}{context.political.isPlayer && ' (Tu)'}</dd></div>
+      {context.political.sovereignName && <div><dt>Sovranità</dt><dd>{context.political.sovereignName}</dd></div>}
+      <div><dt>{context.political.sovereignName ? 'Controllo' : 'Proprietario'}</dt><dd>{context.political.ownerName}{context.political.isPlayer && ' (Tu)'}</dd></div>
       <div><dt>Politia</dt><dd>{context.political.ownerId || 'Nessuna'}</dd></div>
       <div><dt>Stato del territorio</dt><dd>{context.political.regionStatus}</dd></div>
       <div><dt>Confini canonici</dt><dd>{context.political.borders}</dd></div>
@@ -339,11 +340,12 @@ function RegionContext({ region, index, allRegions, playerPolityId, activeLayer,
 
   return <>
     <dl className="province-inspector-meta">
-      <div><dt>Proprietario</dt><dd>{ownerName(region, allRegions)}{isPlayer && ' (Tu)'}</dd></div>
+      {region.occupation && <div><dt>Sovranità</dt><dd>{region.occupation.sovereignName || region.occupation.sovereignId}</dd></div>}
+      <div><dt>{region.occupation ? 'Controllo' : 'Proprietario'}</dt><dd>{ownerName(region, allRegions)}{isPlayer && ' (Tu)'}</dd></div>
       <div><dt>Superficie</dt><dd>{metadata.surface_type || 'Terra'}</dd></div>
       <div><dt>Popolazione</dt><dd>{formatNumber(region.population)}</dd></div>
       <div><dt>PIL</dt><dd>{formatNumber(region.gdp)}</dd></div>
-      <div><dt>Stato</dt><dd>{region.status}</dd></div>
+      <div><dt>Stato</dt><dd>{region.occupation ? 'Occupata' : region.status}</dd></div>
       <div><dt>INFRA</dt><dd>L{infrastructureLevel}</dd></div>
     </dl>
     <div className="province-inspector-assets" aria-label="Asset territoriali">

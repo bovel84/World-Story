@@ -468,6 +468,7 @@ export interface RaiseFormationResult extends FormationImpactPayload {
 
 /** MILITARY-UNITS — un **reparto**: la granularità sotto l'armata. */
 export interface MilitaryUnitPayload {
+  mapDeployment?: { regionId: string; cityId?: string };
   id: string;
   /** Authority nazionale persistente: non deriva mai dal territorio occupato. */
   polityId: string;

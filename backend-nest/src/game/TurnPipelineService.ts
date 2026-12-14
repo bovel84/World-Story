@@ -48,6 +48,7 @@ import type { DiplomacyService } from './DiplomacyService';
 import type { PlaybackService } from './PlaybackService';
 import type { SessionStateStore } from './SessionStateStore';
 import type { CommitmentResult } from './CommitmentService';
+import { territorialPatches } from './territorial-patches';
 import { SimulationPausedError, SimulationInProgressError, type ActionRecord, type CompletedBatchResult, type PausedBatchResult, type RegionState, type TimelineEventRecord, type TurnResultRecord } from '../game-session';
 
 export interface TurnPipelineContext {
@@ -292,6 +293,7 @@ export class TurnPipelineService {
       // da pubblicare insieme al checkpoint durevole.
       const checkpointChanges = new Map<string, {
         id: string; owner: string; color: string; name: string;
+        status: RegionState['status']; occupation: RegionState['occupation'];
         population: number; gdp: number; militaryPower: number; objects: any[];
       }>();
       let consumedEvents = 0;
@@ -333,11 +335,12 @@ export class TurnPipelineService {
         }
         const changedRegions = this.ctx.applyFrontierPlacements(
           canonicalEvent,
-          this.ctx.applyMapChanges(canonicalEvent.mapChanges, canonicalEvent.date),
+          this.ctx.applyMapChanges(canonicalEvent.mapChanges, canonicalEvent.date, movementIntents),
           actions.map(item => item.text),
         ).map(region => ({
           id: region.id,
           owner: region.owner,
+          status: region.status, occupation: region.occupation ?? null,
           color: region.color,
           name: region.name,
           population: region.population,
@@ -489,6 +492,7 @@ export class TurnPipelineService {
         for (const region of reconciled) {
           checkpointChanges.set(region.id, {
             id: region.id, owner: region.owner, color: region.color, name: region.name,
+            status: region.status, occupation: region.occupation ?? null,
             population: region.population, gdp: region.gdp, militaryPower: region.militaryPower,
             objects: region.objects,
           });
@@ -807,6 +811,9 @@ export class TurnPipelineService {
       this.state.lastCommittedResult = turnResult;
 
       // Persist ALL region changes to DB
+      for (const patch of territorialPatches(regionsBeforeStream, this.state.regions, checkpointChanges.keys())) {
+        checkpointChanges.set(patch.id, patch);
+      }
       this.ctx.syncRegionsToDB();
 
       // Ogni ordine mantiene l'involucro comune del turno ma riceve il proprio

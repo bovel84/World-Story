@@ -104,7 +104,9 @@ export interface SimulationEvent {
 }
 
 export interface MapChange {
-  type: 'transfer' | 'create' | 'update' | 'delete'
+  territorialEffect?: 'occupy' | 'liberate' | 'annex';
+  previousSovereignId?: string;
+  type: 'transfer' | 'annex_polity' | 'create' | 'update' | 'delete'
     | 'spawn_battalion' | 'move_battalion'
     | 'spawn_unit' | 'move_unit' | 'remove_unit'
     | 'start_mobilization' | 'complete_mobilization' | 'cancel_mobilization'
@@ -120,6 +122,7 @@ export interface MapChange {
   newName?: string;
   /** Для move_battalion: куда перемещается батальон (имя региона) */
   targetRegionName?: string;
+  cityName?: string;
   feature?: MapFeature;
 }
 

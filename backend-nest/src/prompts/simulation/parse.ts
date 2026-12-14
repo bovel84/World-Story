@@ -125,7 +125,7 @@ export function parseIncrementalSimulationResponse(text: string): SimulationResu
 }
 
 const MAP_CHANGE_TYPES = new Set<MapChange['type']>([
-  'transfer', 'create', 'update', 'delete', 'spawn_battalion', 'move_battalion',
+  'transfer', 'annex_polity', 'create', 'update', 'delete', 'spawn_battalion', 'move_battalion',
   'spawn_unit', 'move_unit', 'remove_unit', 'start_mobilization', 'complete_mobilization',
   'cancel_mobilization', 'create_polity', 'build_facility', 'start_construction',
   'update_construction', 'complete_construction', 'cancel_construction',
@@ -145,6 +145,7 @@ const MAP_TYPE_ALIASES: Record<string, { type: MapChange['type']; featureType?: 
   relocate_unit: { type: 'move_unit' },
   relocate_army: { type: 'move_unit', featureType: 'army' },
   transfer_unit: { type: 'move_unit' },
+  liberate: { type: 'transfer' },
   occupy: { type: 'transfer' },
   occupied: { type: 'transfer' },
   occupation: { type: 'transfer' },
@@ -193,6 +194,14 @@ function normalizeMapChange(raw: any): MapChange | null {
   const type = alias?.type || rawType as MapChange['type'];
   if (!MAP_CHANGE_TYPES.has(type)) return null;
 
+  const previousSovereignId = firstString(raw.previousSovereignId);
+  if (type === 'annex_polity' && (!previousSovereignId || !firstString(raw.newOwner))) return null;
+  const effect = type !== 'transfer' ? undefined
+    : rawType === 'liberate' ? 'liberate'
+    : ['annex', 'annex_region'].includes(rawType) ? 'annex'
+    : ['occupy', 'occupied', 'occupation', 'occupy_region', 'capture_region', 'conquer_region'].includes(rawType) ? 'occupy'
+    : raw.territorialEffect;
+  if (effect !== undefined && !['occupy', 'annex', 'liberate'].includes(effect)) return null;
   const rawFeature = raw.feature && typeof raw.feature === 'object' ? raw.feature : {};
   const featureTypeToken = normalizedToken(
     rawFeature.type || raw.featureType || raw.unitType || raw.facilityType || alias?.featureType,
@@ -213,11 +222,14 @@ function normalizeMapChange(raw: any): MapChange | null {
 
   return {
     type,
+    ...(effect ? { territorialEffect: effect } : {}),
+    ...(type === 'annex_polity' ? { previousSovereignId } : {}),
     regionName: firstString(raw.regionName, raw.region, raw.province, raw.location),
     regionId: firstString(raw.regionId),
     newOwner: firstString(raw.newOwner, raw.owner, raw.targetOwner),
     newColor: firstString(raw.newColor, raw.color),
     newName: firstString(raw.newName),
+    ...(firstString(raw.cityName) ? { cityName: firstString(raw.cityName) } : {}),
     targetRegionName: firstString(raw.targetRegionName, raw.targetRegion, raw.destination, raw.toRegion),
     feature,
   };

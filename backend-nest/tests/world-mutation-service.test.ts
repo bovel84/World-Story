@@ -49,6 +49,39 @@ function makeMutation(overrides: Record<string, unknown> = {}) {
 }
 
 describe('WorldMutationService — mapChanges', () => {
+  it('mobilitazione a Milano: coordinate canoniche, conservate a completamento, mai un centroide ambiguo', () => {
+    const { svc, regions } = makeMutation();
+    const area = regions.get('r1');
+    const city = { type: 'city', id: 'm', name: 'Milano', lat: 45.46, lng: 9.19 };
+    area.objects.push(city);
+    const order: any = { type: 'start_mobilization', regionId: 'r1', cityName: 'Milano',
+      feature: { id: 'u', type: 'army', name: 'Aurora', metadata: { mapDeployment: { regionId: 'fake' } } } };
+    svc.applyMapChanges([order, order]);
+    expect(area.objects).toHaveLength(2);
+    expect(area.objects[1]).toMatchObject({ lat: city.lat, lng: city.lng,
+      metadata: { mapDeployment: { regionId: 'r1', cityId: 'm' } } });
+    svc.applyMapChanges([{ ...order, type: 'complete_mobilization', cityName: undefined }]);
+    expect(area.objects[1]).toMatchObject({ type: 'army', lat: city.lat, lng: city.lng,
+      metadata: { mapDeployment: { regionId: 'r1', cityId: 'm' } } });
+    area.objects.push({ ...city, id: 'other' });
+    expect(svc.applyMapChanges([{ ...order, feature: { type: 'army', name: 'Altra' } }])).toEqual([]);
+    expect(svc.applyMapChanges([{ ...order, cityName: 'Ignoto', feature: { type: 'army', name: 'Altra' } }])).toEqual([]);
+  });
+
+  it('completa nel punto attestato anche se il secondo evento ha una città sconosciuta', () => {
+    const { svc, regions } = makeMutation({ geometry: {
+      regionCenter: () => ({ lat: 1, lng: 2 }), frontierPosition: () => ({ lat: 3, lng: 4 }),
+    }, mentionedNpcPolityIds: () => ['FRA'] });
+    const area = regions.get('r1');
+    area.objects.push({ id: 'm', type: 'city', name: 'Milano', lat: 45.46, lng: 9.19 });
+    const order: any = { type: 'start_mobilization', regionId: 'r1', cityName: 'Milano',
+      feature: { id: 'u', type: 'army', name: 'Armata di frontiera' } };
+    svc.applyMapChanges([order]);
+    svc.applyMapChanges([{ ...order, type: 'complete_mobilization', cityName: 'Località ignota' }]);
+    svc.applyFrontierPlacements({ headline: 'Frontiera' } as any, [area]);
+    expect(area.objects[1]).toMatchObject({ type: 'army', lat: 45.46, lng: 9.19 });
+  });
+
   it('transfer cambia proprietario e colore', () => {
     const { svc, regions } = makeMutation();
     svc.applyMapChanges([{ type: 'transfer', regionName: 'Roma', newOwner: 'FRA' } as any]);

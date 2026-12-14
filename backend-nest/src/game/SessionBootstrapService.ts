@@ -253,7 +253,8 @@ export class SessionBootstrapService {
           objects: state?.objects || region.objects || [],
           svgPath: region.svgPath,
           borders: region.borders,
-          status: (region.status || 'active') as 'active' | 'occupied' | 'destroyed' | 'independent',
+          status: state?.status || region.status || 'active',
+          ...(state?.occupation ? { occupation: state.occupation } : {}),
           coastal: region.coastal,
         });
       }
