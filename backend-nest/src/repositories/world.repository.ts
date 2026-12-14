@@ -106,6 +106,7 @@ export interface WorldRecord {
   prompts: string | null;
   /** M01 passo 4 (MAT18): impronta di contenuto del catalogo simulation/; NULL per i mondi legacy. */
   catalog_fingerprint: string | null;
+  scenario_revision_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -129,11 +130,22 @@ export interface RegionRecord {
   coastal: boolean;
 }
 
+type WorldCreation = {
+  id: string; name: string; description?: string; startDate?: string; basePrompt?: string;
+  historicalAccuracy?: number; simulationRules?: string | null; prompts?: string | null;
+  catalogFingerprint?: string | null; templateId?: string | null; scenarioRevisionId?: string | null;
+};
+
 export const worldRepository = {
-  create: (world: { id: string; name: string; description?: string; startDate?: string; basePrompt?: string; historicalAccuracy?: number; simulationRules?: string | null; prompts?: string | null; catalogFingerprint?: string | null; templateId?: string | null }) => {
+  create: (world: WorldCreation) => {
+    if (world.scenarioRevisionId != null && !db.prepare(
+      'SELECT 1 FROM scenario_revisions WHERE id = ? AND scenario_id = ?',
+    ).get(world.scenarioRevisionId, world.templateId ?? null)) {
+      throw new Error('Revisione non appartenente allo scenario del mondo.');
+    }
     const stmt = db.prepare(`
-      INSERT INTO worlds (id, name, description, start_date, base_prompt, historical_accuracy, simulation_rules, prompts, catalog_fingerprint, template_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO worlds (id, name, description, start_date, base_prompt, historical_accuracy, simulation_rules, prompts, catalog_fingerprint, template_id, scenario_revision_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     stmt.run(
       world.id,
@@ -149,7 +161,8 @@ export const worldRepository = {
       // M01 passo 4 (MAT18): impronta del catalogo di scenario; NULL per i mondi legacy
       world.catalogFingerprint ?? null,
       // M03 µ4-bis: il server carica solo questo preset, mai un catalogo body.
-      world.templateId ?? null
+      world.templateId ?? null,
+      world.scenarioRevisionId ?? null,
     );
     return world;
   },
@@ -220,6 +233,9 @@ export const worldRepository = {
    * il template — es. i filoni del preset — non deve pagarne il costo.
    */
   getTemplateId: (id: string): string | null => worldTemplateId(id),
+
+  scenarioRevisionId: (worldId: string): string | null =>
+    (db.prepare('SELECT scenario_revision_id FROM worlds WHERE id = ?').get(worldId) as { scenario_revision_id: string | null } | undefined)?.scenario_revision_id ?? null,
 
   /** MAP P6 — solo gli id delle regioni: lettura pura, senza idratazione degli oggetti. */
   regionIds: (worldId: string): string[] => (db.prepare('SELECT id FROM world_regions WHERE world_id = ? ORDER BY id').all(worldId) as Array<{ id: string }>)
@@ -429,7 +445,7 @@ export const worldRepository = {
     stmt.run(...values);
   },
 
-  createWithRegions: (world: { id: string; name: string; description?: string; startDate?: string; basePrompt?: string; historicalAccuracy?: number; simulationRules?: string | null; prompts?: string | null; catalogFingerprint?: string | null; templateId?: string | null }, regions: any[]) => {
+  createWithRegions: (world: WorldCreation, regions: any[]) => {
     const createWorld = db.transaction(() => {
       worldRepository.create(world);
       for (const region of regions) {
