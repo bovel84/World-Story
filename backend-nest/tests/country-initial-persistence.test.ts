@@ -80,12 +80,10 @@ describe('bootstrap canonical persistence', () => {
     expect(profiles.get(pending.gameId, 'BIH')).toBeNull();
     await profileStarted;
     release({ content: '{}' });
-    await expect(pending.ready).rejects.toThrow(/profilo iniziale/i);
-    expect(pendingRegistry.getSession(pending.gameId)).toBeNull();
-    expect(profiles.get(pending.gameId, 'BIH')).toBeNull();
-    // ASYNC BOOTSTRAP: la riga games resta, così la partita è diagnosticabile
-    // e ritentabile; non è però caricabile finché il profilo non è pronto.
-    expect(db.prepare('SELECT id FROM games WHERE id=?').get(pending.gameId)).toBeTruthy();
+    await pending.ready;
+    expect(pendingRegistry.getSession(pending.gameId)).not.toBeNull();
+    expect(profiles.get(pending.gameId, 'BIH')?.provenance.sections.economy.source).toBe('fallback-deterministico');
+    expect(pendingRegistry.getBootstrapStatus(pending.gameId)?.status).toBe('ready');
   });
   it('mock-only estimate once; reads/reload never generate; separate games bootstrap independently', async () => {
     const callsBefore = providerCalls;
@@ -203,7 +201,7 @@ describe('bootstrap canonical persistence', () => {
     expect(await session.getHistoricalBaseline()).toBe(background);
     expect(calls).toEqual(['profile', 'profile', 'profile']);
   });
-  it('player profile failure persists no false profile and keeps the game row, not reloadable', async () => {
+  it('provider failure persists verified engine provenance and remains loadable without a second estimate', async () => {
     const calls: string[] = [];
     const mock = { ...provider, generate: async (_mechanic: string, system: string) => {
       calls.push(system === HISTORICAL_BASELINE_SYSTEM ? 'history' : 'profile');
@@ -212,12 +210,15 @@ describe('bootstrap canonical persistence', () => {
     const { initSessionRegistry } = await import('../src/session-registry');
     const localRegistry = initSessionRegistry(mock as never);
     const first = localRegistry.createSession('profile-world', '', 'profile-BIH', '#112233', undefined, true);
-    await expect(first.ready).rejects.toThrow(/profilo iniziale.*partita non creata/i);
+    await first.ready;
+    const profile = profiles.get(first.gameId, 'BIH');
+    const { saveId } = first.session.save('Ripiego motore');
+    const data = JSON.parse(db.prepare('SELECT data FROM saves WHERE id=?').get(saveId).data);
+    first.session.loadFromSave(data);
     expect(calls).toEqual(['history', 'profile']);
-    expect(profiles.get(first.gameId, 'BIH')).toBeNull();
-    expect(localRegistry.getSession(first.gameId)).toBeNull();
-    // La partita NON viene più cancellata da un fallimento del profilo LLM.
-    expect(db.prepare('SELECT id FROM games WHERE id=?').get(first.gameId)).toBeTruthy();
+    expect(profile?.provenance.source).not.toBe('llm-estimate');
+    expect(profiles.get(first.gameId, 'BIH')).toEqual(profile);
+    expect(localRegistry.getSession(first.gameId)).not.toBeNull();
   });
   it('removing all mapless units is a durable known empty registry, not a new bootstrap', async () => {
     const first = registry.createSession('profile-world', '', 'profile-BIH'); await first.ready;
@@ -355,22 +356,24 @@ describe('bootstrap canonical persistence', () => {
     db.prepare('DELETE FROM game_npc_initial_estimates WHERE cache_key=?').run(key);
   });
 
-  it('a failed player profile writes no partial NPC rows and persists failed', async () => {
+  it('provider failure seeds deterministic NPCs without attempting a second estimate', async () => {
     await createNpcWorld();
     db.prepare('DELETE FROM game_npc_initial_estimates').run();
-    // Il profilo del giocatore fallisce: nessuna riga NPC preparata in memoria
-    // deve finire nel DB e la partita non può risultare `ready`.
+    const calls: string[] = [];
     const mock = { ...provider, generate: async (_mechanic: string, system: string) => {
       if (system === HISTORICAL_BASELINE_SYSTEM) return historyResponse;
+      calls.push(system);
       throw new Error('mock player profile unavailable');
     } };
     const { initSessionRegistry } = await import('../src/session-registry');
     const localRegistry = initSessionRegistry(mock as never);
     const created = localRegistry.createSession(NPC_WORLD, 'Presidente', 'npw-home', '#112233', undefined, true);
-    await expect(created.ready).rejects.toBeTruthy();
-    const { countryInitialProfiles } = await import('../src/repositories/country-initial-profile.repository');
-    expect(countryInitialProfiles.hasAny(created.gameId)).toBe(false);
-    expect(localRegistry.getBootstrapStatus(created.gameId)?.status).toBe('failed');
+    await created.ready;
+    expect(calls).toHaveLength(1);
+    expect(profiles.get(created.gameId, 'AAA')?.provenance.source).not.toBe('llm-estimate');
+    expect(profiles.get(created.gameId, 'BBB')?.provenance.source).not.toBe('llm-estimate');
+    expect(profiles.get(created.gameId, 'BBB')).not.toBeNull();
+    expect(localRegistry.getBootstrapStatus(created.gameId)?.status).toBe('ready');
   });
 
   it('strict and non-estimated creations never call the NPC provider', async () => {

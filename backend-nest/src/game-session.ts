@@ -11,8 +11,8 @@ import { RegionGeometryService } from './game/RegionGeometryService';
 import { MilitaryService, createProductionNotices, type ProductionNotices } from './game/MilitaryService';
 import { OrderExecutionService, type PendingAction } from './game/OrderExecutionService';
 import { LLMRouter } from './llm';
-import { CountryInitialProfileError, buildCountryInitialProfile, describeCountryProfileProvenance, generateCountryInitialProfile, countryProfileRegions, validateCountryInitialProfile, mapPopulationsAreModern, militaryEstimateConstraints, COUNTRY_BOOTSTRAP_SECTION_MAX_TOKENS, type CountryInitialProfile, type CountryProfileInput } from './core/simulation/CountryInitialProfile';
-import { BootstrapBusyError, BOOTSTRAP_WINDOW_EXHAUSTED_MESSAGE, bootstrapWindowExhausted } from './game/BootstrapQueue';
+import { CountryInitialProfileError, buildCountryInitialProfile, buildValidatedBootstrapFallback, describeCountryProfileProvenance, generateCountryInitialProfile, countryProfileRegions, validateCountryInitialProfile, mapPopulationsAreModern, militaryEstimateConstraints, COUNTRY_BOOTSTRAP_SECTION_MAX_TOKENS, type CountryInitialProfile, type CountryProfileInput } from './core/simulation/CountryInitialProfile';
+import { BootstrapBusyError, BOOTSTRAP_QUEUE_MARGIN_MS, BOOTSTRAP_WINDOW_EXHAUSTED_MESSAGE, bootstrapWindowExhausted } from './game/BootstrapQueue';
 import { countryInitialProfiles, type CountryInitialProfilesSnapshot } from './repositories/country-initial-profile.repository';
 import { openingMacroPolicy, openingPolicyForScenario } from './core/simulation/OpeningMacroPolicy';
 import { npcInitialEstimates } from './repositories/npc-initial-estimate.repository';
@@ -63,7 +63,7 @@ import { derivedInfrastructureObjects, mergeDerivedObjects } from './core/simula
 import { renderRealityConcerns } from './core/government/RealitySignals';
 import { presetGovernments } from './game/PresetGovernments';
 import { buildRealityAdvisorContext, guardRealityAdvisorOutput, verifiedRequestCorrection, renderSignedActs, advisorOpeningRequest, isAdvisorBriefingRequest, isAdvisorAdditionalProposalsRequest, withAdvisorStrategicContext, type RealityAdvisorContext, type RealityAdvisorResult } from './core/government/RealityAdvisor';
-import { generateHistoricalBaseline, awaitHistoricalBaseline, renderPolityHistoricalBaselines, type PolityHistoricalBaseline } from './core/government/HistoricalBaseline';
+import { generateHistoricalBaseline, awaitHistoricalBaseline, renderPolityHistoricalBaselines, HISTORICAL_BASELINE_TIMEOUT_MS, type PolityHistoricalBaseline } from './core/government/HistoricalBaseline';
 import { advisorReplyWithProposals, parseAdvisorResponse, resolveFocusSituation, type AdvisorResponse } from './core/government/AdvisorSituations';
 import { advisorBriefingEngine, mergePaxBriefingMemory, paxBriefingMemory, type PaxBriefingMemory } from './core/government/PaxBriefing';
 import { resolveCouncilIssue, MAX_BRIEFING_COUNCIL_ISSUES, type CouncilIssue } from './core/government/CouncilIssue';
@@ -3262,7 +3262,12 @@ export class GameSession {
       openingPolicy: macro?.polityId === polityId ? macro.id : undefined };
     // Reuse the existing bounded, deduplicated, persisted history path before
     // completing the player's profile. A failed baseline resolves null safely.
-    return this.getPolityHistoricalBaseline(polityId).then(baseline => generateCountryInitialProfile({
+    // Lascia tempo al ripiego, alla semina e al salvataggio anche se la stima
+    // usa tutto il proprio budget. Non cambia la scadenza esterna della coda.
+    const estimateDeadline = profileDeadlineAt === undefined ? undefined : profileDeadlineAt - BOOTSTRAP_QUEUE_MARGIN_MS;
+    const history = bootstrapWindowExhausted(estimateDeadline, Date.now() + HISTORICAL_BASELINE_TIMEOUT_MS)
+      ? Promise.resolve(null) : this.getPolityHistoricalBaseline(polityId);
+    return history.then(baseline => generateCountryInitialProfile({
       ...profileInput,
       countryName: this.publicPolityName(polityId),
       historicalBaseline: baseline?.historicalBackground,
@@ -3280,7 +3285,7 @@ export class GameSession {
         singleAttempt: true,
       });
       return String(response.content ?? '');
-    }, { requireEstimate: true, deadlineAt: profileDeadlineAt })).then(async profile => {
+    }, { requireEstimate: true, deadlineAt: estimateDeadline })).then(async profile => {
       if (!validateCountryInitialProfile(profile, profileInput)) {
         throw new CountryInitialProfileError('profilo non conforme ai vincoli di validazione');
       }
@@ -3289,6 +3294,16 @@ export class GameSession {
       // definitiva per paese.
       const finals = await this.npcProfilesForBootstrap(prepared, profileDeadlineAt);
       writeProfiles([profile, ...prepared.map(item => finals.get(item.profile.polityId) ?? item.profile)]);
+    }, error => {
+      // Un provider assente, lento o con una risposta non valida non rende
+      // ingiocabile la mappa. Non intercettare errori di scrittura/semina.
+      if (!(error instanceof CountryInitialProfileError)) throw error;
+      if (bootstrapWindowExhausted(profileDeadlineAt)) throw new BootstrapBusyError(BOOTSTRAP_WINDOW_EXHAUSTED_MESSAGE);
+      const fallback = buildValidatedBootstrapFallback(profileInput);
+      if (!fallback) throw new CountryInitialProfileError('anche il profilo deterministico del motore non è valido');
+      console.info(`[CountryInitialProfile] ${polityId} avviato con profilo deterministico validato`);
+      // Nessuna seconda chiamata al provider per gli NPC nel percorso degradato.
+      writeProfiles([fallback, ...prepared.map(item => item.profile)]);
     });
   }
 

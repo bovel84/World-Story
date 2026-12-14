@@ -386,7 +386,7 @@ function legacyHistoricalAnchor(input: CountryProfileInput) {
 
 export function buildCountryInitialProfile(
   input: CountryProfileInput,
-  options: { legacyHistoricalAnchors?: boolean } = {},
+  options: { legacyHistoricalAnchors?: boolean; boundInferredInfrastructure?: boolean } = {},
 ): CountryInitialProfile {
   const account = WorldStateEngine.accounts(input.regions, { modernFacts: input.startDate.startsWith('2024-'), startDate: input.startDate })[input.polityId];
   if (!account) throw new Error('Profile requires an owned region');
@@ -415,6 +415,7 @@ export function buildCountryInitialProfile(
   else if (equipment.apc) equipment.apc = Math.min(equipment.apc, Math.floor(active / 10));
   equipment.fucili = Math.round(active * individualWeaponShareFor(epochForDate(input.startDate)));
   const caps = infrastructureCaps(input);
+  const boundInferred = macro !== null || options.boundInferredInfrastructure === true;
   return {
     version: 1, polityId: input.polityId, startDate: input.startDate, population,
     ...(macro ? { openingPolicy: macro.id } : {}),
@@ -425,9 +426,9 @@ export function buildCountryInitialProfile(
     infrastructure: {
       // I tetti includono sempre l'inventario authored. Si limita solo la
       // capacità inferita, per non perdere tutto il profilo calibrato.
-      factories: macro ? Math.min(account.factories, caps.factories) : account.factories,
+      factories: boundInferred ? Math.min(account.factories, caps.factories) : account.factories,
       ports: Math.min(account.ports, caps.ports),
-      universities: macro ? Math.min(account.universities, caps.universities) : account.universities,
+      universities: boundInferred ? Math.min(account.universities, caps.universities) : account.universities,
     },
     mapBaseline: { gdp: account.gdp, militaryPower: account.militaryPower, forces: authored(input, 'army') + authored(input, 'battalion') + authored(input, 'fleet') + authored(input, 'missile'), factories: authored(input, 'factory'), ports: authored(input, 'port'), universities: authored(input, 'university'), mobilized: account.mobilized, stability: account.stability, socialTension: account.socialTension },
     provenance: {
@@ -447,6 +448,14 @@ export function buildCountryInitialProfile(
       },
     },
   };
+}
+
+/** Ripiego d'avvio: stessi controlli del profilo stimato, mai dati LLM parziali. */
+export function buildValidatedBootstrapFallback(input: CountryProfileInput): CountryInitialProfile | null {
+  if (!input.regions.some(region => region.owner === input.polityId)) return null;
+  const profile = buildCountryInitialProfile(input, { legacyHistoricalAnchors: false, boundInferredInfrastructure: true });
+  profile.provenance.notes.push('Stima del modello non utilizzabile: valori deterministici del motore, non una ricostruzione storica verificata.');
+  return validateCountryInitialProfile(profile, input);
 }
 
 const ADMISSION_YEAR: Record<string, number> = { fucili: 0, apc: 1940, carri_3: 1975, carri_4: 2015,
