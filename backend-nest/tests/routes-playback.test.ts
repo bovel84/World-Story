@@ -27,7 +27,7 @@ let diplomaticContacts: any[] = [];
 const stubProvider: any = {
   consolidation: { startRound: 25, chunkSize: 5, keepRawTail: 10 },
   async generate(mechanic: string, _system?: string, prompt?: string) {
-    // Bootstrap del giocatore: una completion valida è ora obbligatoria.
+    // Percorso preferito del bootstrap: stima del giocatore valida.
     if (typeof prompt === 'string' && prompt.includes('"fallback"')) {
       const { section, fallback, anchors } = JSON.parse(prompt);
       if (section === 'economy') return { content: JSON.stringify({ economy: { ...fallback, debtRatioPct: 30 } }) };
@@ -361,7 +361,7 @@ describe('Rotte HTTP del playback scaglionato (§9.3)', () => {
  * fallimento del profilo NON cancella la partita.
  */
 describe('BOOTSTRAP-ASYNC — creazione partita non bloccante', () => {
-  it('A/B: LLM indisponibile → 200 initializing subito, poi failed sanitizzato e partita conservata', async () => {
+  it('A/B: LLM indisponibile → 200 initializing, poi ready con provenienza deterministica', async () => {
     const failing = { ...stubProvider, async generate() { throw new Error('llm offline'); } };
     initSessionRegistry(failing);
     const created = await callRoute('POST', '/games', { world_id: WORLD_ID, player_name: 'Player', player_region_id: `${WORLD_ID}_DEU` });
@@ -369,17 +369,11 @@ describe('BOOTSTRAP-ASYNC — creazione partita non bloccante', () => {
     expect(created.body.game_id).toBeTruthy();
     expect(created.body.bootstrap_status).toBe('initializing');
 
-    const failed = await awaitBootstrap(created.body.game_id);
-    expect(failed.status).toBe('failed');
-    expect(failed.error).toMatch(/profilo iniziale/i);
-    expect(failed.error).not.toMatch(/partita non creata/i);
-    expect(failed.error).not.toMatch(/llm offline|node_modules|\/Users\//);
-    // La partita NON è stata cancellata dal fallimento del profilo.
-    expect(gameRepository.findById(created.body.game_id)).toBeTruthy();
-    // GET /games/:id su failed → 409 con stato, mai un fallback legacy.
-    const gate = await callRoute('GET', `/games/${created.body.game_id}`);
-    expect(gate.status).toBe(409);
-    expect(gate.body.bootstrap_status).toBe('failed');
+    expect((await awaitBootstrap(created.body.game_id)).status).toBe('ready');
+    expect((await callRoute('GET', `/games/${created.body.game_id}`)).status).toBe(200);
+    const national = await callRoute('GET', `/games/${created.body.game_id}/national-state`);
+    expect(national.status).toBe(200);
+    expect(national.body.initialProfile.provenance.sections['national-state'].source).toBe('fallback-deterministico');
     initSessionRegistry(stubProvider);
   });
 
@@ -421,12 +415,20 @@ describe('BOOTSTRAP-ASYNC — creazione partita non bloccante', () => {
     expect(badRegion.body.game_id).toBeUndefined();
   });
 
-  it('F: un bootstrap fallito resta failed dopo il riavvio, e la partita si può ricreare', async () => {
-    const failing = { ...stubProvider, async generate() { throw new Error('llm offline'); } };
-    initSessionRegistry(failing);
-    const created = await callRoute('POST', '/games', { world_id: WORLD_ID, player_name: 'Player', player_region_id: `${WORLD_ID}_DEU` });
+  it('F: anche senza un ripiego valido il fallimento resta sanitizzato dopo il riavvio', async () => {
+    const invalidWorld = `${WORLD_ID}_invalid`;
+    const invalidRegion = `${invalidWorld}_AAA`;
+    worldRepository.createWithRegions({ id: invalidWorld, name: 'Mondo incoerente', startDate: '1951-01-01' }, [
+      { id: invalidRegion, name: 'Regione incoerente', owner: 'AAA', population: 1_000_000, gdp: 5, militaryPower: -1, objects: [] },
+    ]);
+    initSessionRegistry({ ...stubProvider, async generate() { throw new Error('llm offline'); } });
+    const created = await callRoute('POST', '/games', { world_id: invalidWorld, player_name: 'Player', player_region_id: invalidRegion });
+    expect(created.status).toBe(200);
     const failed = await awaitBootstrap(created.body.game_id);
     expect(failed.status).toBe('failed');
+    expect(failed.error).toMatch(/profilo deterministico del motore non è valido/i);
+    expect(failed.error).not.toMatch(/partita non creata|llm offline|node_modules|\/Users\//);
+    expect(gameRepository.findById(created.body.game_id)).toBeTruthy();
 
     // Riavvio del server: registro nuovo, stati del bootstrap solo in memoria persi.
     initSessionRegistry(stubProvider);
