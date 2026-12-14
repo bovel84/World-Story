@@ -120,6 +120,7 @@ export interface MapChange {
   newName?: string;
   /** Для move_battalion: куда перемещается батальон (имя региона) */
   targetRegionName?: string;
+  cityName?: string;
   feature?: MapFeature;
 }
 

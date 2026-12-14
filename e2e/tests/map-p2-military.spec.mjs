@@ -39,7 +39,7 @@ const unit = (id, polityId, regionId, patch = {}) => ({
   id, polityId, armyId: `army-${polityId.toLowerCase()}`, name: id,
   personnel: 8430, equipment: { rifles: 5000 }, monthlyNeeds: { fuel: 1, weapons: 2, food: 3 },
   readiness: 0.62, status: 'operational', regionId, regionName: regionId,
-  updatedDate: '1951-02-01', legacyDerived: false, order: 'defend', frontId: null, ...patch,
+  updatedDate: '1951-02-01', legacyDerived: false, mapDeployment: { regionId }, order: 'defend', frontId: null, ...patch,
 });
 
 const front = (id, attackerPolityId, defenderPolityId, regionIds, objectiveRegionId, patch = {}) => ({
@@ -49,6 +49,8 @@ const front = (id, attackerPolityId, defenderPolityId, regionIds, objectiveRegio
 });
 
 const SNAPSHOTS = {
+  opening: { units: [unit('reserve', 'ITA', 'ITA1', { mapDeployment: undefined }),
+    unit('active', 'ITA', 'ITA1')], fronts: [] },
   before: {
     units: [
       unit('ita-alpha', 'ITA', 'ITA1', { order: 'attack', frontId: 'F1', status: 'degraded' }),
@@ -249,6 +251,12 @@ async function applyGameState(page, { phase, currentTurn, currentDate, worldRevi
 const counter = (page, id) => page.locator(`[data-unit-id="${id}"]`);
 const route = (page, id) => page.locator(`[data-movement-unit-id="${id}"]`);
 const context = (page, kind, id) => page.locator(`[data-map-context="${kind}"][data-map-context-id="${id}"]`);
+
+test('MAP P2 / apertura — non mostra le riserve nella stessa provincia del reparto attivato', async ({ page }) => {
+  await openMilitaryMap(page, 'opening');
+  await expect(counter(page, 'active')).toBeVisible();
+  await expect(counter(page, 'reserve')).toHaveCount(0);
+});
 
 test('MAP P2 / A — reparti persistenti: counter distinti per polity, fronti visibili', async ({ page }) => {
   const errors = [];

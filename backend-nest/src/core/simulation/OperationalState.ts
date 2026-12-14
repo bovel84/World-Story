@@ -418,6 +418,7 @@ export interface MilitaryUnitState {
   frontId: string | null;
   /** P6 strategic movement: assente quando il reparto non è in marcia. */
   movement?: MilitaryUnitMovementState;
+  mapDeployment?: { regionId: string; cityId?: string };
 }
 
 /** Stato persistente completo di una partita (le armate sono oggetti della mappa). */

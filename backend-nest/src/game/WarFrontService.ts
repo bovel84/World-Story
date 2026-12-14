@@ -275,11 +275,11 @@ export class WarFrontService {
       dirty = true;
       if (arrived || interrupted) {
         const { movement: _movement, ...withoutMovement } = unit;
-        return { ...withoutMovement, regionId, regionName, updatedDate: stepDate } as MilitaryUnitState;
+        return { ...withoutMovement, regionId, regionName, mapDeployment: { regionId }, updatedDate: stepDate } as MilitaryUnitState;
       }
       movement.remainingDaysToNextHop = Math.max(1, movement.remainingDaysToNextHop - budget);
       movement.lastAdvancedDate = stepDate;
-      return { ...unit, regionId, regionName, movement, updatedDate: stepDate };
+      return { ...unit, regionId, regionName, mapDeployment: { regionId }, movement, updatedDate: stepDate };
     });
     if (dirty) {
       // Strict: un hop/arrivo viene annunciato solo dopo che il set globale è

@@ -227,6 +227,14 @@ export class WorldMutationService {
         console.warn('[GameSession] mapChange: region not resolved:', regionKey);
         continue;
       }
+      // Only a unique canonical city can replace the default province anchor.
+      const deploying = ['start_mobilization', 'complete_mobilization', 'spawn_unit', 'spawn_battalion'].includes(change.type);
+      const cities = deploying && change.cityName ? (liveRegion.objects || []).filter(obj =>
+        (obj.type === 'city' || obj.type === 'capital') && normalizeName(obj.name || '') === normalizeName(change.cityName!)) : [];
+      const city = cities[0];
+      if (deploying && change.cityName && (cities.length !== 1 || !city.id
+        || !Number.isFinite(city.lat) || !Number.isFinite(city.lng) || Math.abs(city.lat) > 90 || Math.abs(city.lng) > 180)) continue;
+      const mapDeployment = { regionId: liveRegion.id, ...(city ? { cityId: city.id } : {}) };
       let mutated = false;
 
       switch (change.type) {
@@ -406,7 +414,7 @@ export class WorldMutationService {
             && (object.type === feature.type
               || (object.type === 'mobilization' && object.metadata?.plannedType === feature.type))
           );
-          const center = this.ctx.geometry.regionCenter(liveRegion);
+          const center = city || this.ctx.geometry.regionCenter(liveRegion);
           if (duplicate || !center) break;
           liveRegion.objects.push({
             id: feature.id || shortId(),
@@ -418,6 +426,7 @@ export class WorldMutationService {
             lng: center.lng,
             metadata: {
               ...(feature.metadata || {}),
+              mapDeployment,
               status: 'forming',
               plannedType: feature.type,
               startedDate: this.ctx.currentDate(),
@@ -437,7 +446,7 @@ export class WorldMutationService {
             object.type === 'mobilization'
             && ((feature.id && object.id === feature.id) || normalizeName(object.name) === normalizeName(name))
             && (!object.metadata?.plannedType || object.metadata.plannedType === feature.type));
-          const center = this.ctx.geometry.regionCenter(liveRegion);
+          const center = city || this.ctx.geometry.regionCenter(liveRegion);
           if (!center) break;
           if (mobilizationIndex >= 0) {
             const mobilization = liveRegion.objects[mobilizationIndex];
@@ -452,6 +461,7 @@ export class WorldMutationService {
                 ...(mobilization.metadata || {}),
                 ...(feature.metadata || {}),
                 status: 'operational',
+                mapDeployment: mobilization.metadata?.mapDeployment || mapDeployment,
                 plannedType: undefined,
                 deployedDate: this.ctx.currentDate(),
               },
@@ -460,7 +470,7 @@ export class WorldMutationService {
             liveRegion.objects.push({
               id: feature.id || shortId(), type: feature.type, name, level: 1,
               owner: liveRegion.owner, lat: center.lat, lng: center.lng,
-              metadata: { ...(feature.metadata || {}), status: 'operational', deployedDate: this.ctx.currentDate() },
+              metadata: { ...(feature.metadata || {}), mapDeployment, status: 'operational', deployedDate: this.ctx.currentDate() },
             });
           }
           mutated = true;
@@ -488,7 +498,7 @@ export class WorldMutationService {
             || `${requestedType === 'army' ? 'Armata' : requestedType === 'fleet' ? 'Flotta' : requestedType === 'missile' ? 'Batteria' : 'Battaglione'} ${liveRegion.name} ${liveRegion.objects.filter((object: any) => object.type === requestedType).length + 1}`;
           if (liveRegion.objects.some((object: any) => object.type === requestedType
               && normalizeName(object.name) === normalizeName(name))) break;
-          const center = this.ctx.geometry.regionCenter(liveRegion);
+          const center = city || this.ctx.geometry.regionCenter(liveRegion);
           if (!center) break;
           liveRegion.objects.push({
             id: feature?.id || shortId(),
@@ -498,7 +508,7 @@ export class WorldMutationService {
             owner: liveRegion.owner,
             lat: center.lat,
             lng: center.lng,
-            metadata: { ...(feature?.metadata || {}), status: 'operational', deployedDate: this.ctx.currentDate() },
+            metadata: { ...(feature?.metadata || {}), mapDeployment, status: 'operational', deployedDate: this.ctx.currentDate() },
           });
           mutated = true;
           break;
@@ -584,6 +594,7 @@ export class WorldMutationService {
     const previous = this.ctx.geometry.regionCenter(source);
     unit.metadata = {
       ...(unit.metadata || {}), status: unit.metadata?.status || 'operational', movedDate,
+      mapDeployment: { regionId: target.id },
       previousRegionId: source.id, previousRegionName: source.name,
       previousLng: Number.isFinite(unit.lng) ? unit.lng : previous?.lng,
       previousLat: Number.isFinite(unit.lat) ? unit.lat : previous?.lat,

@@ -9,6 +9,7 @@ import type { Region, MapObject } from '../../types';
 import type { MapLayer } from './mapModel';
 import { eventCameraViewBox, regionIdsForFocus, type MapRegionFocusRequest } from './mapFocus';
 import { focusViewBox } from '../Game/regionFocus';
+import { visibleMapObject } from './militaryMapModel';
 import { buildObjectInspector } from './mapObjectPresentation';
 import { workPresentationForObject } from './workPresentation';
 import { displayPlaceName, displayPolityName } from '../../utils/displayNames';
@@ -121,7 +122,7 @@ export const MapView: React.FC<MapViewProps> = ({
     () => new Map(regions.map(region => [region.id, getCentroid(region.svgPath || '')])),
     [regions],
   );
-  const allObjects = useMemo(() => regions.flatMap(r => (r.objects || []).map(o => {
+  const allObjects = useMemo(() => regions.flatMap(r => (r.objects || []).filter(o => visibleMapObject(o, r.id)).map(o => {
     const country = String(r.flag || r.owner || '').toUpperCase();
     if (o.x !== undefined && o.y !== undefined) return { ...o, __country: country, __regionName: r.name };
     if (typeof o.lat === 'number' && typeof o.lng === 'number') {

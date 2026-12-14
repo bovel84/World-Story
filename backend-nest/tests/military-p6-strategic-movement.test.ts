@@ -169,7 +169,7 @@ describe('MILITARY P6 — persistent strategic movement', () => {
     advance(s, 30, '1940-01-31');
     expect(unit(s).regionId).toBe(R.b);
     advance(s, 30, '1940-03-01');
-    expect(unit(s)).toMatchObject({ id: chosen.id, regionId: R.c });
+    expect(unit(s)).toMatchObject({ id: chosen.id, regionId: R.c, mapDeployment: { regionId: R.c } });
     expect(unit(s).movement).toBeUndefined();
   });
 

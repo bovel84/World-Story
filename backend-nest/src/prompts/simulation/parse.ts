@@ -218,6 +218,7 @@ function normalizeMapChange(raw: any): MapChange | null {
     newOwner: firstString(raw.newOwner, raw.owner, raw.targetOwner),
     newColor: firstString(raw.newColor, raw.color),
     newName: firstString(raw.newName),
+    ...(firstString(raw.cityName) ? { cityName: firstString(raw.cityName) } : {}),
     targetRegionName: firstString(raw.targetRegionName, raw.targetRegion, raw.destination, raw.toRegion),
     feature,
   };

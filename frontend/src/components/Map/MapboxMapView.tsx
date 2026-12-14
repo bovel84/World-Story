@@ -28,7 +28,7 @@ import { MapTools } from './MapTools';
 import { regionIdsForFocus, type MapRegionFocusRequest } from './mapFocus';
 import { MapLegend } from '../Shell/MapLegend';
 import { MilitaryStateOverlay } from './MilitaryStateOverlay';
-import { buildMilitaryMapModel } from './militaryMapModel';
+import { buildMilitaryMapModel, deployedOnMap, visibleMapObject } from './militaryMapModel';
 import { RegionFeatureIndex, diffRegionFeatures, objectIconFor, objectIsVisibleForLayer, objectQualifiesAtZoom, regionLabelVisible, fixedCityCoordinate, resolveMapObjectCoordinate, DEFAULT_MAP_FILTERS, EMPTY_IDS, INFRASTRUCTURE_OBJECT_TYPES, STRATEGIC_OBJECT_TYPES, type MapLayer, type MapFilters, type MapSearchEntry } from './mapModel';
 import {
   DIPLOMACY_COLORS,
@@ -509,7 +509,7 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
   // MAP P2 — read model derivato dello stato militare persistente. La mappa
   // resta un read model: nessuno stato militare parallelo vive qui.
   const militaryModel = useMemo(() => buildMilitaryMapModel({
-    regions, units: militaryUnits, fronts: militaryFronts,
+    regions, units: militaryUnits.filter(deployedOnMap), fronts: militaryFronts,
   }), [regions, militaryUnits, militaryFronts]);
   // MAP P3 — read model tematico puro: economia, diplomazia, infrastrutture,
   // risorse. Costruito solo da stato canonico, mai persistito.
@@ -1485,7 +1485,7 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
     regions.forEach(region => {
       (region.objects || []).forEach((obj: MapObject) => {
         // MAP P2: il reparto persistente vince come stato operativo.
-        if (MILITARY_TYPES.has(obj.type) && persistentMilitaryIds.has(obj.id)) return;
+        if (!visibleMapObject(obj, region.id) || (MILITARY_TYPES.has(obj.type) && persistentMilitaryIds.has(obj.id))) return;
         raw.push({
           ...obj,
           regionId: region.id,

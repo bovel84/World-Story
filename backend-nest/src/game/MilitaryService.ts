@@ -1219,6 +1219,7 @@ export class MilitaryService {
       const next: MilitaryUnitState = {
         ...unit,
         frontId: null,
+        mapDeployment: { regionId: path[0] },
         movement: {
           path: [...path],
           targetRegionId: String(target.id),
