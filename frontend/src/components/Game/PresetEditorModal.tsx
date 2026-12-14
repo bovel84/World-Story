@@ -63,6 +63,8 @@ export function PresetEditorModal({ templateId, cloneFromTemplateId, onClose, on
   const [aiBrief, setAiBrief] = useState('');
   const [aiNotice, setAiNotice] = useState('');
   const [error, setError] = useState('');
+  // Una variante già alternativa torna storica solo con «Versione originale».
+  const [loadedAlternative, setLoadedAlternative] = useState(false);
   // M01 µ4: rapporto del catalogo di scenario per la checklist dell'editor.
   const [scenarioReport, setScenarioReport] = useState<ScenarioReportView | null>(null);
   const [scenarioHasCatalog, setScenarioHasCatalog] = useState(false);
@@ -98,6 +100,7 @@ export function PresetEditorModal({ templateId, cloneFromTemplateId, onClose, on
           ? { ...p, id: '', name: `${p.name} — copia`, author: '', version: '1.0.0', revisionId: null }
           : p;
         setData({ ...EMPTY, ...next, prompts: next.prompts || {} });
+        setLoadedAlternative(!cloneFromTemplateId && next.identity_variant === 'alternative');
         setCodes((next.country_codes || []).join(', '));
       })
       .catch(e => setError(e instanceof Error ? e.message : String(e)))
@@ -317,7 +320,8 @@ export function PresetEditorModal({ templateId, cloneFromTemplateId, onClose, on
                 <label>ID tecnico <small>minuscole, numeri, _ e -</small><input value={data.id} disabled={!!templateId} onChange={e => patch('id', e.target.value)} placeholder="europa_1914" /></label>
                 <label>Nome scenario<input value={data.name} onChange={e => patch('name', e.target.value)} placeholder="Europa 1914" /></label>
                 <label>Data iniziale<input type="date" value={data.start_date} onChange={e => patch('start_date', e.target.value)} /></label>
-                {(data.map_identity || data.identity_variant) && <label className="preset-variant-toggle">
+                {loadedAlternative && <p className="preset-guide preset-variant-toggle">Variante alternativa: la proiezione storica originale non è attiva. Per ripristinarla usa «Versione originale» nello Studio.</p>}
+                {!loadedAlternative && (data.map_identity || data.identity_variant) && <label className="preset-variant-toggle">
                   <input type="checkbox" checked={data.identity_variant === 'alternative'}
                     onChange={e => patch('identity_variant', e.target.checked ? 'alternative' : undefined)} />
                   Variante alternativa <small>Rinuncia alla proiezione storica dello scenario: serve per cambiare data o mappa. Le partite già iniziate non cambiano.</small>
