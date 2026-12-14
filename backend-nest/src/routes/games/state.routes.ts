@@ -21,6 +21,7 @@ import { LLMError } from '../../llm';
 import path from 'path';
 import { loadSimulationCatalog } from '../../scenario/loader';
 import { listPlayablePresets, loadPreset } from '../../utils/preset-loader';
+import { boundScenarioPreset, resolveWorldPackage } from '../../scenario/package-binding';
 import { resolveLegacyPresetName, worldDisplayName } from '../../utils/world-name';
 import { polityDisplayNameIt } from '../../utils/country-facts';
 import { resolveWorldNaming, worldPolityDisplayName, NotPlayablePolityError } from '../../scenario/world-naming';
@@ -48,14 +49,20 @@ import {
 import { validateBody } from '../validation';
 import { createGameSchema } from './schemas';
 import { CountryInitialProfileError } from '../../core/simulation/CountryInitialProfile';
-// Il titolo del preset non cambia a runtime: una lettura per processo, non a
-// ogni GET dello stato (la route è chiamata di frequente dal client).
-const presetTitleByTemplate = new Map<string, string | null>();
-function presetTitle(templateId: string): string | null {
-  if (!presetTitleByTemplate.has(templateId)) {
-    presetTitleByTemplate.set(templateId, loadPreset(templateId)?.name ?? null);
+// Il titolo è quello della revisione del mondo: una revisione è immutabile,
+// quindi si memorizza per revisione (o per preset legacy non versionato).
+const presetTitleByRevision = new Map<string, string | null>();
+function presetTitle(worldId: string, templateId: string): string | null {
+  try {
+    const bound = resolveWorldPackage(worldId);
+    const key = bound?.revisionId ?? `legacy:${templateId}`;
+    if (!presetTitleByRevision.has(key)) {
+      presetTitleByRevision.set(key, (bound ? boundScenarioPreset(bound) : loadPreset(templateId))?.name ?? null);
+    }
+    return presetTitleByRevision.get(key) ?? null;
+  } catch {
+    return null;
   }
-  return presetTitleByTemplate.get(templateId) ?? null;
 }
 
 // I mondi legacy possono non avere `template_id`. Non si indovina dal nome:
@@ -184,9 +191,10 @@ router.get('/:id', (req, res) => {
     templateId: opening.templateId,
     startDate: game.world.start_date,
     witness: opening.witness,
+    packageDirectory: opening.packageDirectory,
   });
   const templateId = opening.templateId;
-  const presetName = templateId ? presetTitle(templateId) : legacyPresetTitle(game.world.name);
+  const presetName = templateId ? presetTitle(game.world.id, templateId) : legacyPresetTitle(game.world.name);
   const displayName = worldDisplayName(game.world.name, presetName);
   // Mappa opzionale codice → nome autorevole per il client (contratto C):
   // nomi proiettati del registro e nomi reali delle autorità dinamiche. Si

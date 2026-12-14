@@ -20,6 +20,7 @@
 import path from 'path';
 import { gameRepository, operationalObjectRepository, worldRepository } from '../repositories';
 import { loadSimulationCatalog } from '../scenario/loader';
+import { boundScenarioPreset, resolveWorldPackage, type ScenarioPackageBinding } from '../scenario/package-binding';
 import { loadPreset, loadPresetMap } from '../utils/preset-loader';
 import { loadNativeMap, resolveMapSource } from '../utils/native-maps';
 import type { MapFeature } from '../utils/map-detail';
@@ -140,14 +141,15 @@ export function regionIdResolver(
  */
 const catalogCodeCountryCache = new Map<string, ReadonlyMap<string, string>>();
 
-function catalogCodeCountryIndex(templateId: string): ReadonlyMap<string, string> {
-  const cached = catalogCodeCountryCache.get(templateId);
+function catalogCodeCountryIndex(templateId: string, bound?: ScenarioPackageBinding): ReadonlyMap<string, string> {
+  const key = bound?.revisionId ?? templateId;
+  const cached = catalogCodeCountryCache.get(key);
   if (cached) return cached;
   const index = new Map<string, string>();
-  const preset = loadPreset(templateId);
+  const preset = bound ? boundScenarioPreset(bound) : loadPreset(templateId);
   if (preset) {
     const source = resolveMapSource({ hasCustomMap: preset.has_custom_map, mapBase: preset.map_base });
-    const map = source.kind === 'preset' ? loadPresetMap(templateId) : loadNativeMap(source.id);
+    const map = source.kind === 'preset' ? loadPresetMap(templateId, bound?.directory) : loadNativeMap(source.id);
     const features = (map?.features as MapFeature[] | undefined) || [];
     for (const feature of features) {
       const properties = (feature?.properties || {}) as Record<string, unknown>;
@@ -158,7 +160,7 @@ function catalogCodeCountryIndex(templateId: string): ReadonlyMap<string, string
       index.set(code, typeof properties.country === 'string' && properties.country ? properties.country : code);
     }
   }
-  catalogCodeCountryCache.set(templateId, index);
+  catalogCodeCountryCache.set(key, index);
   return index;
 }
 
@@ -173,8 +175,9 @@ export function buildRegionAnchor(
   templateId: string,
   worldId: string,
   worldRegions: ReadonlyArray<WorldRegionFact>,
+  bound?: ScenarioPackageBinding,
 ): RegionAnchorIndex | undefined {
-  const countryByCatalogCode = new Map(catalogCodeCountryIndex(templateId));
+  const countryByCatalogCode = new Map(catalogCodeCountryIndex(templateId, bound));
   for (const region of worldRegions) {
     const code = region.id.startsWith(`${worldId}_`) ? region.id.slice(worldId.length + 1) : region.id;
     if (region.country && !countryByCatalogCode.has(code)) countryByCatalogCode.set(code, region.country);
@@ -310,7 +313,9 @@ export function loadWorldMapAssets(gameId: string): WorldMapAssets {
   const binding = gameRepository.getWorldBinding(gameId);
   if (!binding) return EMPTY_WORLD_MAP_ASSETS;
   if (!binding.templateId) return EMPTY_WORLD_MAP_ASSETS;
-  const loaded = loadSimulationCatalog(path.join(process.cwd(), 'data', 'presets', binding.templateId));
+  const packageBinding = resolveWorldPackage(binding.worldId);
+  if (!packageBinding) return EMPTY_WORLD_MAP_ASSETS;
+  const loaded = loadSimulationCatalog(packageBinding.directory);
   if (!loaded.catalog) return EMPTY_WORLD_MAP_ASSETS;
   // MAP P6.2 — la condizione è **l'esistenza di un catalogo valido**, non la
   // modalità economica della partita: un catalogo `authored` è pienamente
@@ -329,6 +334,6 @@ export function loadWorldMapAssets(gameId: string): WorldMapAssets {
     persistedFacilities: operationalObjectRepository.list(gameId, 'facility'),
     // Ancoraggio map-agnostico: senza di esso i mondi su mappe diverse dalla
     // mappa del catalogo pubblicherebbero `[]` senza alcun segnale.
-    anchor: buildRegionAnchor(binding.templateId, binding.worldId, worldRegions),
+    anchor: buildRegionAnchor(binding.templateId, binding.worldId, worldRegions, packageBinding),
   });
 }

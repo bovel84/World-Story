@@ -41,6 +41,7 @@ import {
   assessmentStore,
 } from './helpers';
 import { validateBody } from '../validation';
+import { scenarioDirectoryForGame } from '../../scenario/package-binding';
 import { evaluateActionSchema, queueActionSchema, actionTextSchema, processActionSchema } from './schemas';
 
 export function registerActionsRoutes(router: Router): void {
@@ -53,7 +54,7 @@ router.post('/:id/actions/evaluate', (req, res) => {
     if (typeof templateId !== 'string' || !templateId) { res.status(409).json({ error: 'Preflight non disponibile: mondo legacy senza catalog binding', code: 'catalog_binding_missing' }); return; }
     const normalized = normalizeOrderIntent(req.body?.intent);
     if (!normalized.ok) { res.status(422).json({ status: normalized.status, clarifications: normalized.clarifications, canonicalMutation: false }); return; }
-    const loaded = loadSimulationCatalog(path.join(process.cwd(), 'data', 'presets', templateId));
+    const loaded = loadSimulationCatalog(scenarioDirectoryForGame(req.params.id));
     if (!loaded.catalog) { res.status(422).json({ error: 'Catalogo server non valido', report: loaded.report, canonicalMutation: false }); return; }
     const session = getSessionRegistry().getSessionOrThrow(req.params.id);
     const player = session.getPlayer();
@@ -137,7 +138,7 @@ router.post('/:id/actions/check-feasibility', async (req, res) => {
       return;
     }
 
-    const loaded = loadSimulationCatalog(path.join(process.cwd(), 'data', 'presets', templateId));
+    const loaded = loadSimulationCatalog(scenarioDirectoryForGame(req.params.id));
     if (!loaded.catalog) {
       res.status(422).json({ error: 'Catalogo server non valido', report: loaded.report });
       return;

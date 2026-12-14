@@ -221,7 +221,7 @@ export function validatePresetJson(raw: any, context = 'preset.json'): Omit<Pres
   };
 }
 
-function loadFromDir(dir: string): PresetPackage | null {
+export function loadPresetFromDirectory(dir: string): PresetPackage | null {
   const presetPath = path.join(dir, 'preset.json');
   if (!fs.existsSync(presetPath)) return null;
   try {
@@ -264,7 +264,7 @@ function loadLegacy(id: string): PresetPackage | null {
 /** Загрузить пресет по id: сначала пакет из data/presets, потом легаси. */
 export function loadPreset(id: string): PresetPackage | null {
   if (!PRESET_ID_RE.test(id)) return null;
-  const fromDir = loadFromDir(path.join(PRESETS_DIR, id));
+  const fromDir = loadPresetFromDirectory(path.join(PRESETS_DIR, id));
   if (fromDir) return fromDir;
   return loadLegacy(id);
 }
@@ -300,7 +300,7 @@ export function listPresets(): PresetPackage[] {
     if (fs.existsSync(PRESETS_DIR)) {
       for (const entry of fs.readdirSync(PRESETS_DIR, { withFileTypes: true })) {
         if (!entry.isDirectory()) continue;
-        const p = loadFromDir(path.join(PRESETS_DIR, entry.name));
+        const p = loadPresetFromDirectory(path.join(PRESETS_DIR, entry.name));
         if (p) byId.set(p.id, p);
       }
     }
@@ -310,9 +310,9 @@ export function listPresets(): PresetPackage[] {
 }
 
 /** Кастомная карта пресета (map.geojson) или null. */
-export function loadPresetMap(id: string): any | null {
+export function loadPresetMap(id: string, directory?: string): any | null {
   if (!PRESET_ID_RE.test(id)) return null;
-  const p = path.join(PRESETS_DIR, id, 'map.geojson');
+  const p = path.join(directory ?? path.join(PRESETS_DIR, id), 'map.geojson');
   try {
     if (fs.existsSync(p)) return JSON.parse(fs.readFileSync(p, 'utf-8'));
   } catch (e: any) {

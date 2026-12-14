@@ -89,7 +89,7 @@ describe('Task D — nome del mondo senza data di generazione', () => {
       const source = read('../src/routes/games/state.routes.ts');
       expect(source).toContain("import { listPlayablePresets");
       expect(source).toContain('resolveLegacyPresetName');
-      expect(source).toContain('templateId ? presetTitle(templateId) : legacyPresetTitle(game.world.name)');
+      expect(source).toContain('templateId ? presetTitle(game.world.id, templateId) : legacyPresetTitle(game.world.name)');
     });
   });
 });

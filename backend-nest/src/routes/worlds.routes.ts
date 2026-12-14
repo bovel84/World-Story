@@ -11,7 +11,9 @@ import { worldRepository, relationshipRepository } from '../repositories';
 import { svgPathToGeoJSON } from '../utils/svg-to-geojson';
 import { BalanceAgent } from '../agents/balance-agent';
 import { getLLMRouter } from '../llm';
-import { loadPreset, type PresetPackage } from '../utils/preset-loader';
+import type { PresetPackage } from '../utils/preset-loader';
+import { boundScenarioPreset, resolveCatalogPackage, ensureOriginalScenarioRevision, type ScenarioPackageBinding } from '../scenario/package-binding';
+import { scenarioPublication } from '../scenario/revision-store';
 import { loadSimulationCatalog, catalogFingerprint } from '../scenario/loader';
 import { buildScenarioMapPlan, requiresScenarioIdentity, ScenarioMapIdentityError, type ScenarioMapPlan } from '../scenario/identity';
 import { openingIdentityMetadata } from '../scenario/world-naming';
@@ -113,6 +115,7 @@ async function runWorldGeneration(
   preset: PresetPackage,
   playerCountryCode: string,
   mapPlan: ScenarioMapPlan,
+  binding: ScenarioPackageBinding,
 ): Promise<unknown> {
   const onProgress = (done: number, total: number) =>
     setWorldGenProgress(
@@ -173,13 +176,13 @@ async function runWorldGeneration(
     const balanceAgent = new BalanceAgent(getLLMRouter());
     // M01 passo 4: il catalogo simulation/ del preset decide modalità di
     // bilanciamento e impronta di contenuto per cache e riuso (MAT18).
-    const catalog = loadSimulationCatalog(path.join(process.cwd(), 'data', 'presets', templateId));
-    const simulationOptions = catalog.catalog
-      ? {
-          mode: catalog.catalog.manifest.mode,
-          catalogFingerprint: catalogFingerprint(catalog.report.catalogHashes),
-        }
-      : undefined;
+    const catalog = loadSimulationCatalog(binding.directory);
+    const simulationOptions = {
+      mode: catalog.catalog?.manifest.mode,
+      catalogFingerprint: catalog.catalog ? catalogFingerprint(catalog.report.catalogHashes) : null,
+      editedRevisionId: binding.revisionId && binding.revisionId !== scenarioPublication(templateId)?.baselineRevisionId
+        ? binding.revisionId : null,
+    };
     // Кастомные страны пакета (имена/цвета) перекрывают реестр data/countries.json
     // MAP-COMPLETE: al bilanciatore vanno TUTTE le politie della mappa; il
     // modello è interrogato solo per quelle curate dal preset (curatedCodes).
@@ -344,6 +347,7 @@ async function runWorldGeneration(
       catalogFingerprint: simulationOptions?.catalogFingerprint ?? null,
       // M03: riferimento server-side immutabile per il preflight, non body client.
       templateId,
+      scenarioRevisionId: binding.revisionId,
       // Переопределённые промпты ИИ пресета (секция "prompts") едут с миром
       prompts: preset.prompts ? JSON.stringify(preset.prompts) : null,
     };
@@ -463,9 +467,19 @@ worldsRouter.post('/generate', async (req, res) => {
   // Этап 5: пресет-пакет (data/presets/<id>/) или легаси-шаблон
   // (data/templates/<id>.json). loadPreset валидирует id через PRESET_ID_RE,
   // поэтому path traversal исключён без resolveInside.
-  const preset = loadPreset(templateId);
-  if (!preset) {
-    res.status(404).json({ error: `Preset not found: ${templateId}` });
+  let binding: ScenarioPackageBinding;
+  let preset: PresetPackage;
+  try {
+    const found = resolveCatalogPackage(templateId);
+    const loaded = boundScenarioPreset(found);
+    if (!found || !loaded) {
+      res.status(404).json({ code: 'scenario_unavailable', error: 'Scenario non presente o archiviato.' });
+      return;
+    }
+    binding = found;
+    preset = loaded;
+  } catch (e) {
+    res.status(503).json({ code: 'scenario_revision_unavailable', error: 'Versione dello scenario non disponibile.' });
     return;
   }
 
@@ -474,7 +488,7 @@ worldsRouter.post('/generate', async (req, res) => {
   // arrivare al modello né alla cache di bilanciamento.
   let mapPlan: ScenarioMapPlan;
   try {
-    mapPlan = buildScenarioMapPlan(preset);
+    mapPlan = buildScenarioMapPlan(preset, binding.directory);
   } catch (e: any) {
     console.warn('[Generate World] piano cartografico non disponibile:', e);
     if (e instanceof ScenarioMapIdentityError || requiresScenarioIdentity(preset)) {
@@ -516,12 +530,20 @@ worldsRouter.post('/generate', async (req, res) => {
     }
   }
 
+  try {
+    binding = ensureOriginalScenarioRevision(binding);
+  } catch (e) {
+    console.error('[Generate World] revisione non congelata:', e);
+    res.status(503).json({ code: 'scenario_revision_unavailable', error: 'Impossibile conservare la versione dello scenario.' });
+    return;
+  }
+
   // Retrocompatibilità: { sync: true } ripristina la vecchia esecuzione
   // dentro la richiesta (utile per script/curl; NON usarla dietro tunnel).
   if (req.body.sync === true) {
     const job = createWorldGenJob();
     try {
-      const result = await runWorldGeneration(job.id, templateId, preset, playerCountryCode, mapPlan);
+      const result = await runWorldGeneration(job.id, templateId, preset, playerCountryCode, mapPlan, binding);
       updateWorldGenJob(job.id, { status: 'completed', result });
       res.json(result);
     } catch (e: any) {
@@ -537,7 +559,7 @@ worldsRouter.post('/generate', async (req, res) => {
   res.status(202).json({ jobId: job.id, status: job.status });
 
   // Fire and forget: gli errori finiscono sul job e vengono letti via polling.
-  void runWorldGeneration(job.id, templateId, preset, playerCountryCode, mapPlan)
+  void runWorldGeneration(job.id, templateId, preset, playerCountryCode, mapPlan, binding)
     .then(result => updateWorldGenJob(job.id, { status: 'completed', result }))
     .catch(e => {
       console.error('[Generate World] Job error:', e);

@@ -5,6 +5,7 @@
 import db from '../../database';
 import path from 'node:path';
 import { loadSimulationCatalog } from '../../scenario/loader';
+import { scenarioDirectoryForGame } from '../../scenario/package-binding';
 import { validateLedgerEntry, type LedgerEntryInput } from '../../domain/ledger';
 import { semanticStateHash } from '../../domain/semantic-hash';
 import { isEconomicSnapshot } from '../../repositories/economy-snapshot.repository';
@@ -86,7 +87,7 @@ function ownedActorRefs(gameId: string, polityId: string): ReadonlySet<string> |
     const row = db.prepare('SELECT w.template_id AS template_id FROM games g JOIN worlds w ON w.id = g.world_id WHERE g.id = ?')
       .get(gameId) as { template_id?: string } | undefined;
     if (row?.template_id) {
-      const { catalog } = loadSimulationCatalog(path.join(process.cwd(), 'data', 'presets', row.template_id));
+      const { catalog } = loadSimulationCatalog(scenarioDirectoryForGame(gameId));
       const set = new Set((catalog?.actors ?? []).filter(actor => actor.polityId === polityId).map(actor => actor.actorId));
       if (set.size) refs = set;
     }

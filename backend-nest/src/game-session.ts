@@ -133,6 +133,7 @@ import { buildMovementNotices } from './game/movementNotices';
 import { colorForPolity, normalizeHexColor } from './utils/color';
 import path from 'path';
 import { loadSimulationCatalog } from './scenario/loader';
+import { scenarioDirectoryForWorld, boundScenarioPreset, resolveWorldPackage } from './scenario/package-binding';
 import { advanceProject, commissionProject } from './game/ProjectWorks';
 import type { WorkDefinition } from './scenario/types';
 import { deliveredWorkFor, alreadyDelivered } from './game/WorkDelivery';
@@ -444,7 +445,7 @@ function worldInitialAccounts(worldId: string): Record<string, NationalAccount> 
       modernFacts: hasModernReferenceFacts(startDate),
       startDate,
       // R5 — La forma di governo è quella dichiarata dal preset del mondo.
-      governmentsByPolity: presetGovernments(worldRepository.getTemplateId(worldId)),
+      governmentsByPolity: presetGovernments(worldRepository.getTemplateId(worldId), scenarioDirectoryForWorld(worldId)),
     });
   } catch (error) {
     console.warn('[GameSession] Dati iniziali del mondo non disponibili:', error);
@@ -776,7 +777,7 @@ export class GameSession {
       const worldRow = worldRepository.findById(this.worldId) as { template_id?: unknown } | undefined;
       const templateId = worldRow?.template_id;
       if (typeof templateId !== 'string' || !templateId) throw new Error('strict_catalog_binding_missing');
-      const loaded = loadSimulationCatalog(path.join(process.cwd(), 'data', 'presets', templateId));
+      const loaded = loadSimulationCatalog(scenarioDirectoryForWorld(this.worldId));
       if (!loaded.catalog) throw new Error(`strict_catalog_invalid: ${templateId}`);
       // M07 µ4: scorte possedute da attori della polity, non dai custodi.
       // Binding catalogo server: un LLM/client non può cambiare l'owner set.
@@ -1025,7 +1026,7 @@ export class GameSession {
   private presetGovernmentsBook: Readonly<Record<string, string>> | null = null;
   private governmentsByPolity(): Readonly<Record<string, string>> {
     if (!this.presetGovernmentsBook) {
-      this.presetGovernmentsBook = presetGovernments(worldRepository.getTemplateId(this.worldId));
+      this.presetGovernmentsBook = presetGovernments(worldRepository.getTemplateId(this.worldId), scenarioDirectoryForWorld(this.worldId));
     }
     return this.presetGovernmentsBook;
   }
@@ -1934,7 +1935,7 @@ export class GameSession {
     const worldRow = worldRepository.findById(this.worldId) as { template_id?: unknown } | undefined;
     const templateId = worldRow?.template_id;
     if (typeof templateId !== 'string' || !templateId) return null;
-    const loaded = loadSimulationCatalog(path.join(process.cwd(), 'data', 'presets', templateId));
+    const loaded = loadSimulationCatalog(scenarioDirectoryForWorld(this.worldId));
     if (!loaded.catalog) return null;
     const terms = new Map<string, { name: string; baseUnits: string; periodDays: number }>();
     for (const type of loaded.catalog.facilityTypes || []) {
@@ -1977,7 +1978,7 @@ export class GameSession {
     const worldRow = worldRepository.findById(this.worldId) as { template_id?: unknown } | undefined;
     const templateId = worldRow?.template_id;
     if (typeof templateId !== 'string' || !templateId) return [];
-    const loaded = loadSimulationCatalog(path.join(process.cwd(), 'data', 'presets', templateId));
+    const loaded = loadSimulationCatalog(scenarioDirectoryForWorld(this.worldId));
     if (!loaded.catalog) return [];
 
     const lines: string[] = [];
@@ -4663,7 +4664,7 @@ export class GameSession {
       const templateId = worldRepository.getTemplateId(this.worldId);
       if (!templateId) return undefined;
       if (this.storylineFileCache.has(templateId)) return this.storylineFileCache.get(templateId);
-      const file = loadPreset(templateId)?.storylines;
+      const file = boundScenarioPreset(resolveWorldPackage(this.worldId))?.storylines;
       this.storylineFileCache.set(templateId, file);
       return file;
     } catch { return undefined; }

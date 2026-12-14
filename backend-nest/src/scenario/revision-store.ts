@@ -20,7 +20,9 @@ export interface ScenarioPublication {
 const REVISION_ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 
 function revisionRoot(): string {
-  return path.resolve(process.env.WORLD_STORY_SCENARIO_ARCHIVE?.trim() || path.join(path.dirname(db.name), 'scenario-revisions'));
+  // Accanto al database che le referenzia: ogni DB ha il proprio archivio.
+  return path.resolve(process.env.WORLD_STORY_SCENARIO_ARCHIVE?.trim()
+    || path.join(path.dirname(db.name), `${path.basename(db.name)}.scenario-revisions`));
 }
 
 function validateId(scenarioId: string): void {

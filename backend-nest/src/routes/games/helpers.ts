@@ -15,6 +15,7 @@ import { addSSEClient, removeSSEClient, broadcastToGame, hasClients } from '../.
 import { LLMError, LLMContractError } from '../../llm';
 import path from 'path';
 import { loadSimulationCatalog } from '../../scenario/loader';
+import { scenarioDirectoryForGame } from '../../scenario/package-binding';
 import type { SimulationCatalog } from '../../scenario/types';
 import { normalizeOrderIntent } from '../../core/feasibility/intent';
 import { FeasibilityService } from '../../core/feasibility/FeasibilityService';
@@ -106,7 +107,7 @@ export function bindStrictEconomy(gameId: string, bootstrap = true): EconomyBind
   if (typeof templateId !== 'string' || !templateId) {
     return { error: { status: 409, payload: { error: 'Binding catalogo mancante', code: 'catalog_binding_missing' } } };
   }
-  const loaded = loadSimulationCatalog(path.join(process.cwd(), 'data', 'presets', templateId));
+  const loaded = loadSimulationCatalog(scenarioDirectoryForGame(gameId));
   if (!loaded.catalog) {
     return { error: { status: 422, payload: { error: 'Catalogo server non valido', code: 'catalog_invalid' } } };
   }

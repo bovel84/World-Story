@@ -9,7 +9,8 @@ import { coastalFromGeojson } from '../core/simulation/NationCapacity';
 import { largestRingCentroid } from '../utils/geo';
 import { loadNativeMap, resolveMapSource, NATIVE_MAPS } from '../utils/native-maps';
 import type { MapFeature } from '../utils/map-detail';
-import { loadPreset, loadPresetMap } from '../utils/preset-loader';
+import { loadPresetMap } from '../utils/preset-loader';
+import { boundScenarioPreset, resolveWorldPackage, type ScenarioPackageBinding } from '../scenario/package-binding';
 import { OPENING_IDENTITY_KEY, openingIdentityWitness, type WorldIdentitySource } from '../scenario/world-naming';
 
 // Migrazione lazy: ogni mondo viene arricchito una volta per processo e salvato.
@@ -56,15 +57,15 @@ function nativeCapitalIndex(id: string): CapitalMapIndex | null {
 
 /** Sceglie la mappa con più province combacianti. A parità vince il
  * candidato del preset; senza corrispondenze non si indovina una capitale. */
-function nativeCapitalCodes(templateId: string | null, provinceCodes: string[]): ReadonlySet<string> {
+function nativeCapitalCodes(bound: ScenarioPackageBinding | null, provinceCodes: string[]): ReadonlySet<string> {
   const needed = new Set(provinceCodes.filter(Boolean));
   const candidates: CapitalMapIndex[] = [];
   let preferredNative: string | undefined;
-  if (templateId) {
-    const preset = loadPreset(templateId);
+  if (bound) {
+    const preset = boundScenarioPreset(bound);
     if (preset) {
       const source = resolveMapSource({ hasCustomMap: preset.has_custom_map, mapBase: preset.map_base });
-      const preferred = source.kind === 'preset' ? indexCapitalMap(loadPresetMap(templateId)) : nativeCapitalIndex(source.id);
+      const preferred = source.kind === 'preset' ? indexCapitalMap(loadPresetMap(bound.scenarioId, bound.directory)) : nativeCapitalIndex(source.id);
       if (preferred) {
         candidates.push(preferred);
         if (source.kind === 'native') preferredNative = source.id;
@@ -195,7 +196,7 @@ export const worldRepository = {
    * nessuna scrittura, nessun indovinello dal nome. `witness` è `null` per i
    * mondi creati prima della proiezione (nessun rename retroattivo).
    */
-  openingIdentity: (worldId: string): { templateId: string | null; startDate: string | null; witness: unknown } => {
+  openingIdentity: (worldId: string): WorldIdentitySource & { templateId: string | null; startDate: string | null; witness: unknown } => {
     const world = db.prepare('SELECT template_id AS templateId, start_date AS startDate FROM worlds WHERE id = ?')
       .get(worldId) as { templateId?: string | null; startDate?: string | null } | undefined;
     if (!world) return { templateId: null, startDate: null, witness: null };
@@ -213,7 +214,9 @@ export const worldRepository = {
         witness = parsed && typeof parsed === 'object' ? parsed[OPENING_IDENTITY_KEY] ?? null : null;
       } catch { /* metadata corrotta: nessuna prova, nessun rename */ }
     }
+    const bound = witness ? resolveWorldPackage(worldId) : null;
     return {
+      ...(bound?.revisionId ? { packageDirectory: bound.directory } : {}),
       templateId: typeof world.templateId === 'string' && world.templateId ? world.templateId : null,
       startDate: typeof world.startDate === 'string' && world.startDate ? world.startDate : null,
       witness,
@@ -263,7 +266,7 @@ export const worldRepository = {
     const projected = projectedOpening(opening);
     const rows = db.prepare(`SELECT id, flag${projected ? ', metadata' : ''} FROM world_regions WHERE world_id = ? ORDER BY id`).all(worldId) as any[];
     const prefix = worldId.length + 1;
-    const capitalCodes = projected ? null : nativeCapitalCodes(opening.templateId, rows.map(row => String(row.id).slice(prefix)));
+    const capitalCodes = projected ? null : nativeCapitalCodes(resolveWorldPackage(worldId), rows.map(row => String(row.id).slice(prefix)));
     return rows.map(row => {
       const flag = String(row.flag || '').trim().toUpperCase();
       let isCapital = capitalCodes?.has(String(row.id).slice(prefix)) ?? false;

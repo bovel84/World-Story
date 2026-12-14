@@ -44,6 +44,7 @@ export interface OpeningIdentityWitness {
 export interface WorldIdentitySource {
   templateId?: string | null;
   startDate?: string | null;
+  packageDirectory?: string;
   /** Oggetto `opening_identity` già estratto dalla metadata di regione. */
   witness?: unknown;
 }
@@ -79,18 +80,19 @@ export class NotPlayablePolityError extends Error {
 /** Registro letto una volta per processo: i file non cambiano a runtime. */
 const registryCache = new Map<string, ScenarioMapIdentity | null>();
 
-function registryFor(presetId: string): ScenarioMapIdentity | null {
-  if (!registryCache.has(presetId)) {
+function registryFor(presetId: string, directory?: string): ScenarioMapIdentity | null {
+  const key = directory ?? presetId;
+  if (!registryCache.has(key)) {
     try {
-      registryCache.set(presetId, loadScenarioMapIdentity(presetId));
+      registryCache.set(key, loadScenarioMapIdentity(presetId, directory));
     } catch (error: any) {
       // Un registro malformato è un errore di deploy, non un motivo per
       // impedire la lettura di partite esistenti: si resta sui nomi persistiti.
       console.warn(`[WorldNaming] registro di scenario ignorato (${presetId}): ${error?.message ?? error}`);
-      registryCache.set(presetId, null);
+      registryCache.set(key, null);
     }
   }
-  return registryCache.get(presetId) ?? null;
+  return registryCache.get(key) ?? null;
 }
 
 function normalizeCode(code: unknown): string {
@@ -144,7 +146,7 @@ export function resolveWorldNaming(source: WorldIdentitySource | null | undefine
   // Preset e data devono essere quelli dichiarati dal mondo e dalla testimonianza.
   if (witness.presetId !== presetId) return null;
   if (witness.asOf !== startDate) return null;
-  const identity = registryFor(presetId);
+  const identity = registryFor(presetId, source?.packageDirectory);
   if (!identity) return null;
   // Il registro corrente deve essere la stessa versione con cui è nato il mondo.
   if (witness.asOf !== identity.asOf) return null;

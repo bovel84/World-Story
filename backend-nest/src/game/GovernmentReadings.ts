@@ -34,6 +34,7 @@ import { readAvailability } from './FeasibilityReadings';
 import type { AvailabilityReadings } from '../core/feasibility/Availability';
 import { governmentSnapshot } from '../core/simulation/GovernmentFactions';
 import { loadSimulationCatalog } from '../scenario/loader';
+import { scenarioDirectoryForGame } from '../scenario/package-binding';
 import path from 'path';
 import type { SimulationCatalog } from '../scenario/types';
 
@@ -223,7 +224,7 @@ export function readGovernmentAgenda(input: {
       .get(input.gameId) as { template_id?: string } | undefined;
     const templateId = row?.template_id;
     if (!templateId) return null;
-    return loadSimulationCatalog(path.join(process.cwd(), 'data', 'presets', templateId)).catalog;
+    return loadSimulationCatalog(scenarioDirectoryForGame(input.gameId)).catalog;
   })();
 
   const factions: AgendaFaction[] = input.government.factions.map(faction => ({
@@ -333,7 +334,7 @@ export function readCabinetSession(input: {
     const row = db.prepare('SELECT template_id FROM worlds WHERE id = (SELECT world_id FROM games WHERE id = ?)')
       .get(input.gameId) as { template_id?: string } | undefined;
     return row?.template_id
-      ? loadSimulationCatalog(path.join(process.cwd(), 'data', 'presets', row.template_id)).catalog
+      ? loadSimulationCatalog(scenarioDirectoryForGame(input.gameId)).catalog
       : null;
   })();
   if (!catalog) return session;

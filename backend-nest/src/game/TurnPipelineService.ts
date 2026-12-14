@@ -26,6 +26,7 @@ import { eventRegionIds, buildTimelineRows, withoutProposedRegionIds } from '../
 import type { TimelineRowSource } from '../domain/event-regions';
 import { ingestJevBatch, relationshipMemoryInputs, consolidateJevMemory } from '../core/government/jev/jev-memory.service';
 import { loadSimulationCatalog } from '../scenario/loader';
+import { scenarioDirectoryForWorld } from '../scenario/package-binding';
 import { shortId } from '../utils/short-id';
 import type { RelationshipType } from '../core/RelationshipMatrix';
 import type { SimulationChatStart, SimulationEvent, ActionOutcome } from '../prompts/types';
@@ -237,7 +238,7 @@ export class TurnPipelineService {
         const worldRow = worldRepository.findById(this.ctx.worldId) as { template_id?: unknown } | undefined;
         const templateId = worldRow?.template_id;
         if (typeof templateId === 'string' && templateId) {
-          const loaded = loadSimulationCatalog(path.join(process.cwd(), 'data', 'presets', templateId));
+          const loaded = loadSimulationCatalog(scenarioDirectoryForWorld(this.ctx.worldId));
           if (!loaded.catalog) throw new Error(`strict_catalog_invalid: ${templateId}`);
           const branchId = gameRepository.getHeadBranch(this.ctx.gameId);
           if (!branchId) throw new Error('strict_branch_missing');

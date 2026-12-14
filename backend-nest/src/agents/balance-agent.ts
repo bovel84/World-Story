@@ -50,6 +50,12 @@ export interface SimulationGenerationOptions {
   mode?: 'strict' | 'authored';
   /** Impronta di contenuto del catalogo simulation/; null per i mondi legacy. */
   catalogFingerprint?: string | null;
+  /**
+   * Revisione modificata dallo Studio. `null` per la versione originale
+   * congelata: ha lo stesso contenuto distribuito e può riusare cache e mondi
+   * precedenti. Una revisione modificata non condivide nulla con le altre.
+   */
+  editedRevisionId?: string | null;
 }
 
 export class BalanceAgent {
@@ -93,6 +99,8 @@ export class BalanceAgent {
     // di contenuto separa le cache fra regole diverse (MAT18).
     const mode = options?.mode ?? 'authored';
     const fingerprint = options?.catalogFingerprint ?? null;
+    const editedRevisionId = options?.editedRevisionId ?? null;
+    const cacheFingerprint = editedRevisionId ? `${fingerprint ?? ''}:${editedRevisionId}` : fingerprint;
 
     const countries = new Map<string, CountryState>();
 
@@ -111,7 +119,7 @@ export class BalanceAgent {
     // 1) Cache per contenuto del preset E del catalogo: le nuove partite
     // successive sono immediate; due preset con lo stesso anno ma regole
     // diverse NON condividono la cache (MAT18).
-    const cached = this.loadCache(template, validCountries, fingerprint);
+    const cached = this.loadCache(template, validCountries, cacheFingerprint);
     if (cached) {
       onProgress?.(total, total);
       console.log('[BalanceAgent] Cache hit:', total, 'countries');
@@ -122,11 +130,11 @@ export class BalanceAgent {
     // 2) Riusa statistiche di un mondo già generato. Con un catalogo dichiarato
     // l'accesso è consentito SOLO a mondi generati con la STESSA impronta:
     // un clone nello stesso anno con regole diverse non riusa il baseline.
-    const reused = await this.reuseExistingWorld(template, validCountries, fingerprint);
+    const reused = await this.reuseExistingWorld(template, validCountries, fingerprint, editedRevisionId);
     if (reused) {
       onProgress?.(total, total);
       this.applyReferenceBaseline(reused, template.start_date);
-      this.saveCache(template, validCountries, reused, fingerprint);
+      this.saveCache(template, validCountries, reused, cacheFingerprint);
       console.log('[BalanceAgent] Reused an existing world:', total, 'countries');
       return { date: template.start_date, countries: reused };
     }
@@ -169,7 +177,7 @@ export class BalanceAgent {
 
     await this.balanceWorld(countries, mode);
     this.applyReferenceBaseline(countries, template.start_date);
-    this.saveCache(template, validCountries, countries, fingerprint);
+    this.saveCache(template, validCountries, countries, cacheFingerprint);
     onProgress?.(total, total);
 
     console.log('[BalanceAgent] World generation complete:', countries.size, 'countries');
@@ -261,6 +269,7 @@ export class BalanceAgent {
     template: { name: string; start_date: string },
     countries: Country[],
     fingerprint: string | null,
+    editedRevisionId: string | null = null,
   ): Promise<Map<string, CountryState> | null> {
     try {
       const db = (await import('../database')).default;
@@ -271,9 +280,14 @@ export class BalanceAgent {
         SELECT id, name FROM worlds
         WHERE start_date = ?
           AND COALESCE(catalog_fingerprint, '') = COALESCE(?, '')
+          AND (
+            (? IS NOT NULL AND scenario_revision_id = ?)
+            OR (? IS NULL AND (scenario_revision_id IS NULL
+              OR scenario_revision_id IN (SELECT baseline_revision_id FROM scenario_publications)))
+          )
         ORDER BY CASE WHEN name LIKE ? THEN 0 ELSE 1 END, created_at DESC
         LIMIT 30
-      `).all(template.start_date, fingerprint, `${template.name} -%`) as { id: string; name: string }[];
+      `).all(template.start_date, fingerprint, editedRevisionId, editedRevisionId, editedRevisionId, `${template.name} -%`) as { id: string; name: string }[];
       const required = new Set(countries.map(c => c.code));
 
       for (const candidate of candidates) {
