@@ -160,11 +160,11 @@ describe('MILITARY P6 — persistent strategic movement', () => {
     s.applyMapChanges([{ type: 'move_unit', regionId: R.a, targetRegionName: 'Firenze',
       feature: { type: 'battalion', id: chosen.id, name: 'Divisione Aurora' } }], '1940-01-01', intents);
     expect(s.pendingNationalNotes.join(' ')).not.toContain('Movimento non eseguito');
-    // A different legacy unit's echo still reaches the mutation service: the
-    // fixture has no geometry, so the note itself proves it was not filtered.
-    s.applyMapChanges([{ type: 'move_unit', regionId: R.a, targetRegionName: 'Firenze',
+    // A different legacy unit's echo still reaches the mutation service: an
+    // unknown destination yields its own note, proving it was not filtered.
+    s.applyMapChanges([{ type: 'move_unit', regionId: R.a, targetRegionName: 'Atlantide',
       feature: { type: 'army', id: 'army-p6', name: 'Armata P6' } }], '1940-01-01', intents);
-    expect(s.pendingNationalNotes.join(' ')).toContain('Firenze');
+    expect(s.pendingNationalNotes.join(' ')).toContain('non è una regione valida');
   });
 
   it('ordine testuale accettato: un solo trasferimento persistente, senza salto o doppia spesa', () => {

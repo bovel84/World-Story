@@ -741,8 +741,9 @@ export class MilitaryService {
       applied: true,
       formations,
       name: placed?.name || preview.target.armyName,
-      regionId: placed?.regionId || preview.target.regionId,
-      regionName: placed?.regionName || '',
+      // The response must describe the unit that was actually created.
+      regionId: createdUnit?.regionId ?? placed?.regionId ?? preview.target.regionId,
+      regionName: createdUnit?.regionName ?? placed?.regionName ?? '',
       spentMln: Math.round(preview.plan.initialCostMln * 100) / 100,
       financedMln: Math.round(financing.debtUsed * 1000),
       men: preview.plan.men,
