@@ -30,6 +30,7 @@ import {
   TESORO_PREPARATION_INTENT_KEY,
 } from '../core/government/CouncilProposalCase';
 import { loadSimulationCatalog } from '../scenario/loader';
+import { scenarioDirectoryForWorld } from '../scenario/package-binding';
 import { FeasibilityService, type OrderAssessment, type ReasonCode } from '../core/feasibility/FeasibilityService';
 import { strictReadingsFor } from './PreflightReadings';
 import { resolveWorkHolders } from './WorkHolders';
@@ -592,7 +593,7 @@ export class OrderExecutionService {
       throw new Error('Mondo legacy senza catalog binding');
     }
 
-    const loaded = loadSimulationCatalog(path.join(process.cwd(), 'data', 'presets', templateId));
+    const loaded = loadSimulationCatalog(scenarioDirectoryForWorld(this.ctx.worldId));
     if (!loaded.catalog) {
       throw new Error('Catalogo server non valido');
     }

@@ -681,6 +681,7 @@ const ITALIAN_POLITY_NAMES: Record<string, string> = {
   SAU: 'Arabia Saudita', CHE: 'Svizzera', NLD: 'Paesi Bassi', CZE: 'Cechia',
   POL: 'Polonia', ISR: 'Israele', UKR: 'Ucraina', TUR: 'Turchia', IND: 'India',
   BRA: 'Brasile', CAN: 'Canada', ESP: 'Spagna', PRT: 'Portogallo', GRC: 'Grecia',
+  CYP: 'Cipro', LUX: 'Lussemburgo', MLT: 'Malta',
   EGY: 'Egitto', IRN: 'Iran', IRQ: 'Iraq', SYR: 'Siria', LBN: 'Libano', JOR: 'Giordania',
 };
 

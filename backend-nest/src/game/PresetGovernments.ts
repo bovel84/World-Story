@@ -23,13 +23,14 @@ const cache = new Map<string, Readonly<Record<string, string>>>();
 /** Solo un id di preset vero: nessun percorso costruito da un valore arbitrario. */
 const PRESET_ID = /^[A-Za-z0-9_-]+$/;
 
-export function presetGovernments(templateId: string | null | undefined): Readonly<Record<string, string>> {
+export function presetGovernments(templateId: string | null | undefined, directory?: string): Readonly<Record<string, string>> {
   if (!templateId || !PRESET_ID.test(templateId)) return EMPTY;
-  const cached = cache.get(templateId);
+  const key = directory ?? templateId;
+  const cached = cache.get(key);
   if (cached) return cached;
   let forms: Readonly<Record<string, string>> = EMPTY;
   try {
-    const file = path.join(PRESETS_DIR, templateId, 'simulation', 'polities.json');
+    const file = path.join(directory ?? path.join(PRESETS_DIR, templateId), 'simulation', 'polities.json');
     const parsed: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
     const rows = Array.isArray(parsed)
       ? parsed
@@ -44,6 +45,6 @@ export function presetGovernments(templateId: string | null | undefined): Readon
   } catch {
     forms = EMPTY;
   }
-  cache.set(templateId, forms);
+  cache.set(key, forms);
   return forms;
 }

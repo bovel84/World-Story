@@ -243,6 +243,49 @@ describe('BUG 3 — ancoraggio per paese (puro, map-agnostico)', () => {
 });
 
 describe('BUG 3 — mondo già creato, risoluzione a read-time', () => {
+  it('un mondo da mappa personale non toglie la capitale a un altro mondo senza template', () => {
+    const personal = 'personal_without_template';
+    const legacy = 'pax_without_template';
+    const capital = mapFacts('pax_modern_provinces', legacy).find(fact => fact.country === 'ITA' && fact.isCapital);
+    expect(capital).toBeDefined();
+    for (const [id, regionId] of [[personal, `${personal}_custom_port`], [legacy, capital!.id]]) {
+      worldRepository.createWithRegions({ id, name: id, startDate: '2000-01-01' }, [
+        { id: regionId, name: 'Regione', owner: 'ITA', flag: 'ITA', population: 100_000, gdp: 1, militaryPower: 1 },
+      ]);
+    }
+    expect(worldRepository.regionFacts(personal)[0].isCapital).toBe(false);
+    expect(worldRepository.regionFacts(legacy)[0].isCapital).toBe(true);
+    expect(worldRepository.regionFacts(personal)[0].isCapital).toBe(false);
+  });
+
+  it('letture ripetute non rileggono la mappa del pacchetto dello scenario', () => {
+    const id = 'repeated_preset_map_world';
+    worldRepository.createWithRegions({ id, name: id, startDate: '1951-01-01', templateId: 'realism_test_world' }, [
+      { id: `${id}_ALPHA-nord`, name: 'Nord', owner: 'ALP', flag: 'ALP', population: 100_000, gdp: 1, militaryPower: 1 },
+    ]);
+    worldRepository.regionFacts(id);
+    const reads = vi.spyOn(fs, 'readFileSync');
+    try {
+      worldRepository.regionFacts(id);
+      worldRepository.regionFacts(id);
+      expect(reads.mock.calls.filter(([file]) => String(file).endsWith('map.geojson'))).toHaveLength(0);
+    } finally {
+      reads.mockRestore();
+    }
+  });
+
+  it('riesamina la mappa effettiva dopo che vengono aggiunte regioni allo stesso mondo', () => {
+    const id = 'extended_personal_world';
+    const capital = mapFacts('pax_modern_provinces', id).find(fact => fact.country === 'ITA' && fact.isCapital);
+    expect(capital).toBeDefined();
+    worldRepository.createWithRegions({ id, name: id, startDate: '2000-01-01' }, [
+      { id: `${id}_custom_harbor`, name: 'Porto', owner: 'ITA', flag: 'ITA', population: 100_000, gdp: 1, militaryPower: 1 },
+    ]);
+    expect(worldRepository.regionFacts(id).every((fact: any) => !fact.isCapital)).toBe(true);
+    worldRepository.addRegion({ id: capital!.id, worldId: id, name: 'Roma', flag: 'ITA', owner: 'ITA' });
+    expect(worldRepository.regionFacts(id)).toContainEqual({ ...capital, isCapital: true });
+  });
+
   it('`regionFacts` legge paese e capitale senza idratare gli oggetti', () => {
     const before = db.prepare('SELECT id, objects FROM world_regions WHERE world_id = ? ORDER BY id').all(WORLD);
     const facts = worldRepository.regionFacts(WORLD);

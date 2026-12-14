@@ -71,6 +71,27 @@ export function initDatabase() {
     if (!e.message.includes('duplicate column name')) throw e;
   }
 
+  // Studio scenari: i riferimenti puntano a pacchetti immutabili sul disco.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS scenario_revisions (
+      id TEXT PRIMARY KEY,
+      scenario_id TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE (scenario_id, id)
+    );
+    CREATE TABLE IF NOT EXISTS scenario_publications (
+      scenario_id TEXT PRIMARY KEY,
+      baseline_revision_id TEXT,
+      active_revision_id TEXT NOT NULL,
+      archived INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1)),
+      FOREIGN KEY (scenario_id, baseline_revision_id) REFERENCES scenario_revisions (scenario_id, id),
+      FOREIGN KEY (scenario_id, active_revision_id) REFERENCES scenario_revisions (scenario_id, id)
+    );
+  `);
+  if (!db.prepare("SELECT name FROM pragma_table_info('worlds') WHERE name = 'scenario_revision_id'").get()) {
+    db.exec('ALTER TABLE worlds ADD COLUMN scenario_revision_id TEXT REFERENCES scenario_revisions(id)');
+  }
+
   // Migration: переопределённые промпты ИИ мира (секция "prompts" пресета,
   // JSON-объект {"<механика>": "<текст>"}); NULL — дефолтные промпты
   try {

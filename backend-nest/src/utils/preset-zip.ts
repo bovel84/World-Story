@@ -65,8 +65,8 @@ function isSafeEntryName(name: string): boolean {
  * Для пакета — файлы с диска; для легаси-шаблона — синтезируем архив
  * только с preset.json (поля из loadPreset). null, если пресет не найден.
  */
-export function buildPresetZip(id: string): Buffer | null {
-  const preset = loadPreset(id);
+export function buildPresetZip(id: string, source?: { preset: PresetPackage; directory: string }): Buffer | null {
+  const preset = source?.preset ?? loadPreset(id);
   if (!preset) return null;
 
   const zip = new AdmZip();
@@ -90,7 +90,7 @@ export function buildPresetZip(id: string): Buffer | null {
   }
 
   // Пакет: читаем файлы из data/presets/<id>
-  const dir = path.join(PRESETS_DIR, preset.id);
+  const dir = source?.directory ?? path.join(PRESETS_DIR, preset.id);
   const addIfExists = (file: string, entryName = file) => {
     const p = path.join(dir, file);
     try {
@@ -130,10 +130,13 @@ export function buildPresetZip(id: string): Buffer | null {
  * id пресета берётся из preset.json (НЕ из имени архива).
  * Бросает PresetZipError с кодом INVALID_ZIP / INVALID_PRESET / EXISTS.
  */
-export function importPresetZip(
-  buffer: Buffer,
-  opts: { overwrite?: boolean } = {},
-): { preset: PresetPackage } {
+export interface PresetZipContents {
+  preset: ReturnType<typeof validatePresetJson>;
+  files: Array<{ rel: string; data: Buffer }>;
+}
+
+/** Valida l'intero archivio in memoria, senza scrivere su disco. */
+export function readPresetZip(buffer: Buffer): PresetZipContents {
   let zip: AdmZip;
   try {
     zip = new AdmZip(buffer);
@@ -167,10 +170,6 @@ export function importPresetZip(
   }
 
   const id = validated.id;
-  const dir = path.join(PRESETS_DIR, id);
-  if (fs.existsSync(dir) && !opts.overwrite) {
-    throw new PresetZipError('EXISTS', `Il preset "${id}" esiste già (passa overwrite=1 per sovrascriverlo)`);
-  }
 
   // Валидация + сбор разрешённых файлов ДО любых записей на диск
   const files: Array<{ rel: string; data: Buffer }> = [];
@@ -279,15 +278,35 @@ export function importPresetZip(
   }
   // I file simulation/ validati restano in `files` e vengono estratti insieme
   // al resto; l'archivio senza catalogo mantiene il comportamento legacy.
+  return { preset: validated, files };
+}
 
-  // Извлечение: каталог data/presets/<id> (при overwrite — пересоздаём)
-  if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
-  fs.mkdirSync(dir, { recursive: true });
+/** Scrive i file già validati da `readPresetZip` in una cartella vuota. */
+export function writePresetFiles(dir: string, files: PresetZipContents['files']): void {
   for (const f of files) {
     const target = path.join(dir, f.rel);
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, f.data);
   }
+}
+
+/**
+ * Installa un pacchetto direttamente fra i preset distribuiti. Uso di sviluppo
+ * e dei test: lo Studio importa invece in una revisione (presets.routes).
+ */
+export function importPresetZip(
+  buffer: Buffer,
+  opts: { overwrite?: boolean } = {},
+): { preset: PresetPackage } {
+  const { preset: validated, files } = readPresetZip(buffer);
+  const id = validated.id;
+  const dir = path.join(PRESETS_DIR, id);
+  if (fs.existsSync(dir) && !opts.overwrite) {
+    throw new PresetZipError('EXISTS', `Il preset "${id}" esiste già (passa overwrite=1 per sovrascriverlo)`);
+  }
+  if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
+  fs.mkdirSync(dir, { recursive: true });
+  writePresetFiles(dir, files);
 
   const preset = loadPreset(id);
   if (!preset) {

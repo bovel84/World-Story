@@ -7,8 +7,8 @@
  */
 
 import React, { Suspense, lazy, useState, useEffect, useRef } from 'react';
-import { templatesApi } from '../../services/api';
-import type { TemplateInfo } from '../../services/api';
+import { readableApiError, templatesApi } from '../../services/api';
+import type { ScenarioPublicationAction, TemplateInfo } from '../../services/api';
 import type { WorldTemplate } from '../../types';
 import { formatDateNumeric } from '../../utils/format';
 const PresetEditorModal = lazy(() => import('./PresetEditorModal').then(mod => ({ default: mod.PresetEditorModal })));
@@ -31,16 +31,21 @@ export const TemplateSelector: React.FC<TemplateSelectorProps> = ({ onSelect, on
   const [search, setSearch] = useState('');
   const [studioMode, setStudioMode] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [studioView, setStudioView] = useState<'active' | 'archived'>('active');
+  const [pendingAction, setPendingAction] = useState<{ template: TemplateInfo; action: ScenarioPublicationAction } | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     loadTemplates();
-  }, []);
+  // Lo Studio legge anche gli archiviati; il catalogo di gioco solo gli attivi.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [studioMode]);
 
   const loadTemplates = async () => {
     try {
       setLoading(true);
-      const response = await templatesApi.list();
+      const response = await templatesApi.list({ studio: studioMode });
       setTemplates(response.templates);
       setError(null);
     } catch (e) {
@@ -70,6 +75,25 @@ export const TemplateSelector: React.FC<TemplateSelectorProps> = ({ onSelect, on
       console.error('[TemplateSelector] Errore esportazione scenario:', err);
       setImportError(`Errore esportazione: ${err instanceof Error ? err.message : String(err)}`);
     }
+  };
+
+  /** Archivia/ripristina/originale: nessuna cancellazione, le partite restano. */
+  const runPublication = async (template: TemplateInfo, action: ScenarioPublicationAction) => {
+    setBusyId(template.id);
+    setImportError(null);
+    try {
+      await templatesApi.setPublication(template.id, action);
+      await loadTemplates();
+    } catch (err) {
+      setImportError(readableApiError(err, 'Operazione sullo scenario non riuscita.'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const requestPublication = (template: TemplateInfo, action: ScenarioPublicationAction) => {
+    if (action === 'restore') void runPublication(template, action);
+    else setPendingAction({ template, action });
   };
 
   /** Clic su «Importa scenario» — apriamo il selettore file nascosto */
@@ -124,10 +148,14 @@ export const TemplateSelector: React.FC<TemplateSelectorProps> = ({ onSelect, on
       : description;
 
   const query = search.trim().toLowerCase();
+  const inView = studioMode
+    ? templates.filter(t => Boolean(t.archived) === (studioView === 'archived'))
+    : templates.filter(t => !t.archived);
+  const archivedCount = templates.filter(t => t.archived).length;
   const visibleTemplates = query
-    ? templates.filter(t =>
+    ? inView.filter(t =>
         t.name.toLowerCase().includes(query) || t.description.toLowerCase().includes(query))
-    : templates;
+    : inView;
 
   if (loading) {
     return (
@@ -170,6 +198,16 @@ export const TemplateSelector: React.FC<TemplateSelectorProps> = ({ onSelect, on
       </div>
 
       {studioMode && (
+        <div className="studio-scenari-bar">
+          <p className="studio-scenari-note">Ogni scenario è modificabile, anche quelli di serie. Le modifiche valgono per le nuove partite: quelle già iniziate restano sulla loro versione. Archiviare toglie lo scenario dal catalogo senza cancellare nulla.</p>
+          <div className="studio-scenari-tabs" role="tablist" aria-label="Scenari dello Studio">
+            <button type="button" role="tab" aria-selected={studioView === 'active'} onClick={() => setStudioView('active')}>Attivi</button>
+            <button type="button" role="tab" aria-selected={studioView === 'archived'} onClick={() => setStudioView('archived')}>Archiviati ({archivedCount})</button>
+          </div>
+        </div>
+      )}
+
+      {studioMode && (
         <div className="import-controls">
           <button className="btn-new-preset" onClick={() => setEditor({})}>
             ＋ Nuovo preset
@@ -203,12 +241,12 @@ export const TemplateSelector: React.FC<TemplateSelectorProps> = ({ onSelect, on
       )}
 
       {visibleTemplates.length === 0 && (
-        <p className="template-empty">Nessuno scenario corrisponde alla ricerca.</p>
+        <p className="template-empty">{studioMode && studioView === 'archived' && !query ? 'Nessuno scenario archiviato.' : 'Nessuno scenario corrisponde alla ricerca.'}</p>
       )}
 
       <div className="template-grid">
         {visibleTemplates.map(template => (
-          <article key={template.id} className="template-card">
+          <article key={template.id} className={`template-card${template.archived ? ' archived' : ''}`}>
             {studioMode && (
             <div className="template-card-actions">
               <button
@@ -244,6 +282,8 @@ export const TemplateSelector: React.FC<TemplateSelectorProps> = ({ onSelect, on
               type="button"
               className="template-card-select"
               aria-label={`Apri scenario ${template.name}`}
+              disabled={template.archived}
+              title={template.archived ? 'Scenario archiviato: ripristinalo per iniziare una nuova partita' : undefined}
               onClick={() => handleSelect(template.id)}
             >
               <div className="template-card-top">
@@ -279,6 +319,19 @@ export const TemplateSelector: React.FC<TemplateSelectorProps> = ({ onSelect, on
                 {expandedId === template.id ? 'Leggi meno' : 'Leggi di più'}
               </button>
             )}
+            {studioMode && (
+            <div className="template-publication-actions">
+              {template.archived
+                ? <button type="button" disabled={busyId === template.id} onClick={() => requestPublication(template, 'restore')}
+                    aria-label={`Ripristina nel catalogo ${template.name}`}>Ripristina nel catalogo</button>
+                : <button type="button" disabled={busyId === template.id} onClick={() => requestPublication(template, 'archive')}
+                    aria-label={`Archivia ${template.name}`}>Archivia</button>}
+              {template.canRestoreOriginal && (
+                <button type="button" disabled={busyId === template.id} onClick={() => requestPublication(template, 'original')}
+                  aria-label={`Versione originale di ${template.name}`}>Versione originale</button>
+              )}
+            </div>
+            )}
           </article>
         ))}
       </div>
@@ -293,14 +346,28 @@ export const TemplateSelector: React.FC<TemplateSelectorProps> = ({ onSelect, on
         />
         </Suspense>
       )}
+      {pendingAction && (
+        <ConfirmDialog
+          open={true}
+          onClose={() => setPendingAction(null)}
+          onConfirm={() => { const next = pendingAction; setPendingAction(null); void runPublication(next.template, next.action); }}
+          title={pendingAction.action === 'archive' ? 'Archiviare lo scenario?' : 'Tornare alla versione originale?'}
+          message={pendingAction.action === 'archive'
+            ? `«${pendingAction.template.name}» non comparirà fra i nuovi scenari. Le partite già iniziate restano giocabili e puoi ripristinarlo dagli Archiviati.`
+            : `Le nuove partite di «${pendingAction.template.name}» useranno di nuovo la versione originale. Le versioni modificate restano conservate e le partite in corso non cambiano.`}
+          confirmLabel={pendingAction.action === 'archive' ? 'Archivia' : 'Ripristina originale'}
+          cancelLabel="Annulla"
+          variant="primary"
+        />
+      )}
       {showOverwriteConfirm && (
         <ConfirmDialog
           open={true}
           onClose={() => setShowOverwriteConfirm(null)}
           onConfirm={handleOverwriteConfirmed}
           title="Scenario già esistente"
-          message="Un preset con questo ID esiste già. Sovrascrivere?"
-          confirmLabel="Sovrascrivi"
+          message="Uno scenario con questo ID esiste già. L’importazione crea una nuova versione per le nuove partite; quelle in corso e la versione precedente restano conservate."
+          confirmLabel="Importa come nuova versione"
           cancelLabel="Annulla"
           variant="destructive"
         />

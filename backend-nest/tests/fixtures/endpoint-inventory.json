@@ -1,7 +1,7 @@
 {
   "summary": {
-    "total": 127,
-    "mutating": 70,
+    "total": 128,
+    "mutating": 71,
     "reading": 57,
     "byFile": {
       "chats.routes.ts": 12,
@@ -18,7 +18,7 @@
       "health.routes.ts": 1,
       "llm.routes.ts": 6,
       "maps.routes.ts": 4,
-      "presets.routes.ts": 9,
+      "presets.routes.ts": 10,
       "saves.routes.ts": 3,
       "templates.routes.ts": 2,
       "worlds.routes.ts": 7
@@ -689,6 +689,12 @@
       "method": "get",
       "path": "/:id/flags/:file",
       "mutating": false,
+      "file": "presets.routes.ts"
+    },
+    {
+      "method": "patch",
+      "path": "/:id/publication",
+      "mutating": true,
       "file": "presets.routes.ts"
     },
     {

@@ -115,8 +115,10 @@ export class ScenarioMapIdentityError extends Error {
 
 /** Il preset distribuito richiede il pacchetto storico anche se i dati del
  * deployment sono rimasti alla versione precedente. */
-export function requiresScenarioIdentity(preset: Pick<PresetPackage, 'id' | 'map_identity'>): boolean {
-  return preset.id === 'millennium_dawn' || preset.map_identity === 'map-identity.json';
+export function requiresScenarioIdentity(preset: Pick<PresetPackage, 'id' | 'map_identity'> & { identity_variant?: string }): boolean {
+  if (preset.map_identity === 'map-identity.json') return true;
+  // Solo una variante dichiarata esplicitamente nello Studio rinuncia al registro.
+  return preset.id === 'millennium_dawn' && preset.identity_variant !== 'alternative';
 }
 
 /** Percorso convenzionale del registro, dentro il pacchetto del preset. */
@@ -131,9 +133,9 @@ export function scenarioRegistryPath(presetId: string): string {
  * degradare in silenzio in un mondo anacronistico. L'assenza, invece, è il
  * percorso storico legittimo degli altri preset.
  */
-export function loadScenarioMapIdentity(presetId: string): ScenarioMapIdentity | null {
+export function loadScenarioMapIdentity(presetId: string, directory?: string): ScenarioMapIdentity | null {
   if (typeof presetId !== 'string' || !PRESET_ID_RE.test(presetId)) return null;
-  const file = path.join(process.cwd(), scenarioRegistryPath(presetId));
+  const file = directory ? path.join(directory, 'map-identity.json') : path.join(process.cwd(), scenarioRegistryPath(presetId));
   if (!fs.existsSync(file)) return null;
   let raw: unknown;
   try {
@@ -262,18 +264,18 @@ export function scenarioNameOverrides(identity: ScenarioMapIdentity | null): Rec
  * (map.geojson proprio → map_base → standard), proiezione in memoria, politie
  * e raccomandazioni coerenti. Nessuna scrittura su disco o database.
  */
-export function buildScenarioMapPlan(preset: PresetPackage): ScenarioMapPlan {
+export function buildScenarioMapPlan(preset: PresetPackage, directory?: string): ScenarioMapPlan {
   const source = resolveMapSource({
     hasCustomMap: !!preset.has_custom_map,
     mapBase: preset.map_base,
   });
   const sourceId = source.kind === 'native' ? source.id : 'preset';
-  const identity = loadScenarioMapIdentity(preset.id);
+  const identity = loadScenarioMapIdentity(preset.id, directory);
   if (!identity && requiresScenarioIdentity(preset)) throw new ScenarioMapIdentityError(preset.id, 'file del pacchetto mancante');
   if (identity && (identity.asOf !== preset.start_date || identity.mapSource !== sourceId)) {
     throw new ScenarioMapIdentityError(preset.id, 'data o mappa difforme dal preset');
   }
-  const sourceMap = source.kind === 'preset' ? loadPresetMap(preset.id) : loadNativeMap(source.id);
+  const sourceMap = source.kind === 'preset' ? loadPresetMap(preset.id, directory) : loadNativeMap(source.id);
   const sourceFeatures = (sourceMap?.features ?? []) as MapFeature[];
   const features = projectScenarioFeatures(sourceFeatures, identity);
   if (identity) {

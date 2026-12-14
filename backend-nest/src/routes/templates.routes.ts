@@ -7,18 +7,29 @@
 
 import { Router } from 'express';
 import { countryRepository } from '../repositories/country.repository';
-import { listPlayablePresets, loadPreset } from '../utils/preset-loader';
+import { listPlayablePresets } from '../utils/preset-loader';
+import { boundScenarioPreset, resolveCatalogPackage } from '../scenario/package-binding';
+import { listScenarioPublications } from '../scenario/revision-store';
+import { studioPublicationState } from '../scenario/studio-publication';
 import { curatedPolityCodes } from '../utils/map-polities';
 import { buildScenarioMapPlan, requiresScenarioIdentity, ScenarioMapIdentityError } from '../scenario/identity';
 
 export const templatesRouter = Router();
 
-templatesRouter.get('/', (_req, res) => {
+templatesRouter.get('/', (req, res) => {
   let templates: any[] = [];
   try {
     // P01 — `listPlayablePresets` esclude le fixture tecniche: il giocatore
     // vede solo mondi giocabili, a province complete.
-    templates = listPlayablePresets().map(p => ({
+    const studio = req.query.studio === '1';
+    const publications = new Map(listScenarioPublications().map(entry => [entry.scenarioId, entry]));
+    const ids = new Set([...listPlayablePresets().map(p => p.id), ...publications.keys()]);
+    templates = [...ids].flatMap(id => {
+      try {
+        const p = boundScenarioPreset(resolveCatalogPackage(id, { includeArchived: studio }));
+        if (!p || p.fixture) return [];
+        const entry = publications.get(id);
+        return [{
       id: p.id,
       name: p.name,
       description: p.description,
@@ -29,7 +40,13 @@ templatesRouter.get('/', (_req, res) => {
       has_rules: !!p.simulation_rules,
       has_map: p.has_custom_map,
       flags_count: p.flags.length,
-    }));
+      ...(studio ? studioPublicationState(id) : {}),
+        }];
+      } catch (e) {
+        console.warn('[Templates] Revisione non leggibile', id, e);
+        return [];
+      }
+    });
   } catch (e) {
     console.error('[Templates] Error listing presets:', e);
   }
@@ -39,8 +56,16 @@ templatesRouter.get('/', (_req, res) => {
 
 templatesRouter.get('/:id', (req, res) => {
   // loadPreset сам валидирует id через PRESET_ID_RE — traversal невозможен
-  const preset = loadPreset(req.params.id);
-  if (!preset) {
+  let binding;
+  let preset;
+  try {
+    binding = resolveCatalogPackage(req.params.id);
+    preset = boundScenarioPreset(binding);
+  } catch {
+    res.status(503).json({ code: 'scenario_revision_unavailable', error: 'Versione dello scenario non disponibile.' });
+    return;
+  }
+  if (!preset || !binding) {
     res.status(404).json({ error: 'Template not found' });
     return;
   }
@@ -59,7 +84,7 @@ templatesRouter.get('/:id', (req, res) => {
     // B1 — stesso piano puro per elenco, raccomandazioni e generazione: le
     // feature reali vengono proiettate alla data del registro di scenario
     // (se presente) e i codici ritirati non tornano nel selettore.
-    const plan = buildScenarioMapPlan(preset);
+    const plan = buildScenarioMapPlan(preset, binding.directory);
     if (plan.polities.length > 0) countries = plan.polities;
     if (plan.metadata) {
       countryCodes = plan.recommendedCodes;

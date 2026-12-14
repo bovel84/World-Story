@@ -15,6 +15,7 @@ import { polityDisplayNameIt } from './utils/country-facts';
 import db from './database';
 import path from 'path';
 import { loadSimulationCatalog } from './scenario/loader';
+import { scenarioDirectoryForWorld } from './scenario/package-binding';
 import { semanticStateHash } from './domain/semantic-hash';
 import { CountryInitialProfileError } from './core/simulation/CountryInitialProfile';
 import { countryInitialProfiles } from './repositories/country-initial-profile.repository';
@@ -152,7 +153,7 @@ class SessionRegistry {
     // M06 µ1: flag derivato SOLO dal world binding/catalogo server-side.
     const templateId = (world as { template_id?: unknown }).template_id;
     const catalog = typeof templateId === 'string'
-      ? loadSimulationCatalog(path.join(process.cwd(), 'data', 'presets', templateId)).catalog
+      ? loadSimulationCatalog(scenarioDirectoryForWorld(worldId)).catalog
       : null;
     const economyMode = catalog?.manifest.mode === 'strict' ? 'strict' as const : 'legacy' as const;
     const economyModelVersion = catalog ? `${catalog.manifest.id}@${catalog.manifest.version}` : null;
@@ -166,6 +167,7 @@ class SessionRegistry {
       templateId: typeof templateId === 'string' ? templateId : null,
       startDate: world.start_date,
       witness: opening.witness,
+      packageDirectory: opening.packageDirectory,
     });
     if (naming && !naming.isPlayable(region.owner)) {
       throw new NotPlayablePolityError(region.owner, naming.asOf);

@@ -69,3 +69,6 @@ data/presets/mapcomplete*/
 
 # Vite: file temporanei rigenerati a ogni caricamento del config
 *.timestamp-*.mjs
+
+# Studio scenari: revisioni immutabili create a runtime
+backend-nest/data/*.scenario-revisions/

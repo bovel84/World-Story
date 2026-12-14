@@ -9,12 +9,17 @@
 import express, { Router } from 'express';
 import fs from 'fs';
 import path from 'path';
-import { buildPresetZip, importPresetZip, PresetZipError } from '../utils/preset-zip';
+import { buildPresetZip, readPresetZip, writePresetFiles, PresetZipError } from '../utils/preset-zip';
+import { ScenarioRevisionUnavailable } from '../scenario/package-binding';
+import {
+  changeScenarioPublication, publishStudioScenario, studioPublicationState, studioScenario,
+  StudioScenarioError, STUDIO_ERROR_STATUS,
+} from '../scenario/studio-publication';
 import { loadSimulationCatalog } from '../scenario/loader';
 import { loadScenarioMapIdentity, requiresScenarioIdentity } from '../scenario/identity';
 import { resolveMapSource } from '../utils/native-maps';
 import {
-  getPresetFlagPath, loadPreset, PRESETS_DIR, PRESET_ID_RE, validatePresetJson,
+  getPresetFlagPath, PRESET_ID_RE, validatePresetJson, type PresetPackage,
 } from '../utils/preset-loader';
 import { getLLMRouter } from '../llm';
 import { parseJsonLoose } from '../utils/json-repair';
@@ -25,8 +30,9 @@ import { CABINET_SEATS } from '../core/government/Cabinet';
 
 export const presetsRouter = Router();
 
-function presetPayload(preset: any) {
+function presetPayload(preset: any, id = preset.id) {
   return {
+    ...studioPublicationState(id),
     id: preset.id,
     name: preset.name,
     description: preset.description,
@@ -46,6 +52,8 @@ function presetPayload(preset: any) {
     storylines: preset.storylines ?? null,
     source: preset.source,
     has_custom_map: preset.has_custom_map,
+    ...(preset.map_identity ? { map_identity: preset.map_identity } : {}),
+    ...(preset.identity_variant ? { identity_variant: preset.identity_variant } : {}),
     author: preset.author || '',
     version: preset.version || '',
   };
@@ -126,16 +134,13 @@ function writeAtomic(file: string, content: string): void {
   fs.renameSync(tmp, file);
 }
 
-function savePreset(id: string, body: any, create: boolean): any {
-  if (!PRESET_ID_RE.test(id)) throw new Error('ID preset non valido');
-  const dir = path.join(PRESETS_DIR, id);
-  if (create && fs.existsSync(path.join(dir, 'preset.json'))) {
-    const e: any = new Error('Esiste già un preset con questo ID');
-    e.code = 'EXISTS';
-    throw e;
-  }
-
-  const previous = loadPreset(id);
+/**
+ * Scrive la bozza dell'editor nella cartella della nuova revisione (già
+ * popolata con la versione attiva in modifica). Nessuna scrittura altrove.
+ */
+function writePresetBody(dir: string, id: string, body: any, previous: PresetPackage | null): void {
+  const alternative = body.identity_variant === 'alternative'
+    || (body.identity_variant === undefined && previous?.identity_variant === 'alternative');
   const raw = {
     id,
     name: body.name ?? previous?.name,
@@ -150,23 +155,28 @@ function savePreset(id: string, body: any, create: boolean): any {
     map_detail: body.map_detail ?? previous?.map_detail,
     map_grouping: body.map_grouping ?? previous?.map_grouping,
     map_base: body.map_base ?? previous?.map_base,
-    map_identity: previous?.map_identity,
+    // Una variante alternativa rinuncia esplicitamente al registro storico.
+    map_identity: alternative ? undefined : previous?.map_identity,
+    identity_variant: alternative ? 'alternative' : undefined,
     author: body.author ?? previous?.author,
     version: body.version ?? previous?.version,
   };
   const valid = validatePresetJson(raw, `preset ${id}`);
-  const registry = loadScenarioMapIdentity(id);
-  if (registry || requiresScenarioIdentity(valid)) {
+  if (alternative) {
+    fs.rmSync(path.join(dir, 'map-identity.json'), { force: true });
+  } else if (loadScenarioMapIdentity(id, dir) || requiresScenarioIdentity(valid)) {
+    if (Object.prototype.hasOwnProperty.call(body, 'map_geojson') && body.map_geojson) {
+      throw new Error('La mappa di uno scenario con registro storico si cambia solo creando una variante alternativa.');
+    }
+    const registry = loadScenarioMapIdentity(id, dir);
     const hasCustomMap = Object.prototype.hasOwnProperty.call(body, 'map_geojson')
       ? Boolean(body.map_geojson)
       : Boolean(previous?.has_custom_map);
     const map = resolveMapSource({ hasCustomMap, mapBase: valid.map_base });
-    if (!registry || registry.asOf !== valid.start_date || registry.mapSource !== (map.kind === 'native' ? map.id : 'preset')
-      || (hasCustomMap && Object.prototype.hasOwnProperty.call(body, 'map_geojson'))) {
-      throw new Error('Data e mappa di un preset con registro storico non possono essere cambiate senza il registro aggiornato.');
+    if (!registry || registry.asOf !== valid.start_date || registry.mapSource !== (map.kind === 'native' ? map.id : 'preset')) {
+      throw new Error('Data e mappa di uno scenario con registro storico non possono cambiare: crea una variante alternativa oppure importa un registro aggiornato.');
     }
   }
-  fs.mkdirSync(dir, { recursive: true });
 
   const json: any = { ...valid };
   for (const key of Object.keys(json)) if (json[key] === undefined) delete json[key];
@@ -200,9 +210,8 @@ function savePreset(id: string, body: any, create: boolean): any {
     }
   }
 
-  // H03 — i filoni del mondo (standard H01). L'autore li può salvare; se
-  // malformati l'errore è **bloccante**, perché scrivere una cartella che il
-  // loader poi rifiuta lascerebbe un preset che non carica.
+  // H03 — i filoni del mondo (standard H01): se malformati l'errore è
+  // bloccante e la revisione non viene pubblicata.
   if (Object.prototype.hasOwnProperty.call(body, 'storylines')) {
     const value = body.storylines;
     const file = path.join(dir, 'storylines.json');
@@ -217,7 +226,19 @@ function savePreset(id: string, body: any, create: boolean): any {
       writeAtomic(file, JSON.stringify(raw, null, 2) + '\n');
     }
   }
-  return loadPreset(id);
+}
+
+/** Errori dello Studio → HTTP. Gli errori di validazione restano leggibili (400). */
+function respondStudioError(res: express.Response, e: any): void {
+  if (e instanceof StudioScenarioError) {
+    res.status(STUDIO_ERROR_STATUS[e.code]).json({ error: e.message, code: e.code });
+    return;
+  }
+  if (e instanceof ScenarioRevisionUnavailable) {
+    res.status(503).json({ error: e.message, code: e.code });
+    return;
+  }
+  res.status(400).json({ error: e?.message || 'Scenario non valido', code: 'invalid' });
 }
 
 // POST /api/templates/assist — prepara una bozza rivedibile, senza salvarla.
@@ -282,14 +303,15 @@ Rispondi SOLO con:
   res.status(424).json({ error: `L’assistente IA non ha prodotto una bozza utilizzabile: ${message}` });
 });
 
-// POST /api/templates — crea un preset modificabile
+// POST /api/templates — crea uno scenario (prima revisione = originale)
 presetsRouter.post('/', (req, res) => {
   try {
     const id = String(req.body?.id || '').trim().toLowerCase();
-    const preset = savePreset(id, req.body || {}, true);
-    res.status(201).json({ template: presetPayload(preset) });
+    const body = req.body || {};
+    const preset = publishStudioScenario(id, (dir, previous) => writePresetBody(dir, id, body, previous), { mode: 'create' });
+    res.status(201).json({ template: presetPayload(preset, id) });
   } catch (e: any) {
-    res.status(e?.code === 'EXISTS' ? 409 : 400).json({ error: e?.message || 'Preset non valido' });
+    respondStudioError(res, e);
   }
 });
 
@@ -302,31 +324,55 @@ presetsRouter.get('/maps/native', (_req, res) => {
 
 // GET /api/templates/:id/edit — contenuto completo per l'editor
 presetsRouter.get('/:id/edit', (req, res) => {
-  const preset = loadPreset(req.params.id);
-  if (!preset) return void res.status(404).json({ error: 'Preset non trovato' });
+  let current: ReturnType<typeof studioScenario>;
+  try { current = studioScenario(req.params.id); } catch (e) { return void respondStudioError(res, e); }
+  if (!current) return void res.status(404).json({ error: 'Preset non trovato' });
   let mapGeojson: any = null;
-  const mapFile = path.join(PRESETS_DIR, req.params.id, 'map.geojson');
+  const mapFile = path.join(current.binding.directory, 'map.geojson');
   try { if (fs.existsSync(mapFile)) mapGeojson = JSON.parse(fs.readFileSync(mapFile, 'utf8')); } catch { /* già segnalato dal loader */ }
-  res.json({ ...presetPayload(preset), map_geojson: mapGeojson });
+  res.json({ ...presetPayload(current.preset, req.params.id), map_geojson: mapGeojson });
 });
 
-// PUT /api/templates/:id — modifica (un legacy diventa un pacchetto sovrascrivente)
+// PUT /api/templates/:id — nuova revisione per le nuove partite; quelle in
+// corso restano sulla revisione con cui sono nate.
 presetsRouter.put('/:id', (req, res) => {
   try {
-    if (!loadPreset(req.params.id)) return void res.status(404).json({ error: 'Preset non trovato' });
-    const preset = savePreset(req.params.id, req.body || {}, false);
-    res.json({ template: presetPayload(preset) });
+    const id = req.params.id;
+    const body = req.body || {};
+    const expected = Object.prototype.hasOwnProperty.call(body, 'expected_revision_id')
+      ? (typeof body.expected_revision_id === 'string' ? body.expected_revision_id : null)
+      : undefined;
+    const preset = publishStudioScenario(id, (dir, previous) => writePresetBody(dir, id, body, previous), {
+      mode: 'update', expectedRevisionId: expected,
+    });
+    res.json({ template: presetPayload(preset, id) });
   } catch (e: any) {
-    res.status(400).json({ error: e?.message || 'Preset non valido' });
+    respondStudioError(res, e);
+  }
+});
+
+// PATCH /api/templates/:id/publication — archivia, ripristina, torna all'originale.
+// Nessuna cancellazione: partite e revisioni restano leggibili.
+presetsRouter.patch('/:id/publication', (req, res) => {
+  const action = req.body?.action;
+  if (action !== 'archive' && action !== 'restore' && action !== 'original') {
+    return void res.status(400).json({ error: 'Azione non valida: archive, restore oppure original.', code: 'invalid' });
+  }
+  try {
+    changeScenarioPublication(req.params.id, action);
+    res.json({ id: req.params.id, ...studioPublicationState(req.params.id) });
+  } catch (e: any) {
+    respondStudioError(res, e);
   }
 });
 
 // GET /api/templates/:id/scenario — rapporto del catalogo simulation/ per
 // l'editor (M01 µ4): checklist, errori per campo, copertura, impronta.
 presetsRouter.get('/:id/scenario', (req, res) => {
-  const preset = loadPreset(req.params.id);
-  if (!preset) return void res.status(404).json({ error: 'Preset non trovato' });
-  const { catalog, report } = loadSimulationCatalog(path.join(PRESETS_DIR, req.params.id));
+  let current: ReturnType<typeof studioScenario>;
+  try { current = studioScenario(req.params.id); } catch (e) { return void respondStudioError(res, e); }
+  if (!current) return void res.status(404).json({ error: 'Preset non trovato' });
+  const { catalog, report } = loadSimulationCatalog(current.binding.directory);
   const hasCatalog = catalog !== null || report.warnings.every(w => w.code !== 'no_catalog');
   res.json({
     presetId: req.params.id,
@@ -337,7 +383,14 @@ presetsRouter.get('/:id/scenario', (req, res) => {
 
 // GET /api/templates/:id/export — скачать пресет-пакет как zip
 presetsRouter.get('/:id/export', (req, res) => {
-  const buf = buildPresetZip(req.params.id);
+  let buf: Buffer | null = null;
+  try {
+    const current = studioScenario(req.params.id);
+    buf = current ? buildPresetZip(req.params.id, { preset: current.preset, directory: current.binding.directory }) : null;
+  } catch (e: any) {
+    if (e instanceof PresetZipError) return void res.status(400).json({ error: e.message });
+    return void respondStudioError(res, e);
+  }
   if (!buf) {
     res.status(404).json({ error: 'Preset non trovato' });
     return;
@@ -358,7 +411,16 @@ presetsRouter.post(
       return;
     }
     try {
-      const { preset } = importPresetZip(req.body, { overwrite: req.query.overwrite === '1' });
+      // Validazione completa in memoria; poi una revisione nuova. Anche con
+      // overwrite la versione precedente resta nell'archivio delle revisioni.
+      const contents = readPresetZip(req.body);
+      const id = contents.preset.id;
+      if (studioScenario(id) && req.query.overwrite !== '1') {
+        throw new PresetZipError('EXISTS', `Lo scenario "${id}" esiste già (conferma la sovrascrittura per creare una nuova versione)`);
+      }
+      const preset = publishStudioScenario(id, dir => writePresetFiles(dir, contents.files), {
+        mode: studioScenario(id) ? 'replace' : 'create',
+      });
       res.status(201).json({
         template: {
           id: preset.id,
@@ -374,6 +436,7 @@ presetsRouter.post(
         res.status(e.code === 'EXISTS' ? 409 : 400).json({ error: e.message });
         return;
       }
+      if (e instanceof StudioScenarioError || e instanceof ScenarioRevisionUnavailable) return void respondStudioError(res, e);
       console.error('[Presets] Ошибка импорта:', e);
       res.status(500).json({ error: 'Errore interno durante l\'importazione del preset' });
     }
@@ -382,7 +445,10 @@ presetsRouter.post(
 
 // GET /api/templates/:id/flags/:file — файл флага пресета
 presetsRouter.get('/:id/flags/:file', (req, res) => {
-  const p = getPresetFlagPath(req.params.id, req.params.file);
+  let p: string | null = null;
+  try {
+    p = getPresetFlagPath(req.params.id, req.params.file, studioScenario(req.params.id)?.binding.directory);
+  } catch { p = null; }
   if (!p) {
     res.status(404).json({ error: 'Bandiera non trovata' });
     return;

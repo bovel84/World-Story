@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { countriesApi, templatesApi, type NativeMapInfo, type PresetEditorData, type PresetMapBase, type PresetMapDetail, type ScenarioReportView } from '../../services/api';
+import { countriesApi, readableApiError, templatesApi, type NativeMapInfo, type PresetEditorData, type PresetMapBase, type PresetMapDetail, type ScenarioReportView } from '../../services/api';
 import { AccessibleDialog } from '../ui/AccessibleDialog';
 import { detectGroupingKeys, effectiveProvinceMap, hasProvinceFeatures, mapDetailOptionDisabled, nativeMapMissingCodes, requiredCountryCodes } from './mapGrouping';
 
@@ -63,6 +63,8 @@ export function PresetEditorModal({ templateId, cloneFromTemplateId, onClose, on
   const [aiBrief, setAiBrief] = useState('');
   const [aiNotice, setAiNotice] = useState('');
   const [error, setError] = useState('');
+  // Una variante già alternativa torna storica solo con «Versione originale».
+  const [loadedAlternative, setLoadedAlternative] = useState(false);
   // M01 µ4: rapporto del catalogo di scenario per la checklist dell'editor.
   const [scenarioReport, setScenarioReport] = useState<ScenarioReportView | null>(null);
   const [scenarioHasCatalog, setScenarioHasCatalog] = useState(false);
@@ -95,9 +97,10 @@ export function PresetEditorModal({ templateId, cloneFromTemplateId, onClose, on
     templatesApi.getEditable(sourceId)
       .then(p => {
         const next = cloneFromTemplateId
-          ? { ...p, id: '', name: `${p.name} — copia`, author: '', version: '1.0.0' }
+          ? { ...p, id: '', name: `${p.name} — copia`, author: '', version: '1.0.0', revisionId: null }
           : p;
         setData({ ...EMPTY, ...next, prompts: next.prompts || {} });
+        setLoadedAlternative(!cloneFromTemplateId && next.identity_variant === 'alternative');
         setCodes((next.country_codes || []).join(', '));
       })
       .catch(e => setError(e instanceof Error ? e.message : String(e)))
@@ -244,12 +247,13 @@ export function PresetEditorModal({ templateId, cloneFromTemplateId, onClose, on
       map_grouping: provinceMap && grouping ? grouping : '',
     };
     try {
-      if (templateId) await templatesApi.updatePreset(templateId, payload);
-      else await templatesApi.createPreset(payload);
+      if (templateId) await templatesApi.updatePreset(templateId, { ...payload, expected_revision_id: data.revisionId ?? null });
+      else await templatesApi.createPreset({ ...payload, revisionId: undefined });
       onSaved();
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      // La bozza resta aperta: il giocatore corregge senza perdere il lavoro.
+      setError(readableApiError(e, 'Salvataggio non riuscito.'));
     } finally {
       setSaving(false);
     }
@@ -316,6 +320,12 @@ export function PresetEditorModal({ templateId, cloneFromTemplateId, onClose, on
                 <label>ID tecnico <small>minuscole, numeri, _ e -</small><input value={data.id} disabled={!!templateId} onChange={e => patch('id', e.target.value)} placeholder="europa_1914" /></label>
                 <label>Nome scenario<input value={data.name} onChange={e => patch('name', e.target.value)} placeholder="Europa 1914" /></label>
                 <label>Data iniziale<input type="date" value={data.start_date} onChange={e => patch('start_date', e.target.value)} /></label>
+                {loadedAlternative && <p className="preset-guide preset-variant-toggle">Variante alternativa: la proiezione storica originale non è attiva. Per ripristinarla usa «Versione originale» nello Studio.</p>}
+                {!loadedAlternative && (data.map_identity || data.identity_variant) && <label className="preset-variant-toggle">
+                  <input type="checkbox" checked={data.identity_variant === 'alternative'}
+                    onChange={e => patch('identity_variant', e.target.checked ? 'alternative' : undefined)} />
+                  Variante alternativa <small>Rinuncia alla proiezione storica dello scenario: serve per cambiare data o mappa. Le partite già iniziate non cambiano.</small>
+                </label>}
                 <label>Fedeltà storica <small>0 = libera · 1 = rigorosa</small><input type="number" min="0" max="1" step="0.05" value={data.historical_accuracy ?? 0.8} onChange={e => patch('historical_accuracy', Number(e.target.value))} /></label>
                 <label>Autore<input value={data.author || ''} onChange={e => patch('author', e.target.value)} placeholder="Il tuo nome" /></label>
                 <label>Versione<input value={data.version || ''} onChange={e => patch('version', e.target.value)} /></label>

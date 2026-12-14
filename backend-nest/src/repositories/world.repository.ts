@@ -3,12 +3,16 @@
  * ===========================
  */
 
+import fs from 'fs';
+import path from 'path';
 import db from '../database';
 import { enrichGeographicObjects, getCapitalsRegistry } from '../utils/cities';
 import { coastalFromGeojson } from '../core/simulation/NationCapacity';
 import { largestRingCentroid } from '../utils/geo';
 import { loadNativeMap, resolveMapSource, NATIVE_MAPS } from '../utils/native-maps';
-import { loadPreset, loadPresetMap } from '../utils/preset-loader';
+import type { MapFeature } from '../utils/map-detail';
+import { loadPresetMap } from '../utils/preset-loader';
+import { boundScenarioPreset, resolveWorldPackage, type ScenarioPackageBinding } from '../scenario/package-binding';
 import { OPENING_IDENTITY_KEY, openingIdentityWitness, type WorldIdentitySource } from '../scenario/world-naming';
 
 // Migrazione lazy: ogni mondo viene arricchito una volta per processo e salvato.
@@ -16,76 +20,94 @@ const geoObjectsHydratedWorlds = new Set<string>();
 
 /**
  * BUG 3 — template (preset) a cui un mondo è legato, o null per i mondi
- * legacy. Chiave di cache per la risoluzione della mappa nativa della capitale.
+ * legacy. Il preset indica il candidato preferito per risolvere la capitale.
  */
 function worldTemplateId(worldId: string): string | null {
   const row = db.prepare('SELECT template_id AS t FROM worlds WHERE id = ?').get(worldId) as { t?: string | null } | undefined;
   return row && typeof row.t === 'string' && row.t ? row.t : null;
 }
 
-/**
- * BUG 3 — codici delle province-capitale della **mappa reale** del mondo.
- * Identifica la mappa confrontando i codici delle province del mondo con le
- * mappe native: la sorgente geometrica del template è il candidato preferito
- * (via `resolveMapSource`), ma un mondo può essere stato generato su un'altra
- * mappa, quindi si sceglie quella con più codici combacianti (map-agnostico).
- * `properties.is_capital === true` segna le province-capitale. In cache per
- * template: la mappa non cambia a runtime e il GeoJSON Pax pesa 7 MB.
- */
-const nativeCapitalCodesCache = new Map<string, ReadonlySet<string>>();
+interface CapitalMapIndex {
+  readonly codeCounts: ReadonlyMap<string, number>;
+  readonly capitals: ReadonlySet<string>;
+}
 
-function nativeCapitalCodes(templateId: string | null, provinceCodes: string[]): ReadonlySet<string> {
-  const key = templateId || '__no_template__';
-  const cached = nativeCapitalCodesCache.get(key);
+function indexCapitalMap(map: { features?: MapFeature[] } | null): CapitalMapIndex | null {
+  if (!map?.features) return null;
+  const codeCounts = new Map<string, number>();
+  const capitals = new Set<string>();
+  for (const feature of map.features) {
+    const code = feature?.properties?.code;
+    if (typeof code !== 'string' || !code) continue;
+    codeCounts.set(code, (codeCounts.get(code) ?? 0) + 1);
+    if (feature.properties?.is_capital === true) capitals.add(code);
+  }
+  return { codeCounts, capitals };
+}
+
+// Cache solo degli indici delle mappe native distribuite. L'esito del
+// confronto non è condiviso fra mondi e i GeoJSON dei preset restano editabili.
+const nativeCapitalIndexes = new Map<string, CapitalMapIndex>();
+
+function nativeCapitalIndex(id: string): CapitalMapIndex | null {
+  const cached = nativeCapitalIndexes.get(id);
   if (cached) return cached;
+  const index = indexCapitalMap(loadNativeMap(id));
+  if (index) nativeCapitalIndexes.set(id, index);
+  return index;
+}
 
-  const needed = new Set(provinceCodes.filter(Boolean));
-  const candidates: Array<{ features?: any[] }> = [];
-  const seen = new Set<string>();
+/** Candidato preferito del pacchetto, in cache per cartella. Le revisioni
+ * sono immutabili; per i pacchetti distribuiti conta anche la data dei file. */
+const packageCapitalCandidates = new Map<string, { stamp: string; index: CapitalMapIndex | null; nativeId?: string }>();
 
-  const preset = templateId ? loadPreset(templateId) : null;
+function fileStamp(file: string): string {
+  try { return String(fs.statSync(file).mtimeMs); } catch { return '-'; }
+}
+
+function packageCapitalCandidate(bound: ScenarioPackageBinding): { index: CapitalMapIndex | null; nativeId?: string } {
+  const stamp = bound.revisionId ?? `${fileStamp(path.join(bound.directory, 'preset.json'))}:${fileStamp(path.join(bound.directory, 'map.geojson'))}`;
+  const cached = packageCapitalCandidates.get(bound.directory);
+  if (cached && cached.stamp === stamp) return cached;
+  let entry: { stamp: string; index: CapitalMapIndex | null; nativeId?: string } = { stamp, index: null };
+  const preset = boundScenarioPreset(bound);
   if (preset) {
     const source = resolveMapSource({ hasCustomMap: preset.has_custom_map, mapBase: preset.map_base });
-    const map = source.kind === 'preset' ? loadPresetMap(templateId!) : loadNativeMap(source.id);
-    if (map?.features) {
-      candidates.push(map);
-      if (source.kind === 'native') seen.add(source.id);
+    entry = source.kind === 'preset'
+      ? { stamp, index: indexCapitalMap(loadPresetMap(bound.scenarioId, bound.directory)) }
+      : { stamp, index: nativeCapitalIndex(source.id), nativeId: source.id };
+  }
+  packageCapitalCandidates.set(bound.directory, entry);
+  return entry;
+}
+
+/** Sceglie la mappa con più province combacianti. A parità vince il
+ * candidato del preset; senza corrispondenze non si indovina una capitale. */
+function nativeCapitalCodes(bound: ScenarioPackageBinding | null, provinceCodes: string[]): ReadonlySet<string> {
+  const needed = new Set(provinceCodes.filter(Boolean));
+  const candidates: CapitalMapIndex[] = [];
+  let preferredNative: string | undefined;
+  if (bound) {
+    const preferred = packageCapitalCandidate(bound);
+    if (preferred.index) {
+      candidates.push(preferred.index);
+      preferredNative = preferred.nativeId;
     }
   }
   for (const def of NATIVE_MAPS) {
-    if (seen.has(def.id)) continue;
-    seen.add(def.id);
-    const map = loadNativeMap(def.id);
-    if (map?.features) candidates.push(map);
+    if (def.id === preferredNative) continue;
+    const index = nativeCapitalIndex(def.id);
+    if (index) candidates.push(index);
   }
 
-  // Mappa con più codici di provincia del mondo → è quella reale del mondo.
-  let best: { features?: any[] } | null = null;
+  let best: CapitalMapIndex | null = null;
   let bestScore = 0;
-  for (const cand of candidates) {
+  for (const candidate of candidates) {
     let score = 0;
-    for (const feature of featuresList(cand)) if (needed.has(featureCode(feature))) score++;
-    if (score > bestScore) { bestScore = score; best = cand; }
+    for (const code of needed) score += candidate.codeCounts.get(code) ?? 0;
+    if (score > bestScore) { bestScore = score; best = candidate; }
   }
-
-  const capitals = new Set<string>();
-  if (best && bestScore > 0) {
-    for (const feature of featuresList(best)) {
-      const props = (feature?.properties || {}) as Record<string, unknown>;
-      if (props.is_capital === true) { const code = String(props.code || ''); if (code) capitals.add(code); }
-    }
-  }
-  nativeCapitalCodesCache.set(key, capitals);
-  return capitals;
-}
-
-function featuresList(map: { features?: any[] }): any[] {
-  return map?.features || [];
-}
-
-function featureCode(feature: any): string {
-  const code = (feature?.properties || {})?.code;
-  return typeof code === 'string' ? code : '';
+  return best?.capitals ?? new Set<string>();
 }
 
 function projectedOpening(source: WorldIdentitySource): boolean {
@@ -107,6 +129,7 @@ export interface WorldRecord {
   prompts: string | null;
   /** M01 passo 4 (MAT18): impronta di contenuto del catalogo simulation/; NULL per i mondi legacy. */
   catalog_fingerprint: string | null;
+  scenario_revision_id: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -130,11 +153,22 @@ export interface RegionRecord {
   coastal: boolean;
 }
 
+type WorldCreation = {
+  id: string; name: string; description?: string; startDate?: string; basePrompt?: string;
+  historicalAccuracy?: number; simulationRules?: string | null; prompts?: string | null;
+  catalogFingerprint?: string | null; templateId?: string | null; scenarioRevisionId?: string | null;
+};
+
 export const worldRepository = {
-  create: (world: { id: string; name: string; description?: string; startDate?: string; basePrompt?: string; historicalAccuracy?: number; simulationRules?: string | null; prompts?: string | null; catalogFingerprint?: string | null; templateId?: string | null }) => {
+  create: (world: WorldCreation) => {
+    if (world.scenarioRevisionId != null && !db.prepare(
+      'SELECT 1 FROM scenario_revisions WHERE id = ? AND scenario_id = ?',
+    ).get(world.scenarioRevisionId, world.templateId ?? null)) {
+      throw new Error('Revisione non appartenente allo scenario del mondo.');
+    }
     const stmt = db.prepare(`
-      INSERT INTO worlds (id, name, description, start_date, base_prompt, historical_accuracy, simulation_rules, prompts, catalog_fingerprint, template_id)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO worlds (id, name, description, start_date, base_prompt, historical_accuracy, simulation_rules, prompts, catalog_fingerprint, template_id, scenario_revision_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     stmt.run(
       world.id,
@@ -150,7 +184,8 @@ export const worldRepository = {
       // M01 passo 4 (MAT18): impronta del catalogo di scenario; NULL per i mondi legacy
       world.catalogFingerprint ?? null,
       // M03 µ4-bis: il server carica solo questo preset, mai un catalogo body.
-      world.templateId ?? null
+      world.templateId ?? null,
+      world.scenarioRevisionId ?? null,
     );
     return world;
   },
@@ -183,7 +218,7 @@ export const worldRepository = {
    * nessuna scrittura, nessun indovinello dal nome. `witness` è `null` per i
    * mondi creati prima della proiezione (nessun rename retroattivo).
    */
-  openingIdentity: (worldId: string): { templateId: string | null; startDate: string | null; witness: unknown } => {
+  openingIdentity: (worldId: string): WorldIdentitySource & { templateId: string | null; startDate: string | null; witness: unknown } => {
     const world = db.prepare('SELECT template_id AS templateId, start_date AS startDate FROM worlds WHERE id = ?')
       .get(worldId) as { templateId?: string | null; startDate?: string | null } | undefined;
     if (!world) return { templateId: null, startDate: null, witness: null };
@@ -201,7 +236,9 @@ export const worldRepository = {
         witness = parsed && typeof parsed === 'object' ? parsed[OPENING_IDENTITY_KEY] ?? null : null;
       } catch { /* metadata corrotta: nessuna prova, nessun rename */ }
     }
+    const bound = witness ? resolveWorldPackage(worldId) : null;
     return {
+      ...(bound?.revisionId ? { packageDirectory: bound.directory } : {}),
       templateId: typeof world.templateId === 'string' && world.templateId ? world.templateId : null,
       startDate: typeof world.startDate === 'string' && world.startDate ? world.startDate : null,
       witness,
@@ -222,6 +259,9 @@ export const worldRepository = {
    */
   getTemplateId: (id: string): string | null => worldTemplateId(id),
 
+  scenarioRevisionId: (worldId: string): string | null =>
+    (db.prepare('SELECT scenario_revision_id FROM worlds WHERE id = ?').get(worldId) as { scenario_revision_id: string | null } | undefined)?.scenario_revision_id ?? null,
+
   /** MAP P6 — solo gli id delle regioni: lettura pura, senza idratazione degli oggetti. */
   regionIds: (worldId: string): string[] => (db.prepare('SELECT id FROM world_regions WHERE world_id = ? ORDER BY id').all(worldId) as Array<{ id: string }>)
     .map(row => row.id),
@@ -241,14 +281,14 @@ export const worldRepository = {
    * (`properties.is_capital` via `resolveMapSource` + `loadNativeMap`): la
    * mappa è identificata confrontando i codici delle province del mondo con le
    * mappe native (map-agnostico), con la sorgente del template come candidato
-   * preferito. Il risultato è in cache per template.
+   * preferito. Solo gli indici delle mappe native sono condivisi.
    */
   regionFacts: (worldId: string): Array<{ id: string; country: string; isCapital: boolean }> => {
     const opening = worldRepository.openingIdentity(worldId);
     const projected = projectedOpening(opening);
     const rows = db.prepare(`SELECT id, flag${projected ? ', metadata' : ''} FROM world_regions WHERE world_id = ? ORDER BY id`).all(worldId) as any[];
     const prefix = worldId.length + 1;
-    const capitalCodes = projected ? null : nativeCapitalCodes(opening.templateId, rows.map(row => String(row.id).slice(prefix)));
+    const capitalCodes = projected ? null : nativeCapitalCodes(resolveWorldPackage(worldId), rows.map(row => String(row.id).slice(prefix)));
     return rows.map(row => {
       const flag = String(row.flag || '').trim().toUpperCase();
       let isCapital = capitalCodes?.has(String(row.id).slice(prefix)) ?? false;
@@ -430,7 +470,7 @@ export const worldRepository = {
     stmt.run(...values);
   },
 
-  createWithRegions: (world: { id: string; name: string; description?: string; startDate?: string; basePrompt?: string; historicalAccuracy?: number; simulationRules?: string | null; prompts?: string | null; catalogFingerprint?: string | null; templateId?: string | null }, regions: any[]) => {
+  createWithRegions: (world: WorldCreation, regions: any[]) => {
     const createWorld = db.transaction(() => {
       worldRepository.create(world);
       for (const region of regions) {

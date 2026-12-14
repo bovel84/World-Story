@@ -138,6 +138,23 @@ afterAll(() => {
 });
 
 describe('Rotte HTTP del playback scaglionato (§9.3)', () => {
+  it('una polity multi-provincia senza voce nel registro ha un nome leggibile senza riscrivere il mondo', async () => {
+    const sample = 'routes93_polity_name';
+    worldRepository.createWithRegions({ id: sample, name: 'Mappa storica', startDate: '1936-01-01' }, [
+      { id: `${sample}_a`, name: 'Nicosia', owner: 'CYP', flag: 'CYP', population: 500_000, gdp: 4, militaryPower: 1 },
+      { id: `${sample}_b`, name: 'Limassol', owner: 'CYP', flag: 'CYP', population: 400_000, gdp: 4, militaryPower: 1 },
+    ]);
+    const { gameId, ready } = getSessionRegistry().createSession(sample, 'Presidente', `${sample}_a`);
+    await ready;
+    const game = await callRoute('GET', `/games/${gameId}`);
+    expect(game.status).toBe(200);
+    expect(game.body.world.polityNames).toBeUndefined();
+    expect(game.body.world.regions.map(({ name, owner, polityName }: any) => ({ name, owner, polityName }))).toEqual([
+      { name: 'Nicosia', owner: 'CYP', polityName: 'Cipro' },
+      { name: 'Limassol', owner: 'CYP', polityName: 'Cipro' },
+    ]);
+  });
+
   it('chiude il salto al contatto e impedisce di proseguire nel futuro senza un nuovo salto', async () => {
     diplomaticContacts = [
       { participants: ['POL'], eventHeadline: 'Evento alpha', topic: 'Chiediamo garanzie sulla frontiera.', kind: 'negotiation' },
