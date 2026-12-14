@@ -77,6 +77,8 @@ interface UseSSEOptions {
   onConnected?: () => void;
   /** La nazione è caduta: la partita è finita (rivolta, default, invasione). */
   onGameOver?: (data: { ending: any; turn?: number; date?: string }) => void;
+  /** L'avanzamento è salvo, ma il salvataggio automatico è fallito. */
+  onAutosaveFailed?: (data: { message?: string; build?: string }) => void;
 }
 
 export interface SSEScopeBinding {
@@ -173,6 +175,14 @@ export function useSSE(gameId: string | null, options: UseSSEOptions, binding?: 
         publish('onTurnComplete', data);
       } catch (err) {
         console.error('[SSE] Failed to parse turn_complete:', err);
+      }
+    });
+
+    eventSource.addEventListener('autosave_failed', (e) => {
+      try {
+        publish('onAutosaveFailed', JSON.parse(e.data));
+      } catch (err) {
+        console.error('[SSE] Failed to parse autosave_failed:', err);
       }
     });
 

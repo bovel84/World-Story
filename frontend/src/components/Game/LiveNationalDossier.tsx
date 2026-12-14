@@ -244,7 +244,7 @@ export function NationalDossierLive({ live, part }: { live: DossierLive; part: D
         />
         {budgetParts.length > 0 && (
           <Footnote>
-            Bilancio ordinario del mese: entrate e spese includono {budgetParts.join(' · ')}.
+            Bilancio ordinario del mese: entrate e spese includono{' '}{budgetParts.join(' · ')}.
           </Footnote>
         )}
         {live.financeNote && <Footnote>{live.financeNote}</Footnote>}

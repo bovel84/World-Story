@@ -40,13 +40,30 @@ const USER_SAVE = save('save-user', 'Partita 15/09/2026', '2026-03-01T10:00:00.0
 const OLD_SAVE = save('save-old', 'Partita 12/09/2026', '2026-02-20T10:00:00.000Z', 5);
 const REWIND_SAVE = save('save-rewind', '__rewind__', '2026-03-01T11:00:00.000Z');
 const LEGACY_SAVE = save('save-n', '__n__', '2026-03-01T11:30:00.000Z');
+const AUTOSAVE = save('save-auto', '__autosave__', '2026-03-01T12:00:00.000Z');
 
 /** La home carica l'elenco con `visibleSaves`: gli snapshot interni non arrivano. */
 describe('DELETE SAVES HOME — elenco della home', () => {
   it('la sezione «Continua partita» non contiene snapshot interni', () => {
-    const visible = visibleSaves([OLD_SAVE, REWIND_SAVE, USER_SAVE, LEGACY_SAVE]);
-    expect(visible.map(item => item.id)).toEqual([USER_SAVE.id, OLD_SAVE.id]);
-    expect(visible.some(isReservedSave)).toBe(false);
+    const visible = visibleSaves([OLD_SAVE, REWIND_SAVE, USER_SAVE, LEGACY_SAVE, AUTOSAVE]);
+    expect(visible.map(item => item.id)).toEqual([AUTOSAVE.id, USER_SAVE.id, OLD_SAVE.id]);
+    expect(visible.filter(isReservedSave).map(item => item.id)).toEqual([AUTOSAVE.id]);
+    expect(visible.some(item => item.name === '__rewind__' || item.name === '__n__')).toBe(false);
+  });
+});
+
+describe('P0 salvataggio — identità nella home', () => {
+  it('mostra nazione e scenario, e chiama l’autosave «Salvataggio automatico»', () => {
+    const italy = { ...AUTOSAVE, nation: 'Repubblica Italiana', scenario: 'Millennium Dawn — 2000', kind: 'autosave' as const };
+    const old = { ...OLD_SAVE, nation: 'Uganda', scenario: 'Africa 1960', kind: 'user' as const };
+    const html = renderToStaticMarkup(
+      <LandingSavesGrid saves={[italy, old]} onResume={() => undefined} onRequestDelete={() => undefined} />,
+    );
+    expect(html).toContain('Salvataggio automatico');
+    expect(html).toContain('Repubblica Italiana');
+    expect(html).toContain('Millennium Dawn — 2000');
+    expect(html).toContain('Uganda');
+    expect(html).toContain('Partita 12/09/2026');
   });
 });
 

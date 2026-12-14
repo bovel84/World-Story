@@ -242,7 +242,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
       {/* Header: titolo + data corrente + X */}
       <div className="hud-timeline-header">
         <div className="hud-timeline-heading">
-          <div className="hud-timeline-title">Timeline</div>
+          <div className="hud-timeline-title">Cronaca</div>
           <div className="hud-timeline-subtitle">
             {parseISODate(dateISO) ? `Adesso: ${formatDateIt(dateISO)}` : 'Data del mondo non ancora pubblicata'}
             {' · il tempo scorre per tutte le nazioni'}
@@ -298,7 +298,7 @@ export const TimelinePanel: React.FC<TimelinePanelProps> = ({
                       <span className="hud-timeline-entry-date">
                         {event.date ? formatDateIt(event.date) : `Turno ${event.turn}`}
                       </span>
-                      <span className="hud-timeline-entry-turn">T{event.turn}</span>
+                      <span className="hud-timeline-entry-turn">Mese {event.turn}</span>
                       {event.source === 'diplomacy' && <span className="hud-timeline-source">Diplomazia</span>}
                     </span>
                     <span className="hud-timeline-entry-title">{publicNarrativeText(event.headline, playerPolityName)}</span>
@@ -537,7 +537,7 @@ export const HudBar: React.FC<HudBarProps> = ({
             onClose={() => setTimelineOpen(false)}
             overlayClassName="hud-timeline-overlay"
             className="hud-timeline-panel"
-            ariaLabel="Timeline"
+            ariaLabel="Cronaca"
           >
           <TimelinePanel
             dateISO={dateISO}

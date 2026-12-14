@@ -45,11 +45,11 @@ const PATTERNS: Array<{ key: DispatchCategory; pattern: RegExp }> = [
   },
   {
     key: 'war',
-    pattern: /\b(guerra|battaglia|scontro|combattiment|offensiv|contrattacc|invas|occupat|assed|bombard|artiglier|fronte|truppe|unità|mobilitazion|militar|esercit|flotta|marina|aviazione|difesa|attacc|conquist|ritirat|armistizio|tregua|cessate il fuoco|prigionier|perdit|cadut|ferit|vittim|blocco navale|missil)\w*/i,
+    pattern: /\b(guerra|battaglia|scontro|combattiment|offensiv|contrattacc|invas|occupat|assed|bombard|artiglier|fronte|truppe|unità|mobilitazion|esercit|flotta|marina|aviazione|attacc|conquist|ritirat|armistizio|tregua|cessate il fuoco|prigionier|perdit|cadut|ferit|vittim|blocco navale|missil)\w*/i,
   },
   {
     key: 'diplomacy',
-    pattern: /\b(diplomaz|trattat|accordo|alleanz|negoziat|vertice|summit|ambasciat|ultimatum|proposta|mediazion|mediat|consolato|intesa|patto|colloqui|incontro|cancellier|ministro degli esteri)\w*/i,
+    pattern: /\b(diplomaz|trattat|accordo|alleanz|negoziat|vertice|summit|ambasciat|ultimatum|proposta|mediazion|mediat|consolato|intesa|patto|colloqui|incontro|discut|dialog|consultazion|cancellier|ministro degli esteri)\w*/i,
   },
   {
     key: 'economy',
@@ -61,7 +61,7 @@ const PATTERNS: Array<{ key: DispatchCategory; pattern: RegExp }> = [
   },
   {
     key: 'politics',
-    pattern: /\b(elezion|governo|parlament|regime|colpo di stato|costituzion|partito|presidente|monarchia|repubblica|dittatur|referendum|dimission|gabinetto|regicid)\w*/i,
+    pattern: /\b(elezion|governo|parlament|regime|colpo di stato|costituzion|partito|presidente|monarchia|repubblica|dittatur|referendum|dimission|gabinetto|regicid|riarmo|spesa militare)\w*/i,
   },
 ];
 

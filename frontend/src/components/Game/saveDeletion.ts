@@ -17,7 +17,7 @@
  */
 import { useCallback, useState } from 'react';
 import { savesApi } from '../../services/api';
-import { isReservedSave } from './reservedSaves';
+import { isAutosaveSave, isReservedSave } from './reservedSaves';
 
 export interface SaveSummary {
   id: string;
@@ -26,6 +26,11 @@ export interface SaveSummary {
   current_turn?: number;
   current_date?: string;
   saved_at?: string;
+  /** Nazione contenuta nello snapshot (dal giocatore persistito), non dal nome. */
+  nation?: string | null;
+  /** Scenario del mondo, senza il timestamp di creazione. */
+  scenario?: string | null;
+  kind?: 'user' | 'autosave';
 }
 
 export const formatSaveDate = (value?: string) => {
@@ -37,10 +42,10 @@ export const formatSaveDate = (value?: string) => {
 
 const formatDate = formatSaveDate;
 
-/** Elenco visibile: solo salvataggi dell'utente, dal più recente. */
+/** Elenco visibile: salvataggi dell'utente e l'autosave, dal più recente. */
 export function visibleSaves(data: unknown): SaveSummary[] {
   return (Array.isArray(data) ? data : [])
-    .filter((save: any) => save?.id && !isReservedSave(save))
+    .filter((save: any) => save?.id && (!isReservedSave(save) || isAutosaveSave(save)))
     .sort((a: any, b: any) => String(b.saved_at || '').localeCompare(String(a.saved_at || '')));
 }
 
@@ -50,6 +55,7 @@ export function removeSaveFromList(saves: SaveSummary[], saveId: string): SaveSu
 }
 
 export function saveTitle(save: SaveSummary): string {
+  if (save?.kind === 'autosave' || isAutosaveSave(save)) return 'Salvataggio automatico';
   return save?.name || 'Salvataggio senza nome';
 }
 

@@ -331,7 +331,11 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
     // fotografia precedente resta ferma, così il terminale successivo è
     // riconosciuto come l'avanzamento da ricentrare.
     if (playback.pausedReader) return;
+    const firstPhoto = !previous || previous.gameId !== next.gameId;
     lastAdvanceKeyRef.current = next;
+    // All'apertura (o al cambio partita) la mappa parte dalla nazione giocata,
+    // non dal centro del mondo: è un'inquadratura, non un comando di evento.
+    if (firstPhoto && homelandRegionId) focusMapRegion(homelandRegionId);
     if (sameBranch && (next.turn > previous.turn
       || (next.turn === previous.turn && next.date > previous.date))) pendingAdvance.current = snapshotKey;
     if (nation.militarySnapshotKey !== snapshotKey) {
@@ -722,7 +726,7 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
                 onClick={advance.handleIntervene}
                 title="Ferma la simulazione dopo l'evento corrente"
               >
-                ⏸ Intervene
+                ⏸ Intervieni
               </button>
             </div>
           )}

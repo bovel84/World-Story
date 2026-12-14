@@ -3090,3 +3090,59 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .template-card.archived .template-card-select:disabled { cursor: not-allowed; }
 .preset-variant-toggle { display: flex !important; flex-direction: row !important; align-items: flex-start; gap: 8px; grid-column: 1 / -1; }
 .preset-variant-toggle input { width: auto !important; margin-top: 3px; }
+
+/* P0 salvataggio — identità della partita nella card e nel «Continua». */
+.landing-save-identity,
+.landing-continue-identity {
+  color: #c9d3e1;
+  font-family: var(--op-copy, system-ui, sans-serif);
+  font-size: .84rem;
+  line-height: 1.35;
+}
+.landing-save-identity b,
+.landing-continue-identity b { color: #f2f5ff; font-weight: 700; }
+.landing-continue-identity { display: block; margin-top: 2px; }
+
+/* P1 Notizie — un dispaccio principale con gli aggiornamenti, non copie. */
+.world-news-panel .event-feed-updates {
+  margin: 4px 0 2px 12px;
+  color: #aebbd0;
+  font: 600 10.5px/1.4 system-ui, sans-serif;
+}
+.world-news-panel .event-feed-updates > summary {
+  width: fit-content;
+  padding: 3px 7px;
+  border: 1px solid #3b506d;
+  border-radius: 999px;
+  color: #c7d3e6;
+  cursor: pointer;
+  list-style: none;
+}
+.world-news-panel .event-feed-updates > summary::-webkit-details-marker { display: none; }
+.world-news-panel .event-feed-updates > summary::before { content: "▸ "; color: #ad9bf1; }
+.world-news-panel .event-feed-updates[open] > summary::before { content: "▾ "; }
+.world-news-panel .event-feed-updates .event-feed-variants { margin-top: 6px; }
+
+/* P1 Notizie — il pallino di non letto resta fuori dal testo del titolo. */
+.world-news-panel .event-feed-item { padding-left: 24px !important; }
+.world-news-panel .event-feed-item::before { left: 9px !important; }
+.world-news-panel .event-feed-item .feed-item-text { margin-left: 0; }
+
+/* P2 leggibilità — «Salta il briefing» non è testo decorativo. */
+.opening-skip {
+  color: #c7d2e2;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  opacity: 1;
+}
+.opening-skip:hover,
+.opening-skip:focus-visible { color: #ffffff; }
+
+/* P2 — date dell'articolo mai troncate, anche con il pulsante Chiudi. */
+.article-overlay .newspaper-article-meta { flex-wrap: wrap; row-gap: 5px; }
+.article-overlay .newspaper-article-meta > span { flex: 0 0 auto; white-space: nowrap; }
+@media (max-width: 620px) {
+  .article-overlay .newspaper-article-header { padding-right: 68px !important; }
+  .article-overlay .newspaper-article-meta { max-width: 100%; }
+}

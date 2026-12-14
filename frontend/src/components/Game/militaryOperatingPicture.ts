@@ -343,7 +343,7 @@ export function militaryOperatingPicture(input: MilitaryInput): MilitaryPicture 
   if (readiness) {
     drivers.push({
       tone: readiness.status === 'healthy' ? 'positive' : readiness.status === 'stable' ? 'neutral' : readiness.status === 'pressure' ? 'warning' : 'critical',
-      label: `Prontezza operativa ${readiness.readinessPct}%`,
+      label: `Prontezza operativa ${formatPercent(readiness.readinessPct, Number.isInteger(readiness.readinessPct) ? 0 : 1)}`,
       detail: readiness.drivers.filter(driver => driver.tone !== 'positive')[0]?.label ?? 'Nessun vincolo materiale rilevante.',
     });
     drivers.push(...readiness.drivers.filter(driver => driver.tone === 'critical' || driver.tone === 'warning').slice(0, 2));
@@ -360,9 +360,9 @@ export function militaryOperatingPicture(input: MilitaryInput): MilitaryPicture 
   if (stock.some(row => row.tone === 'critical') && status === 'healthy') status = 'pressure';
 
   const headline = manpower && readiness
-    ? `${formatNumber(manpower.activePersonnel + manpower.mobilizedPersonnel)} uomini in armi · prontezza ${readiness.readinessPct}% · ${domesticCount} sistemi prodotti in casa.`
+    ? `${formatNumber(manpower.activePersonnel + manpower.mobilizedPersonnel)} uomini in armi · prontezza ${formatPercent(readiness.readinessPct, Number.isInteger(readiness.readinessPct) ? 0 : 1)} · ${domesticCount} sistemi prodotti in casa.`
     : readiness
-      ? `Prontezza ${readiness.readinessPct}% · ${domesticCount} sistemi prodotti in casa.`
+      ? `Prontezza ${formatPercent(readiness.readinessPct, Number.isInteger(readiness.readinessPct) ? 0 : 1)} · ${domesticCount} sistemi prodotti in casa.`
       : `Forze armate non pubblicate dal motore · ${domesticCount} sistemi prodotti in casa.`;
 
   return {

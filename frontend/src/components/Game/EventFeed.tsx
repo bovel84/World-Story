@@ -235,54 +235,74 @@ In attesa del prossimo dispaccio. Invia un ordine per registrare le sue consegue
               );
             }
 
-            // Più edizioni dello stesso titolo: l'intestazione è solo lo stato
-            // aggregato (niente pallino proprio); ogni edizione ha la sua riga,
-            // la sua data e il suo indicatore.
-            const unreadVariants = group.variants.filter(variant => variant.unread).length;
+            // Più edizioni dello stesso titolo: una sola riga principale (la
+            // più recente) con le date degli aggiornamenti; le edizioni
+            // precedenti restano consultabili, non spariscono. Il conteggio
+            // «da leggere» è per gruppo, come il badge e questa riga.
+            const latest = [...group.variants].sort((a, b) => {
+              const da = parseDispatchDate(a.item.date)?.iso || '';
+              const db = parseDispatchDate(b.item.date)?.iso || '';
+              return da.localeCompare(db);
+            })[group.variants.length - 1] || group.variants[0];
+            const category = classifyFeedDispatch(latest.item);
+            const title = publicNarrativeText(latest.item.text, playerPolityName)
+              || 'Dispaccio senza titolo';
+            const groupDates = [...new Set([
+              ...group.variants.flatMap(variant => variant.sourceDates),
+              ...group.variants.map(variant => parseDispatchDate(variant.item.date)?.iso || ''),
+            ].filter(Boolean))].sort();
+            const mainIso = parseDispatchDate(latest.item.date)?.iso || '';
+            const otherDates = groupDates.filter(date => date !== mainIso);
+            const older = group.variants.filter(variant => variant.key !== latest.key);
             return (
               <div key={group.key} className="event-feed-group" role="listitem">
-                <div className="event-feed-group-heading">
-                  <span className="feed-item-text">{headline}</span>
-                  <span className="event-feed-group-status">
-                    {group.variants.length} edizioni · {unreadVariants > 0 ? `${unreadVariants} da leggere` : 'tutte lette'}
-                  </span>
-                </div>
-                <div
-                  className="event-feed-variants"
-                  role="group"
-                  aria-label={`Edizioni dello stesso titolo: ${headline}`}
+                <button
+                  type="button"
+                  className={`event-feed-item kind-${latest.item.kind} cat-${category.key}${isFocus ? ' focused' : ''}${group.unread ? ' unread' : ''}`}
+                  onClick={() => openVariant(latest)}
+                  aria-label={`${group.unread ? 'Non letto. ' : ''}[${category.label}] Apri il dispaccio: ${title}`}
                 >
-                  {group.variants.map((variant) => {
-                    const category = classifyFeedDispatch(variant.item);
-                    const body = publicNarrativeText(
-                      variant.item.detail || variant.item.text,
-                      playerPolityName,
-                    );
-                    const dateLabel = formatFeedDate(variant.item.date);
-                    const otherDates = extraSourceDates(variant);
-                    return (
-                      <button
-                        key={variant.key}
-                        type="button"
-                        className={`event-feed-variant cat-${category.key}${variant.unread ? ' unread' : ''}`}
-                        onClick={() => openVariant(variant)}
-                        aria-label={`${variant.unread ? 'Non letto. ' : ''}[${category.label}] Apri l'edizione del ${dateLabel}: ${body}`}
-                      >
-                        <span className="feed-item-variant-meta">
-                          <span className="feed-item-variant-date">{dateLabel}</span>
-                          <span className={`feed-item-badge cat-${category.key}`}>{category.label}</span>
-                          {otherDates.length > 0 && (
-                            <span className="feed-item-source-dates">
-                              anche {otherDates.map(formatFeedDate).join(' · ')}
+                  <span className="feed-item-meta">
+                    <span className="feed-item-date">{formatFeedDate(latest.item.date)}</span>
+                    <span className={`feed-item-badge cat-${category.key}`}>{category.label}</span>
+                    {otherDates.length > 0 && (
+                      <span className="feed-item-source-dates">
+                        anche {otherDates.map(date => formatFeedDate(date)).join(' · ')}
+                      </span>
+                    )}
+                  </span>
+                  <span className="feed-item-text">{title}</span>
+                  {group.unread && <span className="feed-item-new" title="Da leggere">NUOVO</span>}
+                </button>
+                {older.length > 0 && (
+                  <details className="event-feed-updates">
+                    <summary>{older.length} {older.length === 1 ? 'aggiornamento precedente' : 'aggiornamenti precedenti'}</summary>
+                    <div className="event-feed-variants" role="group" aria-label={`Edizioni precedenti: ${headline}`}>
+                      {older.map((variant) => {
+                        const oldCategory = classifyFeedDispatch(variant.item);
+                        const dateLabel = formatFeedDate(variant.item.date);
+                        return (
+                          <button
+                            key={variant.key}
+                            type="button"
+                            className={`event-feed-variant cat-${oldCategory.key}${variant.unread ? ' unread' : ''}`}
+                            onClick={() => openVariant(variant)}
+                            aria-label={`${variant.unread ? 'Non letto. ' : ''}[${oldCategory.label}] Apri l'edizione del ${dateLabel}`}
+                          >
+                            <span className="feed-item-variant-meta">
+                              <span className="feed-item-variant-date">{dateLabel}</span>
+                              <span className={`feed-item-badge cat-${oldCategory.key}`}>{oldCategory.label}</span>
                             </span>
-                          )}
-                        </span>
-                        <span className="feed-item-variant-text">{body}</span>
-                        {variant.unread && <span className="feed-item-new" title="Da leggere">NUOVO</span>}
-                      </button>
-                    );
-                  })}
-                </div>
+                            <span className="feed-item-variant-text">
+                              {publicNarrativeText(variant.item.detail || variant.item.text, playerPolityName)}
+                            </span>
+                            {variant.unread && <span className="feed-item-new" title="Da leggere">NUOVO</span>}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </details>
+                )}
               </div>
             );
           })

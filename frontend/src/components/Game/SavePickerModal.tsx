@@ -56,7 +56,11 @@ export function SavePickerList({ saves, currentGameId, onSelect, onRequestDelete
             <button type="button" className="save-picker-item" onClick={() => onSelect(save)} disabled={busy}>
               <span className="save-picker-item-main">
                 <b>{saveTitle(save)}</b>
-                <small>{save.game_id === currentGameId ? 'Partita attuale' : 'Un’altra partita'}</small>
+                <small>
+                  {save.game_id === currentGameId ? 'Partita attuale' : 'Un’altra partita'}
+                  {save.nation ? ` · ${save.nation}` : ''}
+                  {save.scenario ? ` · ${save.scenario}` : ''}
+                </small>
               </span>
               <span className="save-picker-item-meta">Mossa {save.current_turn ?? '—'} · {formatDate(save.current_date)}</span>
             </button>

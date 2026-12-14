@@ -6,7 +6,7 @@
 import { Router } from 'express';
 import db from '../database';
 import { getSessionRegistry } from '../session-registry';
-import { isReservedSaveName } from '../game/SaveReservations';
+import { isAutosaveSaveName, isReservedSaveName } from '../game/SaveReservations';
 
 export const savesRouter = Router();
 
@@ -21,8 +21,32 @@ savesRouter.get('/', (_req, res) => {
   // NB: [current_date] в квадратных скобках — голое имя колонки current_date
   // в select-списке SQLite вычисляется как ключевое слово CURRENT_DATE
   // (сегодняшняя дата), а не как колонка!
-  const stmt = db.prepare('SELECT id, game_id, name, current_turn, [current_date], saved_at FROM saves ORDER BY saved_at DESC');
-  const saves = stmt.all();
+  //
+  // Nazione e scenario vengono dal contenuto persistito, non dal nome scelto
+  // dall'utente: una vecchia «Partita 07/10/2026» che contiene l'Uganda deve
+  // dichiararlo. Un salvataggio senza riga partita resta senza metadati (null),
+  // mai con un'etichetta inventata.
+  const rows = db.prepare(`
+    SELECT s.id, s.game_id, s.name, s.current_turn, s.[current_date], s.saved_at,
+           (SELECT p.name FROM players p WHERE p.game_id = s.game_id LIMIT 1) AS nation,
+           (SELECT w.name FROM games g JOIN worlds w ON w.id = g.world_id
+             WHERE g.id = s.game_id LIMIT 1) AS scenario
+      FROM saves s
+     ORDER BY s.saved_at DESC
+  `).all() as Array<Record<string, unknown>>;
+  const saves = rows.map(row => {
+    const name = typeof row.name === 'string' ? row.name : '';
+    const scenario = typeof row.scenario === 'string'
+      // Il nome del mondo porta la data di creazione («Millennium Dawn — 2000 - 12/14/2026»):
+      // in elenco serve lo scenario, non il timestamp di importazione.
+      ? row.scenario.replace(/\s+-\s+\d{1,2}\/\d{1,2}\/\d{4}$/, '').trim()
+      : null;
+    return {
+      ...row,
+      scenario,
+      kind: isAutosaveSaveName(name) ? 'autosave' : 'user',
+    };
+  });
   res.json({ saves });
 });
 

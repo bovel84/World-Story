@@ -29,14 +29,12 @@ import {
 export type ReadableFeedItem = ProjectableFeedItem;
 
 /**
- * Numero di voci visive ancora da leggere: copie equivalenti contano una volta,
- * ogni variante distinta conta come voce ulteriore.
+ * Numero di dispacci visibili ancora da leggere: un gruppo (titolo) conta una
+ * volta, anche quando le sue edizioni sono più di una. È lo stesso numero che
+ * la Cronaca mostra come riga principale e che il badge HUD pubblica.
  */
 export function countUnread(items: ReadableFeedItem[]): number {
-  return projectFeed(items).reduce(
-    (total, group) => total + group.variants.filter(variant => variant.unread).length,
-    0,
-  );
+  return projectFeed(items).filter(group => group.unread).length;
 }
 
 /**

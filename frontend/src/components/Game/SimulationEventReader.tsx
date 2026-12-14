@@ -111,7 +111,7 @@ export function SimulationEventReader({
     >
         <header className="simulation-reader-header">
           <div className="simulation-reader-heading">
-            <span className="simulation-reader-kicker">Timeline del salto</span>
+            <span className="simulation-reader-kicker">Cronaca del salto</span>
             <strong>dal {formatItalianDate(firstEventDate) || firstEventDate}</strong>
           </div>
           {locationLabel && <span className="simulation-reader-location">{locationLabel}</span>}

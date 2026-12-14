@@ -57,8 +57,9 @@ describe('DELETE SAVES — regola dei salvataggi riservati', () => {
   });
 
   it('l’elenco visibile non contiene snapshot interni ed è ordinato dal più recente', () => {
-    const visible = visibleSaves([OLD_SAVE, REWIND_SAVE, USER_SAVE, LEGACY_SAVE, { id: '' } as SaveSummary]);
-    expect(visible.map(item => item.id)).toEqual([USER_SAVE.id, OLD_SAVE.id]);
+    const auto = save('save-auto', '__autosave__', '2026-03-01T12:00:00.000Z');
+    const visible = visibleSaves([OLD_SAVE, REWIND_SAVE, USER_SAVE, LEGACY_SAVE, auto, { id: '' } as SaveSummary]);
+    expect(visible.map(item => item.id)).toEqual([auto.id, USER_SAVE.id, OLD_SAVE.id]);
   });
 
   it('la rimozione locale è selettiva: sparisce solo l’id cancellato', () => {

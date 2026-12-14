@@ -77,6 +77,23 @@ describe('GamePersistenceService — salvataggi', () => {
   });
 });
 
+describe('GamePersistenceService — autosave', () => {
+  it('crea un solo autosave per partita e non tocca i salvataggi utente', () => {
+    const svc = makeService({ currentTurn: 4, currentDate: '1951-04-01' });
+    const manual = svc.save('Il mio salvataggio');
+    const first = svc.autoSave();
+    const second = svc.autoSave();
+
+    expect(first.saveId).not.toBe(second.saveId);
+    const autosaves = db.prepare("SELECT * FROM saves WHERE game_id = ? AND name = '__autosave__'").all(GAME_ID) as any[];
+    expect(autosaves).toHaveLength(1);
+    expect(autosaves[0].id).toBe(second.saveId);
+    expect(autosaves[0].current_turn).toBe(4);
+    expect(JSON.parse(autosaves[0].data).currentDate).toBe('1951-04-01');
+    expect(db.prepare('SELECT name FROM saves WHERE id = ?').get(manual.saveId)).toEqual({ name: 'Il mio salvataggio' });
+  });
+});
+
 describe('GamePersistenceService — rewind', () => {
   it('nessuno snapshot → canRewind false', () => {
     const svc = makeService();

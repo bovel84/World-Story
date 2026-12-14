@@ -292,7 +292,7 @@ export function councilPresence(government?: GovernmentSnapshot | null): Council
   const cohesion = round(government.cohesion);
   const parts: string[] = [];
   if (dominant) parts.push(`${dominant.name} guida l'agenda (${round(dominant.powerPct)}% di influenza)`);
-  if (angriest && angriest.id !== dominant?.id) parts.push(`${angriest.name} è il più critico`);
+  if (angriest && angriest.id !== dominant?.id) parts.push(`Criticità maggiore: ${angriest.name}`);
   if (government.headline) parts.push(government.headline);
   return {
     tone: pressureTone(government.pressureIndex),

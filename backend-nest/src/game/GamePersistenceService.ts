@@ -48,6 +48,7 @@ import { openingMacroPolicy, openingPolicyForScenario } from '../core/simulation
 import { openingIdentityWitness } from '../scenario/world-naming';
 import { worldRepository } from '../repositories/world.repository';
 import type { CrisisSnapshot } from '../repositories';
+import { AUTOSAVE_SAVE_NAME } from './SaveReservations';
 
 /**
  * Stato applicabile di una sessione: le 13 grandezze che il restore tocca in
@@ -113,6 +114,25 @@ export class GamePersistenceService {
     this.insertSave(saveId, name || `Game ${new Date().toLocaleDateString()}`, saveData);
 
     console.log('[GameSession] Saved:', saveId, 'turn:', saveData.currentTurn);
+    return { saveId, currentTurn: saveData.currentTurn, currentDate: saveData.currentDate };
+  }
+
+  /**
+   * Salvataggio automatico: uno solo per partita, sovrascritto a ogni punto
+   * stabile (creazione e fine avanzamento). Non è un salvataggio manuale e non
+   * deve mai cancellare quelli dell'utente; la riga è protetta come snapshot
+   * interno ma la UI la mostra in «Continua partita».
+   */
+  autoSave(): { saveId: string; currentTurn: number; currentDate: string } {
+    const saveId = shortId();
+    const saveData = this.ctx.captureState();
+    const write = db.transaction(() => {
+      db.prepare('DELETE FROM saves WHERE game_id = ? AND name = ?')
+        .run(this.ctx.gameId, AUTOSAVE_SAVE_NAME);
+      this.insertSave(saveId, AUTOSAVE_SAVE_NAME, saveData);
+    });
+    write();
+    console.log('[GameSession] Autosave:', saveId, 'turn:', saveData.currentTurn);
     return { saveId, currentTurn: saveData.currentTurn, currentDate: saveData.currentDate };
   }
 

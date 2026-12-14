@@ -61,7 +61,7 @@ describe('annunci: copie e replay non riattivano un avviso', () => {
     }))).toBe(false);
   });
 
-  it('una variante sostanziale o un altro mese sono avvisi nuovi', () => {
+  it('una variante sostanziale è un avviso nuovo, lo stesso contenuto in un altro mese no', () => {
     const seen = new Set<string>();
     expect(rememberAnnouncement(seen, entry({
       id: 'tl-1', text: 'Bilancio 2000 in disavanzo', detail: 'Primo corpo', date: '2000-01-11',
@@ -71,7 +71,7 @@ describe('annunci: copie e replay non riattivano un avviso', () => {
     }))).toBe(true);
     expect(rememberAnnouncement(seen, entry({
       id: 'tl-3', text: 'Bilancio 2000 in disavanzo', detail: 'Primo corpo', date: '2000-02-01',
-    }))).toBe(true);
+    }))).toBe(false);
   });
 });
 
@@ -278,10 +278,10 @@ describe('eventi confermati dal turno (scrittore diretto)', () => {
 });
 
 describe('stableDispatchId', () => {
-  it('è deterministico e distingue contenuti e mesi', () => {
+  it('è deterministico e distingue i contenuti, non i mesi', () => {
     const base = { text: 'Battaglia di Kursk', detail: 'Corpo', date: '2000-01-27' };
     expect(stableDispatchId({ id: '', ...base })).toBe(stableDispatchId({ id: 'altro', ...base }));
-    expect(stableDispatchId({ id: '', ...base })).not.toBe(stableDispatchId({ id: '', ...base, date: '2000-02-27' }));
+    expect(stableDispatchId({ id: '', ...base })).toBe(stableDispatchId({ id: '', ...base, date: '2000-02-27' }));
     expect(stableDispatchId({ id: '', ...base })).not.toBe(stableDispatchId({ id: '', ...base, detail: 'Altro corpo' }));
     expect(stableDispatchId({ id: '', ...base })).toMatch(/^tc-/);
   });

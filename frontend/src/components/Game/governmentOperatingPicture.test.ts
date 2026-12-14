@@ -53,7 +53,7 @@ describe('COUNTRY-CLARITY · governo e società', () => {
     expect(picture.promises.kept).toBe(1);
     expect(picture.promises.open).toBe(1);
     expect(picture.status).toBe('pressure');
-    expect(picture.drivers.some(driver => driver.label.includes('insoddisfatta'))).toBe(true);
+    expect(picture.drivers.some(driver => driver.label.includes('Insoddisfazione'))).toBe(true);
     expect(picture.drivers.some(driver => driver.label.includes('sosteng'))).toBe(true);
   });
 

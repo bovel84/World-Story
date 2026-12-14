@@ -56,6 +56,20 @@ describe('event camera uses disclosed canonical places', () => {
 
 // B1 — il luogo attribuito all'evento dal motore vince sulla prosa; la prosa
 // resta solo un ripiego legacy esatto e non ambiguo.
+describe('event location — scena e chip sulla stessa città', () => {
+  it('il luogo del titolo vince sugli effetti del motore in un’altra capitale', () => {
+    const baghdad = buildEventLocationIndex([
+      region('iq-bag', 'Baghdad', 'IRQ', 'Iraq', [{ id: 'bag', type: 'capital', name: 'Baghdad', lng: 44.36, lat: 33.31 }]),
+      region('us-dc', 'Washington DC', 'USA', 'Stati Uniti', [{ id: 'dc', type: 'capital', name: 'Washington, D.C.', lng: -77.01, lat: 38.9 }]),
+    ]);
+    expect(resolveEventLocation({
+      headline: 'Baghdad sfida di nuovo gli ispettori ONU sulle armi',
+      detail: 'Washington annuncia una vigilanza aerea rafforzata.',
+      regionIds: ['us-dc'],
+    } as any, baghdad)).toEqual({ label: 'Baghdad', regionIds: ['iq-bag'] });
+  });
+});
+
 describe('event location prefers attributable regions and refuses ambiguous prose', () => {
   it('uses the canonical regionIds of the same event instead of the actor in the sentence', () => {
     expect(resolveEventLocation({

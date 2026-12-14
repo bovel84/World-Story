@@ -144,7 +144,7 @@ export function governmentOperatingPicture(input: GovernmentInput): GovernmentPi
   if (angriest && angriest.satisfaction < 62) {
     drivers.push({
       tone: angriest.satisfaction < 30 ? 'critical' : 'warning',
-      label: `${angriest.name} è insoddisfatta (${formatPercent(angriest.satisfaction, 0)})`,
+      label: `Insoddisfazione: ${angriest.name} (${formatPercent(angriest.satisfaction, 0)})`,
       detail: angriest.grievance ? `Motivo registrato: ${angriest.grievance}` : `Chiede: ${angriest.demand}.`,
     });
   }

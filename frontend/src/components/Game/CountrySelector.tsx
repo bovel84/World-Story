@@ -192,7 +192,7 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({ template, onSe
         <div className="start-date">Inizio simulazione · {formatDateNumeric(template.start_date, template.start_date)}</div>
         <div className="map-completeness">
           Mappa completa: <strong>{selectableCountries.length}</strong> entità selezionabili
-          {model.nonPlayable.length > 0 && <> · <strong>{model.nonPlayable.length}</strong> territorio non selezionabile</>}
+          {model.nonPlayable.length > 0 && <> · <strong>{model.nonPlayable.length}</strong> {model.nonPlayable.length === 1 ? 'territorio non selezionabile' : 'territori non selezionabili'}</>}
           {recommendedCodes.size > 0 && <> · <strong>{recommendedCodes.size}</strong> consigliate (★)</>}
         </div>
         <details className="template-lore">

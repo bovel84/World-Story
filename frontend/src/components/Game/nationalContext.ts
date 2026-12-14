@@ -119,6 +119,8 @@ export interface RailItem {
   icon: string;
   label: string;
   badge: number;
+  /** Perché c'è un distintivo: spiegato a schermo, non solo il numero. */
+  badgeLabel?: string;
   active: boolean;
   onClick: () => void;
 }
@@ -171,6 +173,9 @@ export function deriveRailItems({
       icon: '⚔',
       label: 'Forze',
       badge: troubledUnits > 0 ? troubledUnits : 0,
+      badgeLabel: troubledUnits > 0
+        ? `${troubledUnits} ${troubledUnits === 1 ? 'reparto' : 'reparti'} con criticità o avviso`
+        : undefined,
       active: activeModule === 'forze',
       onClick: () => openModule('forze'),
     },

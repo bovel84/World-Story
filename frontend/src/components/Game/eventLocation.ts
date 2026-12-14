@@ -198,6 +198,14 @@ export function resolveEventLocation(
     if (!attributed.every(id => typeof id === 'string' && id.length > 0)) return null;
     const regionIds = [...new Set(attributed)];
     if (regionIds.some(id => !index.regionsById.has(id))) return null;
+    // La scena del titolo (città/provincia esplicita) vince sugli effetti
+    // altrove: l'evento «Baghdad sfida…» può mobilitare Washington, ma la
+    // mappa e il chip devono restare a Baghdad. Solo un luogo, non un attore
+    // Paese, e solo quando la scena non è già compresa nell'attribuzione.
+    const headlinePlace = pickScene(collectMatches(event.headline ?? '', index, 'places'));
+    if (headlinePlace && !headlinePlace.regionIds.some(id => regionIds.includes(id))) {
+      return headlinePlace;
+    }
     return { label: attributedLabel(regionIds, index), regionIds };
   }
   const lead = event.detail?.split(/[.!?\n]/, 1)[0] ?? '';
