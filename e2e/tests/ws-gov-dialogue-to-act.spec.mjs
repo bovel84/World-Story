@@ -83,15 +83,15 @@ test('WS-GOV-DIALOGUE-TO-ACT: la conversazione diventa proposta, e l’atto nasc
   await expect(draftText).not.toHaveValue(/Rimborso titoli/);
   await expect(draftText).not.toHaveValue(/8,40 mld/);
 
-  // [6] Una nuova revisione rende la bozza preparata non più attuale; la
-  //     ri-preparazione la riallinea (90/10) senza i vecchi 80.
+  // [6] Una nuova revisione riallinea la bozza da sola (90/10), senza i vecchi
+  //     80: la proposta arriva firmabile senza una seconda redazione.
   await ask(page, 'Portiamo le infrastrutture al 90%.');
-  await expect(board.locator('.council-board-warning')).toBeVisible();
-  await prepareCommonDraft(page);
   await expect(draftText).toHaveValue(/90%/);
   await expect(draftText).toHaveValue(/10%/);
   await expect(draftText).not.toHaveValue(/80%/);
   await expect(draftText).not.toHaveValue(/Rimborso titoli/);
+  // Nessun avviso di bozza superata: è la stessa bozza, aggiornata dalla Tavola.
+  await expect(board.locator('.council-board-warning')).toHaveCount(0);
   await expect(thread).not.toContainText('```');
 
   // La Tavola resta aperta sulla seduta (mobile, bottom sheet).

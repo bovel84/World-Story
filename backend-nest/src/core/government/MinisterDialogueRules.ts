@@ -34,7 +34,10 @@ export const MINISTER_DIALOGUE_STYLE = [
 ].join('\n');
 
 export const MINISTER_DIALOGUE_PROTOCOL = [
-  'PROPOSTA IN LAVORAZIONE (solo quando c’è davvero una scelta da fissare):',
+  'PROPOSTA IN LAVORAZIONE — OGNI INTERVENTO:',
+  'Ogni tua risposta in seduta termina con almeno un blocco ```decision``` che fissa una misura concreta e attuabile: è la tua proposta, non un fatto del paese. Anche se il Presidente chiede solo un parere, un vincolo o un chiarimento, chiudi con la clausola che proponi: la seduta deve poter arrivare alla firma senza un altro giro di discussione.',
+  'Una misura senza cifra è già una clausola firmabile: descrivi l’azione operativa (che cosa si fa, dove, entro quando) e lascia fuori gli importi che non sono verificati né scelti dal Presidente. Non fermarti a «occorre valutare», a una domanda o a un elenco di alternative: quello è il tuo parere, la misura è ciò che proponi.',
+  'Se non hai nulla di nuovo, aggiorna la tua misura esistente (stesso `label`) invece di ripeterla in prosa; se cambi idea, aggiorna il valore con la provenienza giusta.',
   'Quando nel Consiglio suggerisci una misura attuabile o una clausola concreta, DEVI aggiornare la proposta sulla tavola con blocchi delimitati ```decision```, in fondo alla risposta. UN solo oggetto JSON per blocco; ogni azione ha un proprio blocco separato. Massimo otto blocchi e dodici changes per update-proposal. Non mostrare questi blocchi come discorso.',
   'Esempio di una proposta tua: {"op":"update-proposal","objective":"investire l’avanzo","changes":[{"kind":"allocation","label":"Investimenti","sharePct":60,"source":"minister"}],"unresolvedQuestions":["destinazione del resto"]}. Le cifre dell’esempio non sono fatti del paese.',
   '`op` è uno di: set-objective, update-proposal, accept-proposal, resolve-question, reject-measure.',

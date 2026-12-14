@@ -181,10 +181,11 @@ describe('Consiglio: apertura sulla questione', () => {
     const source = fs.readFileSync(path.resolve(__dirname, 'GovernmentOffice.tsx'), 'utf8');
     const start = source.indexOf('const openIssue =');
     const body = source.slice(start, source.indexOf('\n  };', start));
-    expect(body).not.toContain('seedChosenRoad');
     expect(body).toContain('councilActionMessage(issue, optionIndex)');
     expect(body).toContain('discussionIssue.suggestedMinisters.find');
-    expect(body).toContain('councilDraft(room, currentTurn ?? 0)');
+    // La mossa scelta è seminata condizionatamente e la bozza nasce da lì.
+    expect(body).toContain('chosenOption ? seedChosenRoad(room, chosenOption');
+    expect(body).toContain('councilDraft(seeded, currentTurn ?? 0)');
     expect(body).not.toContain('onQueueOrder');
   });
 });

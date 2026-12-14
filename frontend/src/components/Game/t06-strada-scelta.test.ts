@@ -102,13 +102,15 @@ describe('T06 — la bozza non nasce mai vuota (T-I3)', () => {
 
   it('aperta la seduta senza mossa, la bozza è deposta e non vuota', () => {
     // Il Consulente porta solo la questione: nessuna strada prefabbricata
-    // entra nella Tavola o nella bozza durante l'apertura.
+    // entra nella Tavola o nella bozza. La semina è CONDIZIONATA alla mossa
+    // scelta: senza `optionIndex` la stanza resta quella creata.
     expect(office).toContain('setDrafts(previous => ({ ...previous, [room.id]: prepared }))');
     const start = office.indexOf('const prepared: RoomDraft');
     const body = office.slice(start, office.indexOf('setDrafts', start));
-    expect(body).not.toContain('chosenOption');
-    expect(body).toContain('councilDraft(room, currentTurn ?? 0)');
-    expect(office).not.toContain('seedChosenRoad');
+    expect(body).toContain('councilDraft(seeded');
+    expect(office).toContain('const chosenOption = ');
+    expect(office).toContain('chosenOption ? seedChosenRoad(room, chosenOption');
+    expect(office).toContain('chosenOption ? seedChosenRoad(room, chosenOption, crypto.randomUUID()) : room');
   });
 
   it('la bozza conserva il testo quando la Tavola ha misure: nessuna regressione di P07', () => {

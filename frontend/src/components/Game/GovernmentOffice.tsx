@@ -28,7 +28,7 @@ import { governmentSessionId } from './governmentSession';
 import { nationalOperatingPicture } from './nationalOperatingPicture';
 import { nationOperatingPictureInput, type NationOperatingPictureSources } from './nationOperatingPictureInput';
 import { clientMandate, loadMemory, saveMemory, memoryScopeKey, seatRecords, withSeatRecords, recordMemory, queuedDecision, openQuestion, type MinisterMemoryStore } from './ministerMemory';
-import { appendCouncilMessage, appendSignedActEvent, confirmCouncilProposal, councilContext, councilText, councilActionMessage, councilDiscussionIssue, councilCanPrepare, councilDraft, councilHistory, councilOpenQuestions, councilRound, councilRoomMemory, excludeCouncilMeasure, createCouncilRoom, enterCouncil, type CouncilRoomState } from './councilRoom';
+import { appendCouncilMessage, appendSignedActEvent, confirmCouncilProposal, councilContext, councilText, councilActionMessage, councilDiscussionIssue, councilCanPrepare, councilDraft, councilDraftRefresh, councilHasDraftableMeasure, councilHistory, councilOpenQuestions, councilRound, councilRoomMemory, excludeCouncilMeasure, createCouncilRoom, enterCouncil, seedChosenRoad, type CouncilRoomState } from './councilRoom';
 import { seatSpeaker } from './councilMeeting';
 import { resolveCouncilExecution } from './councilExecution';
 import { resolveCurrentRegionRef } from './meetingLocalization';
@@ -69,6 +69,8 @@ interface RoomDraft extends ProposalActDraft {
   signatureAttempted?: boolean;
   signatureNotice?: string;
   signaturePayload?: ProposalActDraft;
+  /** Il testo è stato corretto dal Presidente: l'allineamento automatico tace. */
+  editedByPresident?: boolean;
 }
 
 export function GovernmentOffice({ open, onClose, gameId, session,
@@ -111,6 +113,9 @@ export function GovernmentOffice({ open, onClose, gameId, session,
   // stato ATTUALE della stanza, senza rimandare il messaggio del Presidente.
   const [failedTurn, setFailedTurn] = useState<{ roomId: string; seat: CabinetSeat; message: string } | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  // Una bozza riallineata dalla Tavola va riverificata dal motore come se fosse
+  // nuova; le battute del Presidente no (l'edit invalida la stima, non la rilancia).
+  const [autoSync, setAutoSync] = useState(0);
   const [focusedEvidence, setFocusedEvidence] = useState<{ seat: CabinetSeat; card: InlineEvidenceCard } | null>(null);
   const focusedEvidenceRef = useRef<HTMLElement>(null);
   const operationRef = useRef<{ controller: AbortController; roomId: string } | null>(null);
@@ -244,9 +249,14 @@ export function GovernmentOffice({ open, onClose, gameId, session,
     const rapporteur = discussionIssue.suggestedMinisters.find(seat => CABINET_SEATS.includes(seat)) ?? 'interno';
     const room = startRoom(rapporteur, discussionIssue);
     if (!room) return;
+    // La mossa scelta è già una misura della Tavola: la bozza nasce con l'articolo 1
+    // e si può firmare subito. Senza mossa scelta nulla viene seminato.
+    const chosenOption = optionIndex === undefined ? null : issue.options?.[optionIndex] ?? null;
+    const seeded = chosenOption ? seedChosenRoad(room, chosenOption, crypto.randomUUID()) : room;
+    if (seeded !== room) updateRoom(seeded);
     setInputs(previous => ({ ...previous, [room.id]: councilActionMessage(issue, optionIndex) }));
     const prepared: RoomDraft = {
-      ...councilDraft(room, currentTurn ?? 0),
+      ...councilDraft(seeded, currentTurn ?? 0),
       signatureKey: crypto.randomUUID(),
     };
     setDrafts(previous => ({ ...previous, [room.id]: prepared }));
@@ -294,6 +304,24 @@ export function GovernmentOffice({ open, onClose, gameId, session,
     return () => { controller.abort(); if (openingRef.current === controller) openingRef.current = null; };
   }, [open, activeRoom?.id, session, gameId, updateRoom]);
 
+  // La bozza segue la Tavola: ogni intervento che aggiunge o cambia una misura
+  // aggiorna l'atto da firmare, senza chiedere un altro giro di redazione. Il
+  // testo corretto dal Presidente e una firma già tentata non vengono toccati.
+  const syncDraft = useCallback((next: CouncilRoomState): void => {
+    const live = draftsRef.current[next.id];
+    const fresh = councilDraftRefresh(next, live ?? null, currentTurn ?? 0);
+    if (!fresh) return;
+    const created = !live;
+    setDrafts(previous => {
+      const current = previous[next.id];
+      if (current?.signatureAttempted || current?.editedByPresident) return previous;
+      if (current && current.text === fresh.text) return previous;
+      return { ...previous, [next.id]: { ...fresh, signatureKey: current?.signatureKey ?? crypto.randomUUID() } };
+    });
+    if (created) setNotice('Proposta pronta sulla Tavola: correggila se serve, poi firma.');
+    setAutoSync(tick => tick + 1);
+  }, [currentTurn]);
+
   const runRound = async (start: CouncilRoomState, seats: CabinetSeat[], message: string | ((seat: CabinetSeat) => string)): Promise<CouncilRoomState | null> => {
     if (operationRef.current || signatureRef.current) return null;
     openingRef.current?.abort();
@@ -319,7 +347,7 @@ export function GovernmentOffice({ open, onClose, gameId, session,
         if (!owns()) throw new DOMException('Session changed', 'AbortError');
         return { id: crypto.randomUUID(), text: reply };
       }, operation.controller.signal, next => {
-        if (owns()) { updateRoom(next); setStreamText(''); }
+        if (owns()) { updateRoom(next); syncDraft(next); setStreamText(''); }
       }, visualSnapshot?.scopeKey);
     } catch (failure) {
       if (owns()) {
@@ -364,13 +392,25 @@ export function GovernmentOffice({ open, onClose, gameId, session,
     let next = confirmCouncilProposal(activeRoom, crypto.randomUUID());
     next = appendCouncilMessage(next, { id: crypto.randomUUID(), role: 'user', kind: 'speech', content: 'Confermo le misure proposte sulla Tavola. Le questioni aperte restano da risolvere.' });
     updateRoom(next);
+    syncDraft(next);
   };
+  // La bozza non aspetta una nuova redazione: se la Tavola ha una misura, l'atto
+  // si ricava subito da essa. Il giro dal modello resta solo per il caso in cui
+  // i ministri hanno preso posizione ma nessuna misura esiste ancora.
   const prepare = async (): Promise<void> => {
     if (!activeRoom || busy || operationRef.current || signatureRef.current || draftsRef.current[activeRoom.id]?.signatureAttempted) return;
+    if (councilHasDraftableMeasure(activeRoom)) {
+      const live = draftsRef.current[activeRoom.id];
+      const prepared: RoomDraft = { ...councilDraft(activeRoom, currentTurn ?? 0), signatureKey: live?.signatureKey ?? crypto.randomUUID() };
+      setDrafts(previous => ({ ...previous, [activeRoom.id]: prepared }));
+      setNotice('Bozza pronta dalla Tavola. Leggila e correggila prima della firma.');
+      return;
+    }
     // A real debate may initiate clause drafting before the model has emitted measures.
     if (!councilCanPrepare(activeRoom)) return;
     const next = appendCouncilMessage({ ...activeRoom, phase: 'drafting' }, { id: crypto.randomUUID(), role: 'user', kind: 'speech', content: 'Prepariamo una bozza comune: proponete clausole concrete, tenendo conto dei pareri e dei vincoli discussi.' });
     updateRoom(next);
+    syncDraft(next);
     const completed = await runRound(next, next.participants, 'Il Presidente apre la redazione comune. Proponi o aggiorna nella decisione una clausola concreta, rispondendo alle condizioni dei colleghi. Non firmare e non inventare consenso.');
     if (!completed || currentRef.current.activeId !== completed.id || currentRef.current.scopeKey !== completed.scopeKey || !currentRef.current.open) return;
     if (!activeProposal(completed.sharedBoard)?.measures.some(measure => measure.status === 'proposed' || measure.status === 'accepted')) {
@@ -410,7 +450,7 @@ export function GovernmentOffice({ open, onClose, gameId, session,
     return () => previewRequestRef.current?.abort();
     // Edits deliberately invalidate the preview instead of sending on every keystroke.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft?.id, open, scopeKey]);
+  }, [draft?.id, autoSync, open, scopeKey]);
   const previewMatches = Boolean(preview && preview.candidateKey === candidateKey);
   const resolvedDraft = draft?.signaturePayload ?? (previewMatches ? preview!.resolved : draft);
   const consequenceBoard = resolvedDraft ? buildConsequenceBoard({ draft: resolvedDraft, snapshotKey, preview: preview?.result, previewSignature: preview?.signature }) : null;
@@ -479,7 +519,9 @@ export function GovernmentOffice({ open, onClose, gameId, session,
     journalPositions={journalPositions}
     onConfirm={confirm} onExclude={label => {
       if (locked || operationRef.current) return;
-      updateRoom(appendCouncilMessage(excludeCouncilMeasure(activeRoom, label, crypto.randomUUID()), { id: crypto.randomUUID(), role: 'user', kind: 'speech', content: `Escludo dalla proposta la misura «${label}».` }));
+      const next = appendCouncilMessage(excludeCouncilMeasure(activeRoom, label, crypto.randomUUID()), { id: crypto.randomUUID(), role: 'user', kind: 'speech', content: `Escludo dalla proposta la misura «${label}».` });
+      updateRoom(next);
+      syncDraft(next);
     }} onPrepare={() => void prepare()} onConvene={convene}>
     {evidenceCanvas && <section className="council-board-focus-evidence" ref={focusedEvidenceRef} tabIndex={-1} aria-label="Evidenza dalla discussione">
       <h3>{focusedEvidence?.card.title}</h3>
@@ -502,7 +544,7 @@ export function GovernmentOffice({ open, onClose, gameId, session,
         signDisabled={!onQueueOrder || (!draft.signatureAttempted && (stale || !previewMatches || previewLoading || resolvedDraft?.capability === 'unsupported'))}
         editable={!draft.signatureAttempted && !stale} signatureNotice={draft.signatureNotice} mobile={isMobile}
         board={consequenceBoard} boardLoading={previewLoading} boardError={previewError} onRefreshBoard={refreshPreview}
-        onEdit={text => { if (!draft.signatureAttempted && !busy) setDrafts(previous => ({ ...previous, [activeRoom.id]: { ...draft, text } })); }}
+        onEdit={text => { if (!draft.signatureAttempted && !busy) setDrafts(previous => ({ ...previous, [activeRoom.id]: { ...draft, text, editedByPresident: true } })); }}
         onSign={signDraft} onCancel={() => setDrafts(previous => { const next = { ...previous }; delete next[activeRoom.id]; return next; })} />
     </>}
   </CouncilRoomBoard>;

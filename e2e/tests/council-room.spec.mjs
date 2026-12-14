@@ -65,20 +65,20 @@ test('chat dominates, the board is closed by default and minister admission pres
   await expect(page.getByRole('textbox', { name: 'Messaggio del Presidente' })).toHaveValue('Bozza della prossima domanda');
 });
 
-test('common drafting hears both ministers and only signing adds an act to the register', async ({ page }) => {
+test('the draft arrives ready from the table: no extra drafting round, only signing adds an act', async ({ page }) => {
   const requests = setup(page);
   await openRoom(page);
   await discuss(page);
   await page.getByRole('button', { name: 'Convoca Ministro della Guerra', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Invia', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: /Tavola/ }).click();
-  await page.getByRole('button', { name: 'Prepara bozza comune', exact: true }).click();
+  // La proposta arriva firmabile: nessuna fase di redazione separata. Il
+  // rilievo del 2026-12-14 era proprio la discussione in più prima dell'atto.
   await expect(page.locator('.act-draft')).toBeVisible();
-  expect(requests.filter(r => r.council.phase === 'drafting').map(r => r.seat)).toEqual(['tesoro', 'guerra']);
-  const drafting = requests.filter(r => r.council.phase === 'drafting');
-  expect(drafting[1].history.map(m => m.content).join('\n')).toContain('prima clausola');
+  expect(requests.filter(r => r.council.phase === 'drafting')).toEqual([]);
   await expect(page.locator('.act-draft-text')).toHaveValue(/Proponenti: Ministro del Tesoro, Ministro della Guerra/);
   await expect(page.locator('.act-draft-text')).toHaveValue(/Art\. 1/);
+  await expect(page.locator('.act-draft-text')).toHaveValue(/Prima tranche/);
   await page.getByRole('button', { name: 'Firma e inserisci nel registro', exact: true }).click();
   await expect(page.locator('.act-draft')).toHaveAttribute('data-state', 'queued');
 });
