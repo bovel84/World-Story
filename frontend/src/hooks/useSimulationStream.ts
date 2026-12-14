@@ -417,6 +417,12 @@ export function useSimulationStream({
       // subito la chiave browser prima della prossima elaborazione LLM.
       void rehydrateBrowserApiKey();
     },
+    onAutosaveFailed: (data) => {
+      notify(
+        `Partita non salvata automaticamente${data?.message ? `: ${data.message}` : ''}. Usa «Salva partita» per riprovare.`,
+        'error',
+      );
+    },
     onError: (error) => {
       console.error('[SSE] Error:', error);
       // Il job HTTP asincrono resta autorevole anche se il proxy interrompe

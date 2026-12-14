@@ -175,8 +175,8 @@ export function nationalOperatingPicture(input: OperatingPictureInput): National
       drivers: military.drivers,
       facts: [
         { label: 'Uomini in armi', value: military.manpower ? formatNumber(military.manpower.activePersonnel + military.manpower.mobilizedPersonnel) : '—', tone: military.manpower && military.manpower.activePersonnel + military.manpower.mobilizedPersonnel > 0 ? 'neutral' : 'warning' },
-        { label: 'Prontezza', value: military.readiness ? `${military.readiness.readinessPct}%` : '—', tone: military.readiness ? statusTone(military.readiness.status) : 'neutral' },
-        { label: 'Copertura armi individuali', value: `${military.coverage.find(row => row.id === 'individualWeapons')?.pct ?? 0}%`, tone: military.coverage.find(row => row.id === 'individualWeapons')?.tone ?? 'neutral' },
+        { label: 'Prontezza', value: military.readiness ? formatPercent(military.readiness.readinessPct, Number.isInteger(military.readiness.readinessPct) ? 0 : 1) : '—', tone: military.readiness ? statusTone(military.readiness.status) : 'neutral' },
+        { label: 'Copertura armi individuali', value: formatPercent(military.coverage.find(row => row.id === 'individualWeapons')?.pct ?? 0, 1), tone: military.coverage.find(row => row.id === 'individualWeapons')?.tone ?? 'neutral' },
         { label: 'Prodotti in casa', value: `${military.procurement.filter(row => row.domestic).length}`, tone: 'neutral' },
       ],
     },
@@ -318,7 +318,7 @@ function operatingAnswers(args: {
   answers.push({
     id: 'sufficienza',
     question: 'Sono equipaggiati a sufficienza?',
-    answer: weakest ? `Copertura più debole: ${weakest.pct}%` : 'Dato non disponibile',
+    answer: weakest ? `Copertura più debole: ${formatPercent(weakest.pct, Number.isInteger(weakest.pct) ? 0 : 1)}` : 'Dato non disponibile',
     tone: weakest?.tone ?? 'neutral',
     detail: weakest
       ? `${weakest.label}: ${formatNumber(weakest.actual)} in servizio su ${formatNumber(weakest.required)} della dotazione di riferimento.`
@@ -338,7 +338,7 @@ function operatingAnswers(args: {
   answers.push({
     id: 'operazioni',
     question: 'Quanto tempo posso sostenere le operazioni?',
-    answer: military.readiness ? `Prontezza ${military.readiness.readinessPct}%` : 'Prontezza non pubblicata',
+    answer: military.readiness ? `Prontezza ${formatPercent(military.readiness.readinessPct, Number.isInteger(military.readiness.readinessPct) ? 0 : 1)}` : 'Prontezza non pubblicata',
     tone: military.readiness ? statusTone(military.readiness.status) : 'neutral',
     detail: military.readiness?.drivers.filter(driver => driver.tone !== 'positive')[0]?.label
       ?? 'Nessun vincolo materiale rilevante: copertura, carburante e scorte sono sopra le soglie.',

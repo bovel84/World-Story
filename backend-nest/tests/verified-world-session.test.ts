@@ -176,13 +176,16 @@ describe('GameSession.getVerifiedWorldSnapshot', () => {
     expect(session.getVerifiedWorldSnapshot().changes).toMatchObject({ available: false, deltas: [] });
   });
 
-  it('restoring an earlier date in the same branch cannot expose future account rows or saved baselines', () => {
+  it('restoring an earlier date in the same branch cannot expose future account rows', () => {
     const { priorState, account, branchId } = savedBaseline();
     history.append(session.id, branchId, 'UGA', 3, '1951-04-01', { ...account, money: -999 });
     session.save('Future');
     session.loadFromSave(priorState);
-    expect(session.getVerifiedWorldSnapshot().changes).toMatchObject({ available: false, deltas: [] });
+    // L'autosave iniziale è un'ancora legittima del turno precedente: il
+    // confronto può essere disponibile, ma nessuna riga futura può entrare.
     expect(session.getVerifiedWorldSnapshot().changes.deltas.some(delta => delta.before === -999)).toBe(false);
+    expect(session.getVerifiedWorldSnapshot().changes.deltas.some(delta => delta.key === 'treasury'))
+      .toBe(false);
   });
 
   it('rejects saved anchors from an abandoned history even if turn and branch IDs still match', () => {

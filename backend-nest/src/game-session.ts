@@ -47,6 +47,7 @@ import {
 } from './repositories/council-treasury-act.repository';
 import type { ChatRecord, ChatSummary, ChatMessageRecord, GameChatSnapshot } from './repositories';
 import { DiplomacyService } from './game/DiplomacyService';
+import { backendBuildId } from './health/build-info';
 import { GamePersistenceService, type PersistenceApplyState } from './game/GamePersistenceService';
 import { NationStateService } from './game/NationStateService';
 import { SimulationCoordinator } from './game/SimulationCoordinator';
@@ -4033,6 +4034,35 @@ export class GameSession {
   }
 
   /**
+   * Salvataggio automatico del punto stabile corrente. È un effetto separato
+   * dall'avanzamento: un suo errore non annulla il turno già committato, ma
+   * non può restare silenzioso (log con build + evento SSE per la UI).
+   */
+  autoSave(): { saveId: string; currentTurn: number; currentDate: string } {
+    return this.persistence.autoSave();
+  }
+
+  /** Autosave dopo un avanzamento concluso; una pausa non è un punto stabile. */
+  private autoSaveAfterAdvance<T>(result: T): T {
+    if (!result) return result;
+    if (typeof result === 'object' && (result as { paused?: boolean }).paused) return result;
+    try {
+      this.persistence.autoSave();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const build = backendBuildId();
+      console.error(`[GameSession] Autosave failed build=${build}:`, error);
+      try {
+        this.broadcast('autosave_failed', { message, build });
+      } catch (broadcastError) {
+        console.error('[GameSession] Autosave failure broadcast failed:', broadcastError);
+      }
+      if (typeof result === 'object') (result as { autosaveError?: string }).autosaveError = message;
+    }
+    return result;
+  }
+
+  /**
    * F04 §9.4.1: hash semantico dello stato corrente della sessione, calcolato
    * con la stessa funzione del salvataggio. Il DoD del restore (C12) lo
    * confronta con l’hash del checkpoint scelto, esclusi i metadati del ramo.
@@ -5353,6 +5383,7 @@ export class GameSession {
     });
     if (result === null) throw new SimulationInProgressError();
     if (!Array.isArray(result)) return null; // §9.3: il run è in pausa su un checkpoint per-evento
+    this.autoSaveAfterAdvance(result);
     return result[0] || null;
   }
 
@@ -5361,7 +5392,8 @@ export class GameSession {
     jumpDays: number = 30,
     idempotencyKey?: string,
   ): Promise<PendingAction[] | PausedBatchResult | CompletedBatchResult> {
-    return this.turnPipeline.processAllPendingActions(jumpDays, idempotencyKey);
+    const result = await this.turnPipeline.processAllPendingActions(jumpDays, idempotencyKey);
+    return this.autoSaveAfterAdvance(result);
   }
 
   /** Simula un salto senza nuovi ordini (implementazione in TurnPipelineService). */
@@ -5369,7 +5401,8 @@ export class GameSession {
     jumpDays: number = 30,
     idempotencyKey?: string,
   ): Promise<TurnResultRecord | PausedBatchResult | CompletedBatchResult | null> {
-    return this.turnPipeline.processWorldAdvance(jumpDays, idempotencyKey);
+    const result = await this.turnPipeline.processWorldAdvance(jumpDays, idempotencyKey);
+    return this.autoSaveAfterAdvance(result);
   }
 
   /**

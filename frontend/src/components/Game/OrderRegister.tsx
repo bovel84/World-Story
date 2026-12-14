@@ -256,7 +256,7 @@ export function OrderRegister({
           {/* La firma: in calce, una volta, come su un registro rilegato. */}
           <footer className="order-register-signature">
             {nameKnown && (
-              <div className="order-register-signature-state">Per il Governo di <span className="order-register-signature-nation">{nationalName}</span></div>
+              <div className="order-register-signature-state">Per il Governo di{' '}<span className="order-register-signature-nation">{nationalName}</span></div>
             )}
             <div className="order-register-signature-office">Il Presidente del Consiglio</div>
             {signedOn && <div className="order-register-signature-date">{signedOn}</div>}

@@ -44,13 +44,13 @@ export function CommandRail({
               className={`rail-btn${item.active ? ' active' : ''}`}
               onClick={() => onModuleClick(item.id)}
               aria-pressed={item.active}
-              aria-label={item.label}
-              title={item.label}
+              aria-label={item.badgeLabel ? `${item.label}: ${item.badgeLabel}` : item.label}
+              title={item.badgeLabel ? `${item.label} — ${item.badgeLabel}` : item.label}
             >
               <span className="rail-icon" aria-hidden="true">{item.icon}</span>
               {!collapsed && <span className="rail-label">{item.label}</span>}
               {!!item.badge && item.badge > 0 && !item.active && (
-                <span className="rail-badge" aria-label={`${item.badge} non letti`}>{item.badge > 99 ? '99+' : item.badge}</span>
+                <span className="rail-badge" title={item.badgeLabel}>{item.badge > 99 ? '99+' : item.badge}</span>
               )}
             </button>
           </li>

@@ -47,11 +47,11 @@ describe('feedUnread — copie equivalenti, varianti e idratazione', () => {
     expect(countUnread(next)).toBe(1);
   });
 
-  it('conta una copia equivalente una volta sola e ogni variante distinta come voce', () => {
+  it('conta una volta il dispaccio (gruppo), non le sue edizioni', () => {
     const groupsCopiesOnly = copiesAndVariant.slice(0, 2);
     expect(countUnread(groupsCopiesOnly)).toBe(1);
-    // Due varianti distinte ancora da leggere sono due voci visibili, non una.
-    expect(countUnread(copiesAndVariant)).toBe(2);
+    // Un solo titolo = un solo dispaccio visibile, anche con due varianti.
+    expect(countUnread(copiesAndVariant)).toBe(1);
     expect(countUnread([])).toBe(0);
   });
 
@@ -144,10 +144,10 @@ describe('Prova del 13/12 — bollettini periodici ripetuti a ogni checkpoint', 
     });
     const items = [report('cp1-b0', '2000-01-08', '3,63'), report('cp2-b0', '2000-01-18', '3,64'),
       report('cp3-b0', '2000-01-30', '3,65'), report('cp4-b0', '2000-02-01', '3,65')];
-    expect(countUnread(items)).toBe(2); // gennaio e febbraio
+    expect(countUnread(items)).toBe(1); // un solo bollettino aggiornato
     const january = projectFeed(items)[0];
     expect(january.variants).toHaveLength(1);
     expect(january.variants[0].item.detail).toContain('3,65');
-    expect(countUnread(markItemRead(items, 'cp3-b0'))).toBe(1);
+    expect(countUnread(markItemRead(items, 'cp3-b0'))).toBe(0);
   });
 });

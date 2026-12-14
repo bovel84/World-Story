@@ -21,6 +21,7 @@ import { CountryInitialProfileError } from './core/simulation/CountryInitialProf
 import { countryInitialProfiles } from './repositories/country-initial-profile.repository';
 import { resolveWorldNaming, NotPlayablePolityError } from './scenario/world-naming';
 import { BootstrapBusyError, BootstrapQueue, BOOTSTRAP_MAX_WAIT_MS, BOOTSTRAP_SYNC_INIT_FLOOR_MS } from './game/BootstrapQueue';
+import { backendBuildId } from './health/build-info';
 
 /** Stato runtime del bootstrap del Dossier nazionale: nessuna migrazione DB. */
 export type GameBootstrapStatus =
@@ -228,6 +229,16 @@ class SessionRegistry {
     const initialize = () => session.initialize(
       playerRegionId, nationalName, playerColor, difficulty, estimateInitialProfile, { profileDeadlineAt, syncInitFloorMs },
     );
+    // La partita esiste già prima del primo avanzamento: senza questo salvataggio
+    // la creazione non lasciava alcuna traccia in «Continua partita». Un errore
+    // qui non annulla la creazione (la sessione è viva) ma non è silenzioso.
+    const persistInitialAutosave = () => {
+      try {
+        session.autoSave();
+      } catch (error) {
+        console.error(`[SessionRegistry] Autosave iniziale fallito build=${backendBuildId()} per ${gameId}:`, error);
+      }
+    };
     let ready: Promise<string>;
     if (estimateInitialProfile) {
       // ASYNC BOOTSTRAP — la sessione resta viva mentre il Dossier LLM lavora.
@@ -241,6 +252,7 @@ class SessionRegistry {
         gameRepository.setBootstrapState(gameId, 'ready');
         this.bootstrapSessions.delete(gameId);
         this.sessions.set(gameId, session);
+        persistInitialAutosave();
         return player;
       }, (error: unknown) => {
         const message = bootstrapFailureMessage(error);
@@ -254,7 +266,10 @@ class SessionRegistry {
       // Nessun lettore HTTP attende `ready`: evita un unhandled rejection.
       ready.catch(() => {});
     } else {
-      ready = initialize();
+      ready = initialize().then(player => {
+        persistInitialAutosave();
+        return player;
+      });
       this.sessions.set(gameId, session);
     }
 

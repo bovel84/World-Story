@@ -475,6 +475,10 @@ export function GovernmentOffice({ open, onClose, gameId, session,
         const live = roomsRef.current[roomId];
         if (live) updateRoom(appendSignedActEvent(live, true, payload.text, crypto.randomUUID()));
         remember(activeRoom.participants, payload.title, true);
+        // Il registro deve coincidere subito: rileggo coda e prove dello
+        // stesso scope dopo la firma, senza dedurre nulla dalla sola risposta.
+        onRefreshPendingActions?.();
+        setTesoroRefresh(value => value + 1);
         if (currentRef.current.activeId === roomId && currentRef.current.scopeKey === activeRoom.scopeKey) setNotice('Atto firmato e inserito nel registro. Sarà valutato dal motore quando avanzerai il tempo.');
       } else {
         setDrafts(previous => previous[roomId]?.signatureKey === draft.signatureKey ? { ...previous, [roomId]: { ...previous[roomId], signatureNotice: 'Firma non confermata. Riprova questa stessa bozza; per modificarla annulla la preparazione.' } } : previous);

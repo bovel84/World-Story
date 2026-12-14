@@ -22,13 +22,19 @@
  * Nessun motore nuovo, nessuna tabella: una funzione pura e due guardie.
  */
 
-export const RESERVED_SAVE_NAMES = ['__rewind__', '__n__'] as const;
+export const AUTOSAVE_SAVE_NAME = '__autosave__' as const;
+export const RESERVED_SAVE_NAMES = ['__rewind__', '__n__', AUTOSAVE_SAVE_NAME] as const;
 export const RESERVED_SAVE_NAME_PATTERN = /^__.+__$/;
 
 /**
  * `true` se il nome appartiene allo spazio riservato del motore.
  * Un nome assente/vuoto è considerato riservato: mai cancellabile né creabile.
  */
+/** L'autosave è riservato (non cancellabile) ma **visibile** in «Continua partita». */
+export function isAutosaveSaveName(name: unknown): boolean {
+  return typeof name === 'string' && name.trim() === AUTOSAVE_SAVE_NAME;
+}
+
 export function isReservedSaveName(name: unknown): boolean {
   const value = typeof name === 'string' ? name.trim() : '';
   if (value === '') return true;

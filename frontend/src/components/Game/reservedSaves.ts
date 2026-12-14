@@ -9,6 +9,7 @@
  * pulsante, e la richiesta verrebbe comunque rifiutata.
  */
 
+export const AUTOSAVE_SAVE_NAME = '__autosave__';
 export const RESERVED_SAVE_NAME_PATTERN = /^__.+__$/;
 
 /** `true` se il nome appartiene allo spazio riservato (nome assente = riservato). */
@@ -20,6 +21,11 @@ export function isReservedSaveName(name: unknown): boolean {
 
 export function isReservedSave(save?: { name?: string } | null): boolean {
   return isReservedSaveName(save?.name);
+}
+
+/** L'autosave è riservato (non cancellabile) ma va mostrato all'utente. */
+export function isAutosaveSave(save?: { name?: string } | null): boolean {
+  return typeof save?.name === 'string' && save.name.trim() === AUTOSAVE_SAVE_NAME;
 }
 
 /** Motivo per cui un nome non può essere salvato dall'utente (`null` = va bene). */

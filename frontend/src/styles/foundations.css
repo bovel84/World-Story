@@ -2214,3 +2214,32 @@
 @media (prefers-reduced-motion: reduce) {
   .typing-dot { animation: none; }
 }
+
+/* P2 mobile — la barra dei moduli resta icona+etichetta, non solo icone. */
+@media (max-width: 720px) {
+  :root { --ws-rail-h: 64px; }
+  .game-shell-rail .command-rail {
+    height: 64px;
+    padding: 3px 4px;
+  }
+  .game-shell-rail .rail-label {
+    display: block;
+    flex: 0 0 auto;
+    max-width: 100%;
+    font: 600 9px/1.1 system-ui, sans-serif;
+    text-align: center;
+    white-space: nowrap;
+    overflow: visible;
+    text-overflow: clip;
+  }
+  .game-shell-rail .rail-btn {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-height: 54px;
+    padding: 2px 1px;
+  }
+  .game-shell-rail .rail-icon { width: auto; font-size: 18px; }
+  .game-shell-rail .rail-badge { position: absolute; top: 2px; right: 3px; }
+  .game-shell-rail .rail-btn { position: relative; }
+}

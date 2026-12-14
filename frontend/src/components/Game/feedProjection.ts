@@ -10,8 +10,9 @@
  *    restano: `2000`, `11/01/2000` non spariscono;
  *  - date ignote o non complete non diventano gennaio di un anno reale e non si
  *    fondono con un mese noto;
- *  - lo stesso titolo + mese è un gruppo, ma i contenuti diversi restano
- *    varianti distinte, consultabili con la propria data;
+ *  - lo stesso titolo è un gruppo anche fra mesi (un evento che continua non
+ *    diventa una seconda notizia), ma i contenuti diversi restano varianti
+ *    distinte, consultabili con la propria data;
  *  - copie equivalenti (stesso titolo e stesso corpo nello stesso mese) sono un
  *    solo contenuto: se una copia è letta, il contenuto è letto e una nuova
  *    copia non riattiva l'avviso.
@@ -139,14 +140,15 @@ function titleKey(item: ProjectableFeedItem): string {
   return normalized || `id:${item.id}`;
 }
 
-/** Chiave del gruppo editoriale: stesso titolo nello stesso mese. */
+/** Chiave del gruppo editoriale: stesso titolo, anche fra mesi diversi. */
 export function dispatchGroupKey(item: ProjectableFeedItem): string {
-  return `${titleKey(item)}|${dispatchMonth(item.date) || '?'}`;
+  return titleKey(item);
 }
 
 /**
- * Chiave di equivalenza del contenuto. Include il mese: due copie con lo stesso
- * testo ma in mesi diversi non si fondono né si marcano lette insieme.
+ * Chiave di equivalenza del contenuto. Lo stesso titolo e lo stesso corpo in
+ * mesi diversi sono lo stesso dispaccio aggiornato (una sola voce, con le date
+ * sorgente); contenuti diversi restano varianti distinte.
  */
 export function dispatchContentKey(item: ProjectableFeedItem): string {
   const normalizedDetail = normalizeDispatchText(item.detail);
@@ -159,7 +161,7 @@ export function dispatchContentKey(item: ProjectableFeedItem): string {
   // Senza corpo non c'è prova che due record distinti siano copie: l'ID resta
   // l'identità, così non si fondono né si marcano letti insieme per errore.
   const body = detail ? `body:${detail}` : `id:${item.id}`;
-  return `${dispatchGroupKey(item)}#${body}`;
+  return `${title}#${body}`;
 }
 
 function laterDate(a?: string, b?: string): string | undefined {

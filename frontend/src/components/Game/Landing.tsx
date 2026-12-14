@@ -23,6 +23,7 @@ import {
   saveDeleteLabel,
   useSaveDeletion,
   visibleSaves,
+  saveTitle,
   type SaveSummary,
 } from './saveDeletion';
 
@@ -95,7 +96,14 @@ export function LandingSavesGrid({ saves, onResume, onRequestDelete, deletingId 
             data-landing-save-card={save.id}
             aria-busy={busy || undefined}
           >
-            <div className="landing-save-name">{save.name || 'Salvataggio'}</div>
+            <div className="landing-save-name">{saveTitle(save)}</div>
+            {(save.nation || save.scenario) && (
+              <div className="landing-save-identity">
+                {save.nation && <b>{save.nation}</b>}
+                {save.nation && save.scenario && ' · '}
+                {save.scenario}
+              </div>
+            )}
             <div className="landing-save-meta">
               {typeof save.current_turn === 'number' && (
                 <span className="landing-save-turn">Mossa {save.current_turn}</span>
@@ -186,10 +194,15 @@ export function Landing(props: LandingProps) {
               type="button"
               className="landing-continue"
               onClick={() => onResumeSave(lastSave)}
-              aria-label={`Continua la partita ${lastSave.name || 'salvata'}`}
+              aria-label={`Continua la partita ${saveTitle(lastSave)}${lastSave.nation ? `, ${lastSave.nation}` : ''}`}
             >
               <span className="landing-continue-kicker">Continua</span>
-              <span className="landing-continue-name">{lastSave.name || 'Partita salvata'}</span>
+              <span className="landing-continue-name">{saveTitle(lastSave)}</span>
+              {(lastSave.nation || lastSave.scenario) && (
+                <span className="landing-continue-identity">
+                  {lastSave.nation}{lastSave.nation && lastSave.scenario ? ' · ' : ''}{lastSave.scenario}
+                </span>
+              )}
               <span className="landing-continue-meta">
                 {typeof lastSave.current_turn === 'number' && `Mossa ${lastSave.current_turn}`}
                 {lastSave.current_date && ` · ${formatGameDate(lastSave.current_date)}`}

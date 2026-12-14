@@ -33,8 +33,8 @@ describe('feedProjection — normalizzazione', () => {
 
   it('non trasforma una data ignota in gennaio', () => {
     const unknown = { id: 'a', text: 'Titolo', date: undefined };
-    expect(dispatchGroupKey(unknown)).toBe('titolo|?');
-    expect(dispatchGroupKey({ ...unknown, date: '2000-01-11' })).toBe('titolo|2000-01');
+    expect(dispatchGroupKey(unknown)).toBe('titolo');
+    expect(dispatchGroupKey({ ...unknown, date: '2000-01-11' })).toBe('titolo');
   });
 });
 
@@ -113,14 +113,15 @@ describe('feedProjection — un solo record per ID e copie equivalenti', () => {
     expect(groups[0].unread).toBe(true);
   });
 
-  it('non unisce lo stesso titolo in mesi diversi', () => {
+  it('unisce lo stesso titolo e corpo fra mesi, conservando le date', () => {
     const groups = projectFeed([
       { id: 'a', text: 'Titolo', detail: 'Corpo', date: '2000-01-31' },
       { id: 'b', text: 'Titolo', detail: 'Corpo', date: '2000-02-01' },
     ]);
-    expect(groups).toHaveLength(2);
-    expect(groups[0].sourceIds).toEqual(['a']);
-    expect(groups[1].sourceIds).toEqual(['b']);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].variants).toHaveLength(1);
+    expect(groups[0].variants[0].sourceIds).toEqual(['a', 'b']);
+    expect(groups[0].variants[0].sourceDates).toEqual(['2000-01-31', '2000-02-01']);
   });
 
   it('non fonde record distinti con corpo vuoto: manca la prova della copia', () => {
@@ -143,9 +144,7 @@ describe('feedProjection — un solo record per ID e copie equivalenti', () => {
       { id: 'c', text: '', detail: 'Corpo', date: undefined },
       { id: 'd', text: '', detail: 'Corpo', date: undefined },
     ]);
-    expect(groups).toHaveLength(4);
-    expect(groups[0].month).toBeNull();
-    expect(groups[1].month).toBe('2000-01');
+    expect(groups).toHaveLength(3);
     expect(dispatchContentKey({ id: 'c', text: '', detail: 'Corpo' }))
       .not.toBe(dispatchContentKey({ id: 'd', text: '', detail: 'Corpo' }));
   });

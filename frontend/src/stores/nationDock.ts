@@ -47,7 +47,7 @@ export const NATION_SECTIONS: NationSection[] = [
 /** Etichetta leggibile di ogni sezione (italiano). */
 export const NATION_SECTION_LABEL: Record<NationSection, string> = {
   situazione: 'Situazione',
-  regno: 'Regno',
+  regno: 'Nazione',
   tesoro: 'Tesoro',
   statoMaggiore: 'Stato maggiore',
 };

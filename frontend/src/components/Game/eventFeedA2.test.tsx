@@ -106,12 +106,12 @@ const newBadges = (html: string) => (html.match(/class="feed-item-new"/g) || [])
 describe('EventFeed — una sola riga per ID e copie equivalenti', () => {
   it('non ripete lo stesso ID né la copia equivalente (con dati diversi nel gruppo)', () => {
     const html = renderToStaticMarkup(<EventFeed items={fixture()} processing={false} onMarkAllRead={() => {}} />);
-    // Gruppi: bilancio gennaio, titolo lungo, Kursk, bilancio febbraio, fronte.
-    expect(groups(html)).toBe(5);
-    // Le voci a variante unica sono righe apribili; il gruppo a più edizioni ha
-    // un'intestazione aggregata e una riga per ciascuna edizione (mai copie).
+    // Gruppi: bilancio (gennaio+fe bbario), titolo lungo, Kursk, fronte.
+    expect(groups(html)).toBe(4);
+    // Una riga principale per gruppo; le edizioni precedenti stanno in <details>.
     expect(rows(html)).toBe(4);
-    expect(headings(html)).toBe(1);
+    expect(headings(html)).toBe(0);
+    expect((html.match(/class="event-feed-updates"/g) || []).length).toBe(1);
     expect((html.match(/class="event-feed-variant[ "]/g) || []).length).toBe(2);
     expect(html).toContain('11/01/2000');
     expect(html).toContain('18/01/2000');
@@ -120,15 +120,13 @@ describe('EventFeed — una sola riga per ID e copie equivalenti', () => {
     expect(html).toContain('Nuovo sviluppo sul fronte orientale');
   });
 
-  it('l’intestazione del gruppo a più edizioni è solo stato aggregato, senza pallino in più', () => {
+  it('le edizioni precedenti sono consultabili e non duplicano il «NUOVO»', () => {
     const html = renderToStaticMarkup(<EventFeed items={fixture()} processing={false} onMarkAllRead={() => {}} />);
-    expect(html).toContain('event-feed-group-heading');
-    expect(html).toContain('2 edizioni');
-    // L'intestazione non è una riga da aprire né porta un «NUOVO» proprio:
-    // gli indicatori stanno sulle edizioni, uno per ciascuna.
-    const heading = html.match(/class="event-feed-group-heading"[\s\S]*?<\/div>/)?.[0] || '';
-    expect(heading).toContain('event-feed-group-status');
-    expect(heading).not.toContain('feed-item-new');
+    expect(html).toContain('2 aggiornamenti precedenti');
+    const details = html.match(/class="event-feed-updates"[\s\S]*?<\/details>/)?.[0] || '';
+    expect(details).toContain('event-feed-variant');
+    // La riga principale è una sola; il pallino non si moltiplica per edizione.
+    expect((html.match(/class="event-feed-item[^"]* unread/g) || []).length).toBe(4);
   });
 
   it('non inventa date impossibili e dichiara in modo sicuro quelle ignote', () => {
@@ -203,9 +201,8 @@ describe('EventFeed — riga metadati, categoria e varianti', () => {
 describe('EventFeed — un solo contatore coerente con la cronaca', () => {
   it('conta le varianti di contenuto, non le copie', () => {
     const html = renderToStaticMarkup(<EventFeed items={fixture()} processing={false} onMarkAllRead={() => {}} />);
-    // Da leggere: titolo lungo, Kursk, bilancio febbraio, fronte.
-    // Il bilancio di gennaio è letto perché una copia equivalente è letta:
-    // le tre righe grezze di quel contenuto non contano tre volte.
+    // Da leggere: il dispaccio bilancio (una volta, anche con tre edizioni),
+    // titolo lungo, Kursk, fronte. Il pallino è per dispaccio, non per copia.
     expect(html).toContain('4 dispacci da leggere');
     expect((html.match(/dispacci da leggere/g) || []).length).toBe(1);
     expect((html.match(/role="status"/g) || []).length).toBe(1);
@@ -219,12 +216,13 @@ describe('EventFeed — un solo contatore coerente con la cronaca', () => {
       entry.id.startsWith('tl-budget') ? { ...entry, read: false } : entry
     ));
     const html = renderToStaticMarkup(<EventFeed items={items} processing={false} onMarkAllRead={() => {}} />);
-    // Bilancio gennaio ha due edizioni distinte da leggere, più le quattro
-    // voci a variante unica: sei voci e sei indicatori, non un pallino di gruppo.
-    expect(html).toContain('6 dispacci da leggere');
+    // Il dispaccio bilancio resta uno solo anche con tre edizioni da leggere.
+    expect(html).toContain('4 dispacci da leggere');
+    expect((html.match(/dispacci da leggere/g) || []).length).toBe(1);
+    // Indicatori: quattro righe principali + due aggiornamenti precedenti.
     expect(newBadges(html)).toBe(6);
     expect((html.match(/class="event-feed-variant[^"]* unread/g) || []).length).toBe(2);
-    expect(html).toContain('2 edizioni · 2 da leggere');
+    expect(html).toContain('2 aggiornamenti precedenti');
     expect((html.match(/class="event-feed-item[^"]* unread/g) || []).length).toBe(4);
   });
 
