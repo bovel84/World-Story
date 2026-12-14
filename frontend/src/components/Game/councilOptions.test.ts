@@ -15,11 +15,16 @@ describe('Advisor → Council: questione, non opzione', () => {
     expect(inline).toContain('onOpenIssue(issue)');
   });
 
-  it('la stanza viene aperta sulla issue e prepara la bozza dalla questione', () => {
+  it('la stanza si apre sulla questione; la mossa scelta è solo una misura proposta', () => {
     expect(opening).toContain('const room = startRoom(rapporteur, discussionIssue)');
-    expect(opening).toContain('councilDraft(room, currentTurn ?? 0)');
-    expect(opening).not.toContain('chosenOption');
-    expect(opening).not.toContain('seedChosenRoad');
+    // La stanza riceve la questione sanificata: le options non entrano nella issue.
+    expect(opening).not.toContain('startRoom(rapporteur, issue)');
+    // La mossa scelta NON è una scorciatoia approvata: diventa una misura
+    // proposta e la bozza si ricava dalla Tavola.
+    expect(opening).toContain('const chosenOption = ');
+    expect(opening).toContain('chosenOption ? seedChosenRoad(room, chosenOption');
+    expect(opening).toContain(': room;');
+    expect(opening).toContain('councilDraft(seeded, currentTurn ?? 0)');
   });
 
   it('il relatore usa i ministri server-side, non un elenco inventato nel browser', () => {

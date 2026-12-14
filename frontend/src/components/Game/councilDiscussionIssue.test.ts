@@ -62,7 +62,9 @@ describe('Confine Consulente → Consiglio: solo la questione', () => {
     expect(roomCreation).toBeGreaterThan(normalization);
     expect(opening).toContain('discussionIssue.suggestedMinisters.find');
     expect(opening).not.toContain('startRoom(rapporteur, issue)');
-    expect(opening.indexOf('councilDraft(room, currentTurn ?? 0)')).toBeGreaterThan(roomCreation);
+    // La bozza nasce dalla stanza aperta sulla questione (eventualmente con la
+    // mossa scelta già deposta come misura proposta).
+    expect(opening.indexOf('councilDraft(seeded, currentTurn ?? 0)')).toBeGreaterThan(roomCreation);
     // startRoom deve inoltrare quella stessa issue a createCouncilRoom.
     expect(startRoom).toContain('sourceIssue?: CouncilIssue');
     expect(startRoom).toMatch(/createCouncilRoom\([\s\S]*sourceIssue/);

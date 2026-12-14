@@ -29,8 +29,15 @@ describe('P07 — il percorso della mossa, dal Consulente all’atto', () => {
     expect(office).toContain('const openIssue = (issue: CouncilIssue, optionIndex?: number): void =>');
     expect(office).toContain('councilActionMessage(issue, optionIndex)');
     expect(office).toContain('const room = startRoom(rapporteur, discussionIssue)');
-    expect(office).toContain('councilDraft(room, currentTurn ?? 0)');
-    expect(office).not.toContain('seedChosenRoad');
+    // La mossa scelta entra nella Tavola come misura PROPOSTA e la bozza nasce
+    // da lì: è il percorso diretto clic → atto firmabile.
+    expect(office).toContain('chosenOption ? seedChosenRoad(room, chosenOption');
+    expect(office).toContain('councilDraft(seeded, currentTurn ?? 0)');
+    // Resta una proposta: la semina non firma e non accoda.
+    const start = office.indexOf('const openIssue =');
+    const body = office.slice(start, office.indexOf('\n  };', start));
+    expect(body).not.toContain('onQueueOrder');
+    expect(body).not.toContain('signDraft');
   });
 
   it('la bozza è resa da ActDraftPanel, modificabile prima della firma', () => {

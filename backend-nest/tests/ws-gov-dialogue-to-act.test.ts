@@ -79,4 +79,13 @@ describe('WS-GOV-DIALOGUE-TO-ACT — il ministro parla come un ministro', () => 
     expect(ctx).toContain('NON inventare mai un numero');
     expect(ctx).toContain('unresolvedQuestions');
   });
+
+  it('chiede una misura concreta in OGNI intervento, non solo a fine discussione', () => {
+    const ctx = briefing().context;
+    // Il rilievo del 2026-12-14: troppa discussione prima della proposta.
+    expect(ctx).toContain('OGNI INTERVENTO');
+    expect(ctx).toMatch(/Ogni tua risposta in seduta termina con almeno un blocco/);
+    // Una clausola senza cifra è già firmabile: nessun numero inventato.
+    expect(ctx).toMatch(/Una misura senza cifra è già una clausola firmabile/);
+  });
 });

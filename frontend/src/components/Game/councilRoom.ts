@@ -189,7 +189,9 @@ export function seedChosenRoad(
     // Rimpiazza la strada scelta in precedenza: una sola direzione del Presidente.
     ...measures.filter(measure => measure.source === 'president').map(measure => ({ op: 'reject-measure' as const, label: measure.label })),
     { op: 'set-objective', objective, source: 'president' },
-    { op: 'update-proposal', objective, changes: [{ label, value: text, kind: 'other', source: 'president' }] },
+    // `proposed`, non `accepted`: il Presidente ha scelto la direzione, non ha
+    // ancora approvato le clausole che i ministri porteranno.
+    { op: 'update-proposal', objective, changes: [{ label, value: text, kind: 'other', source: 'president', status: 'proposed' }] },
   ], { messageId });
   return {
     ...room,
@@ -419,13 +421,38 @@ export function councilOpenQuestions(room: CouncilRoomState): string[] {
 /** An attributed, substantive ministerial debate may initiate drafting before
  * any machine-readable measure exists; it does not approve an act. */
 export function councilCanPrepare(room: CouncilRoomState): boolean {
-  if (activeProposal(room.sharedBoard)?.measures.some(measure => measure.status === 'proposed' || measure.status === 'accepted')) return true;
+  if (councilHasDraftableMeasure(room)) return true;
   if (!room.topic.trim()) return false;
   return room.participants.some(seat => {
     const position = room.positions[seat];
     if (!position || !['support', 'conditional'].includes(position.status) || position.reason.trim().length < 24) return false;
     return room.messages.some(message => message.role === 'assistant' && message.kind === 'speech' && message.seat === seat);
   });
+}
+
+/** C'è almeno una misura che può stare in un atto? Senza misura non si firma
+ * nulla: la bozza resterebbe un segnaposto. */
+export function councilHasDraftableMeasure(room: CouncilRoomState): boolean {
+  return Boolean(activeProposal(room.sharedBoard)?.measures.some(measure => measure.status === 'proposed' || measure.status === 'accepted'));
+}
+
+/** Ciò che il chiamante conserva della bozza: serve a rispettare le sue scelte. */
+export interface CouncilDraftHold {
+  readonly text: string;
+  readonly editedByPresident?: boolean;
+  readonly signatureAttempted?: boolean;
+}
+
+/**
+ * La bozza segue la Tavola dopo ogni intervento: la proposta arriva firmabile
+ * senza un altro giro di redazione. Non tocca il testo corretto dal Presidente
+ * né una bozza in firma, e non crea bozze senza misure.
+ */
+export function councilDraftRefresh(room: CouncilRoomState, hold: CouncilDraftHold | null, turn?: number): ProposalActDraft | null {
+  if (hold?.signatureAttempted || hold?.editedByPresident) return null;
+  if (!councilHasDraftableMeasure(room)) return null;
+  const fresh = councilDraft(room, turn);
+  return hold && hold.text === fresh.text ? null : fresh;
 }
 
 export function councilDraft(room: CouncilRoomState, turn?: number): ProposalActDraft {
