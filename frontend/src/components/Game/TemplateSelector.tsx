@@ -278,19 +278,6 @@ export const TemplateSelector: React.FC<TemplateSelectorProps> = ({ onSelect, on
               </button>
             </div>
             )}
-            {studioMode && (
-            <div className="template-publication-actions">
-              {template.archived
-                ? <button type="button" disabled={busyId === template.id} onClick={() => requestPublication(template, 'restore')}
-                    aria-label={`Ripristina nel catalogo ${template.name}`}>Ripristina nel catalogo</button>
-                : <button type="button" disabled={busyId === template.id} onClick={() => requestPublication(template, 'archive')}
-                    aria-label={`Archivia ${template.name}`}>Archivia</button>}
-              {template.canRestoreOriginal && (
-                <button type="button" disabled={busyId === template.id} onClick={() => requestPublication(template, 'original')}
-                  aria-label={`Versione originale di ${template.name}`}>Versione originale</button>
-              )}
-            </div>
-            )}
             <button
               type="button"
               className="template-card-select"
@@ -331,6 +318,19 @@ export const TemplateSelector: React.FC<TemplateSelectorProps> = ({ onSelect, on
               >
                 {expandedId === template.id ? 'Leggi meno' : 'Leggi di più'}
               </button>
+            )}
+            {studioMode && (
+            <div className="template-publication-actions">
+              {template.archived
+                ? <button type="button" disabled={busyId === template.id} onClick={() => requestPublication(template, 'restore')}
+                    aria-label={`Ripristina nel catalogo ${template.name}`}>Ripristina nel catalogo</button>
+                : <button type="button" disabled={busyId === template.id} onClick={() => requestPublication(template, 'archive')}
+                    aria-label={`Archivia ${template.name}`}>Archivia</button>}
+              {template.canRestoreOriginal && (
+                <button type="button" disabled={busyId === template.id} onClick={() => requestPublication(template, 'original')}
+                  aria-label={`Versione originale di ${template.name}`}>Versione originale</button>
+              )}
+            </div>
             )}
           </article>
         ))}

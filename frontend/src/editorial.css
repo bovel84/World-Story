@@ -3073,14 +3073,18 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 
 /* Studio scenari: attivi/archiviati e pubblicazione (nessuna cancellazione). */
 .studio-scenari-bar { display: grid; gap: 10px; margin: 12px 0; }
-.studio-scenari-note { margin: 0; padding: 10px 12px; border-left: 4px solid var(--op-gold); background: rgba(247,241,229,.9); color: var(--op-ink); font: 13px/1.45 var(--op-copy); }
+.template-selector .studio-scenari-note {
+  margin: 0; padding: 10px 12px; border-left: 4px solid var(--op-gold); background: #fffaf0;
+  color: var(--op-ink) !important; -webkit-text-fill-color: var(--op-ink) !important; font: 13px/1.45 var(--op-copy);
+}
 .studio-scenari-tabs { display: flex; gap: 8px; flex-wrap: wrap; }
 .studio-scenari-tabs button, .template-publication-actions button {
   min-height: 40px; padding: 0 14px; border: 1px solid var(--op-ink); background: transparent; color: var(--op-ink);
   font: 600 11px var(--op-utility); letter-spacing: .06em; text-transform: uppercase; cursor: pointer; border-radius: 0;
 }
 .studio-scenari-tabs button[aria-selected="true"] { background: var(--op-ink); color: var(--op-paper); }
-.template-publication-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 12px 0; }
+.template-publication-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 0 0; margin-top: 8px; border-top: 1px dashed rgba(36,48,42,.25); }
+.template-selector .template-card:hover .template-publication-actions button { color: #fff8ec; border-color: #fff8ec; }
 .template-publication-actions button:hover:not(:disabled) { background: var(--op-ink); color: var(--op-paper); }
 .template-card.archived { opacity: .82; border-style: dashed !important; }
 .template-card.archived .template-card-select:disabled { cursor: not-allowed; }
