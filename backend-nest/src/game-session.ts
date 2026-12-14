@@ -3662,7 +3662,30 @@ export class GameSession {
 
   private captureMovementIntents(actions: PendingAction[]): MovementIntent[] {
     if (this.isStrictGame()) return [];
-    return actions.flatMap(action => parseMovementOrder(action.text, [...this.regions.values()], this.playerPolityId, action.id));
+    if (!actions.length) return [];
+    const regions = [...this.regions.values()];
+    const units = this.operationalStoreFor().persistedUnits();
+    return actions.flatMap(action => {
+      // Only explicitly named persistent units enter the existing order grammar.
+      // Do not turn generic legacy or collective instructions into new orders.
+      const text = ' ' + normalizeName(action.text) + ' ';
+      const named = units.filter(unit => unit.polityId === this.playerPolityId && unit.regionId && unit.status !== 'destroyed'
+        && unit.name && text.includes(' ' + normalizeName(unit.name) + ' '));
+      if (!named.length) return parseMovementOrder(action.text, regions, this.playerPolityId, action.id);
+      const candidates = regions.map(region => {
+        const here = named.filter(unit => unit.regionId === region.id);
+        if (!here.length) return region;
+        const objects = [...region.objects || []];
+        for (const unit of here) {
+          if (!objects.some(obj => obj.id === unit.id)) {
+            objects.push({ id: unit.id, name: unit.name, owner: unit.polityId, type: 'battalion' });
+          }
+        }
+        return { ...region, objects };
+      });
+      return parseMovementOrder(action.text, candidates, this.playerPolityId, action.id)
+        .map(intent => named.some(unit => unit.id === intent.unitId) ? { ...intent, persistent: true } : intent);
+    });
   }
 
   /**
@@ -3685,6 +3708,16 @@ export class GameSession {
     for (const intent of eligible) {
       // Competing destinations or any explicit model move/removal take precedence.
       if (eligible.some(other => other.unitId === intent.unitId && other.targetId !== intent.targetId)) continue;
+      if (intent.persistent) {
+        const unit = this.operationalStoreFor().persistedUnits().find(item => item.id === intent.unitId);
+        if (unit && unit.polityId === this.playerPolityId && unit.regionId === intent.originId
+          && unit.name === intent.unitName && !unit.movement
+          && this.regions.get(intent.targetId)?.owner === this.playerPolityId
+          && !explicitChanges.some(change => change.feature?.id === unit.id && change.type === 'remove_unit')) {
+          this.unitAction({ action: 'transfer', unitId: unit.id, regionId: intent.targetId });
+        }
+        continue;
+      }
       if (explicitChanges.some(change => ['move_unit', 'move_battalion', 'remove_unit'].includes(change.type)
         && (change.feature?.id ? change.feature.id === intent.unitId
           : change.feature?.name ? normalizeName(change.feature.name) === normalizeName(intent.unitName)
@@ -3734,15 +3767,24 @@ export class GameSession {
     if (this.isStrictGame()) return [];
     const regions = [...this.regions.values()];
     const acceptedIds = this.acceptedActionIds(actions, outcomes);
-    return buildMovementNotices({
-      accepted: actions.filter(action => acceptedIds.has(action.id)).map(action => ({ actionId: action.id, text: action.text })),
+    const persistent = intents.filter(intent => intent.persistent && acceptedIds.has(intent.actionId));
+    const units = persistent.length ? this.operationalStoreFor().persistedUnits() : [];
+    const notes = persistent.map(intent => {
+      const current = units.find(unit => unit.id === intent.unitId);
+      const target = this.regions.get(intent.targetId)?.name || intent.targetId;
+      return current?.movement?.targetRegionId === intent.targetId
+        ? `«${intent.unitName}» in trasferimento verso ${target}.`
+        : `Trasferimento non avviato: «${intent.unitName}» verso ${target}.`;
+    });
+    return notes.concat(buildMovementNotices({
+      accepted: actions.filter(action => acceptedIds.has(action.id) && !persistent.some(i => i.actionId === action.id)).map(action => ({ actionId: action.id, text: action.text })),
       analyses: actions.map(action => ({
         actionId: action.id,
         block: analyzeMovementOrder(action.text, regions, this.playerPolityId, action.id).block,
       })),
       intents,
       regions,
-    });
+    }));
   }
 
   /**

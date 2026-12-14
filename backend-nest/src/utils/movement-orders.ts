@@ -53,6 +53,7 @@ export interface MovementIntent {
   originId: string;
   targetId: string;
   fingerprint: string;
+  persistent?: boolean;
 }
 
 // Unlike the fuzzy narrative resolver, material destinations must be unique and exact.

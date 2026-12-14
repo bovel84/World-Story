@@ -302,34 +302,52 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
   // di un'altra partita; caricare un salvataggio della **stessa** partita a un
   // turno successivo ricentra, ed è voluto.
   const homelandRegionId = playerRegionId;
-  const lastAdvanceKeyRef = useRef<{ gameId: string; turn: number; date: string } | null>(null);
+  // Wait for this revision before moving the camera. The last confirmed
+  // marching IDs still identify an arrival after its route has disappeared.
+  const marching = useRef(new Set<string>());
+  const pendingAdvance = useRef<string | null>(null);
+  const lastAdvanceKeyRef = useRef<{ gameId: string; branch?: string | null; turn: number; date: string } | null>(null);
   useEffect(() => {
     if (!currentGame) {
       lastAdvanceKeyRef.current = null;
+      pendingAdvance.current = null;
+      marching.current.clear();
       return;
     }
     const next = {
       gameId: currentGame.id,
+      branch: currentGame.headBranchId,
       turn: Number(currentGame.currentTurn) || 0,
       date: currentGame.currentDate || '',
     };
     const previous = lastAdvanceKeyRef.current;
     // Prima fotografia di questa partita: nessun ricentra all'apertura.
-    if (!previous || previous.gameId !== next.gameId) {
-      lastAdvanceKeyRef.current = next;
-      return;
+    const sameBranch = previous?.gameId === next.gameId && previous.branch === next.branch;
+    if (!sameBranch || next.turn < previous.turn || next.date < previous.date) {
+      pendingAdvance.current = null;
+      marching.current.clear();
     }
     // Durante la lettura attiva la mappa appartiene al checkpoint: la
     // fotografia precedente resta ferma, così il terminale successivo è
     // riconosciuto come l'avanzamento da ricentrare.
     if (playback.pausedReader) return;
     lastAdvanceKeyRef.current = next;
-    const advanced = next.turn > previous.turn
-      || (next.turn === previous.turn && next.date > previous.date);
-    if (!advanced) return;
-    if (!homelandRegionId) return;
-    focusMapRegion(homelandRegionId);
-  }, [currentGame?.id, currentGame?.currentTurn, currentGame?.currentDate, playback.pausedReader, homelandRegionId, focusMapRegion]);
+    if (sameBranch && (next.turn > previous.turn
+      || (next.turn === previous.turn && next.date > previous.date))) pendingAdvance.current = snapshotKey;
+    if (nation.militarySnapshotKey !== snapshotKey) {
+      // A failed refresh cannot establish arrival; keep the last viewport.
+      if (nation.militaryStateError) pendingAdvance.current = null;
+      return;
+    }
+    const own = nation.militaryUnits.filter(unit => unit.polityId === playerPolityId && unit.status !== 'destroyed');
+    const followed = own.flatMap(unit => unit.regionId && (unit.movement || marching.current.has(unit.id)) ? [unit.regionId] : []);
+    marching.current = new Set(own.filter(unit => unit.movement).map(unit => unit.id));
+    if (pendingAdvance.current !== snapshotKey) return;
+    pendingAdvance.current = null;
+    if (followed.length) focusMapRegions([...new Set(followed)]);
+    else if (homelandRegionId) focusMapRegion(homelandRegionId);
+  }, [currentGame?.id, currentGame?.currentTurn, currentGame?.currentDate, playback.pausedReader, homelandRegionId,
+    snapshotKey, nation.militarySnapshotKey, nation.militaryStateError, nation.militaryUnits, playerPolityId, focusMapRegions, focusMapRegion]);
 
   const focusGovernmentMap = useCallback((card: MapFocusVisual) => {
     const snapshot = visualSnapshotRef.current;

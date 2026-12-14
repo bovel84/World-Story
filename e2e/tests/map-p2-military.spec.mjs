@@ -195,6 +195,7 @@ async function openMilitaryMap(page, phase = 'before', worldGame = game) {
 
 /** Passa a una nuova fase e forza il refresh del lifecycle militare. */
 async function switchPhase(page, phase) {
+  const update = page.waitForResponse(response => response.url().endsWith('/military/units'));
   page.__phase = phase;
   await page.evaluate(async (nextPhase) => {
     window.__phase = nextPhase;
@@ -211,8 +212,7 @@ async function switchPhase(page, phase) {
       currentGame: { ...state.currentGame, worldRevision: revision, currentDate: '1951-02-01' },
     });
   }, phase);
-  await expect.poll(() => page.evaluate(() => window.__phase)).toBe(phase);
-  await page.waitForTimeout(400);
+  await update;
 }
 
 /**
@@ -323,6 +323,7 @@ test('MAP P2 / F — dopo il primo hop il counter e la rotta ripartono dalla nuo
   await page.evaluate(() => window.__testMap.jumpTo({ center: [17, 45], zoom: 3.4 }));
   await expect(counter(page, 'ita-move')).toHaveAttribute('data-unit-region', 'ITA2');
   await switchPhase(page, 'after');
+  await expect.poll(() => page.evaluate(() => Math.round(window.__testMap.getCenter().lng))).toBe(25);
   await expect(counter(page, 'ita-move')).toHaveAttribute('data-unit-region', 'AUT1');
   await expect(route(page, 'ita-move')).toHaveAttribute('data-route-path', 'AUT1,HUN1');
 });
@@ -332,6 +333,7 @@ test('MAP P2 / G — all’arrivo il counter è sulla destinazione e la rotta at
   await page.evaluate(() => window.__testMap.jumpTo({ center: [25, 45], zoom: 3.4 }));
   await expect(route(page, 'ita-move')).toHaveCount(1);
   await switchPhase(page, 'arrived');
+  await expect.poll(() => page.evaluate(() => Math.round(window.__testMap.getCenter().lng))).toBe(35);
   await expect(counter(page, 'ita-move')).toHaveAttribute('data-unit-region', 'HUN1');
   await expect(route(page, 'ita-move')).toHaveCount(0);
 });

@@ -147,6 +147,32 @@ describe('MILITARY P6 — persistent strategic movement', () => {
     expect(transfer(session, R.b).unit.movement.daysPerHop).toBe(12);
   });
 
+  it('ordine testuale accettato: un solo trasferimento persistente, senza salto o doppia spesa', () => {
+    const { session } = createGame();
+    const s = session as any;
+    setTech(s, []);
+    const chosen = unit(s);
+    expect(s.captureMovementIntents([{ id: 'amb', text: 'Sposta ' + chosen.name + ' verso Bologna' }])).toEqual([]);
+    store(s).saveUnits(units(s).map(item => item.id === chosen.id ? { ...item, name: 'Divisione Aurora' } : item));
+    const actions = [{ id: 'm', text: 'Sposta Divisione Aurora verso Bologna' }];
+    const intents = s.captureMovementIntents(actions);
+    s.reconcileAcceptedMoves(actions, [{ actionId: 'm', status: 'rejected' }], intents);
+    expect(unit(s).movement).toBeUndefined();
+    const apply = () => s.reconcileAcceptedMoves(actions, [{ actionId: 'm', status: 'accepted' }], intents);
+    apply();
+    expect(unit(s)).toMatchObject({ id: chosen.id, regionId: R.a, movement: { targetRegionId: R.c } });
+    const paid = stock(s);
+    apply();
+    expect(stock(s)).toEqual(paid);
+    expect(s.movementNotices(actions, [{ actionId: 'm', status: 'accepted' }], intents).join(' ')).toContain('Bologna');
+    advance(s, 30, '1940-01-31');
+    advance(s, 30, '1940-01-31');
+    expect(unit(s).regionId).toBe(R.b);
+    advance(s, 30, '1940-03-01');
+    expect(unit(s)).toMatchObject({ id: chosen.id, regionId: R.c });
+    expect(unit(s).movement).toBeUndefined();
+  });
+
   it('5: percorso multi-hop avanza A → B → C → D senza comparire subito in D', () => {
     const { session } = createGame();
     setTech(session, []);

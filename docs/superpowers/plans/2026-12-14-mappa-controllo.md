@@ -32,7 +32,7 @@
 - [x] B: military-p6-strategic-movement, war-fronts, movement-orders, world-mutation-service: 106/106. F: militaryMapModel, mapModel: 51/51.
 - [x] P: tests/map-p2-military.spec.mjs, casi E/F/G: E passa, F/G falliscono. Dopo ITA2 le risposte mock restituiscono AUT1 e HUN1, ma il DOM non contiene ita-move. Non è prova di un arresto del motore. In GameScreen l'avanzamento ricentra sulla patria; MilitaryStateOverlay scarta i marker fuori vista. Verificare il nesso prima di cambiare il focus.
 
-### 1. Movimento verificato, prima di filtrare i marker
+### Task 1: Movimento verificato, prima di filtrare i marker
 
 **File:** frontend/src/components/Game/GameScreen.tsx, frontend/src/hooks/useNationSnapshot.ts, frontend/src/components/Map/MilitaryStateOverlay.tsx; backend-nest/src/game/{MilitaryService,WarFrontService,TurnPipelineService}.ts, backend-nest/src/game-session.ts.
 **Interfaccia:** identificatore stabile unit.id, posizione unit.regionId e percorso movement.path.slice(pathIndex); nessun orologio client.
@@ -42,7 +42,7 @@
 - [ ] Riprodurre il rosso (P F/G, B per eventuali lacune). Correggere il primo punto divergente, riusando il trasferimento esistente con i suoi vincoli e costi una sola volta. Se confermato il problema di camera, mantenere la vista sul movimento visibile fino all'arrivo conservando il ricentramento ordinario negli altri casi e la priorità del lettore.
 - [ ] Ripetere B e P, inclusi tests/secondo-avanzamento.spec.mjs: la rotta si accorcia alla tappa e sparisce solo alla fine o all'interruzione. Commit: fix: follow confirmed unit movement through arrival.
 
-### 2. Mobilitazione localizzata, mappa iniziale senza reparti
+### Task 2: Mobilitazione localizzata, mappa iniziale senza reparti
 
 **File:** backend-nest/src/core/simulation/OperationalState.ts, backend-nest/src/game/{WorldMutationService,MilitaryService,WarFrontService}.ts, backend-nest/src/utils/movement-orders.ts, backend-nest/src/prompts/{types,simulation/parse,simulation/prompt}.ts; frontend/src/services/api.ts, frontend/src/components/Map/{militaryMapModel.ts,MapboxMapView.tsx,MapView.tsx}, frontend/src/components/Game/GameScreen.tsx.
 **Interfaccia:** mapDeployment?: { regionId: string; cityId?: string } su MilitaryUnitState e MilitaryUnitPayload; stesso dato in metadata per gli oggetti legacy. movement è di per sé evidenza di trasferimento in corso. Risolvere cityId solo nella regione corrente.
@@ -53,7 +53,7 @@
 - [ ] Registrare mapDeployment solo da esecuzione riuscita, non da metadata del modello. Usare luogo univoco del mondo e coordinate canoniche; nessuna posizione cittadina inventata. Aggiornare la regione a ciascuna tappa, eliminare il riferimento alla vecchia città. Preservare i vecchi movimenti attestati. Applicare la selezione solo alla proiezione dei marker, prima di aggregare e deduplicare; non filtrare l'API Forze.
 - [ ] Ripetere B/F/P: nessun reparto iniziale, un marker nel luogo richiesto, inventario completo. Commit: feat: project only confirmed deployments on the political map.
 
-### 3. Controllo, sovranità e persistenza
+### Task 3: Controllo, sovranità e persistenza
 
 **File:** backend-nest/src/prompts/{types,simulation/parse,simulation/guards,simulation/prompt}.ts, backend-nest/src/game/{WorldMutationService,WarFrontService,SessionBootstrapService,GamePersistenceService}.ts, backend-nest/src/{game-session,session-registry,database}.ts, backend-nest/src/repositories/game.repository.ts, backend-nest/src/routes/games/state.routes.ts.
 **Interfaccia:** RegionState.occupation?: { sovereignId: string; sovereignColor: string }; assenza = nessun vincolo nuovo. Cambi regionali tipizzati con territorialEffect?: 'occupy' | 'liberate' | 'annex'. Per l'annessione nazionale: type: 'annex_polity', previousSovereignId e newOwner distinti, entrambi risolti senza ambiguità; accettare solo un esito esplicito verificato dal motore, mai inferito dal numero di province.
@@ -64,7 +64,7 @@
 - [ ] Aggiungere colonne nullable a game_regions per occupazione e stato dinamico. Coprirne lettura, scrittura esplicita di NULL alla liberazione, ricostruzione delle sessioni, checkpoint e payload delle regioni mutate. Non scrivere in world_regions. Calcolare bandiera e nome dal titolare politico effettivo senza riciclare quelli dello scenario dopo annessione.
 - [ ] Ripetere B e tests/map-features.test.ts con esito verde. Commit: feat: persist temporary control separately from sovereignty.
 
-### 4. Proiezione politica e aggiornamento dal vivo
+### Task 4: Proiezione politica e aggiornamento dal vivo
 
 **File:** frontend/src/types/index.ts, frontend/src/services/gameWorld.ts, frontend/src/stores/gameStore.ts, frontend/src/components/Map/{mapModel.ts,MapboxMapView.tsx,MapView.tsx}, frontend/src/components/Shell/ProvinceInspector.tsx.
 **Interfaccia:** occupazione del punto 3, properties GeoJSON con sovereignId, sovereignColor e occupied booleano sempre espliciti, anche dopo liberazione.
@@ -74,7 +74,7 @@
 - [ ] Aggiornare la cache delle feature e i due renderer. Nella vista politica usare base sovrana e tratteggio del controllore, distinguere «Sovranità» da «Controllo» nell'ispettore. Derivare etichette e confini nazionali dai gruppi sovrani attuali, mantenendo selezione provinciale e identità dei reparti. Aggiornare via HTTP, eventi e ripristino senza ricaricare la pagina.
 - [ ] Ripetere F/P anche con liberazione e annessione a parità di owner. Commit: feat: repaint occupation and national boundaries from game state.
 
-### 5. Prova di accettazione e revisione
+### Task 5: Prova di accettazione e revisione
 
 **File:** e2e/tests/mappa-controllo.real.spec.mjs, e2e/real-backend/llm-stub.mjs, docs/implementation/MAPPA-CONTROLLO-report.md.
 
