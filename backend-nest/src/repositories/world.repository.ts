@@ -8,6 +8,7 @@ import { enrichGeographicObjects, getCapitalsRegistry } from '../utils/cities';
 import { coastalFromGeojson } from '../core/simulation/NationCapacity';
 import { largestRingCentroid } from '../utils/geo';
 import { loadNativeMap, resolveMapSource, NATIVE_MAPS } from '../utils/native-maps';
+import type { MapFeature } from '../utils/map-detail';
 import { loadPreset, loadPresetMap } from '../utils/preset-loader';
 import { OPENING_IDENTITY_KEY, openingIdentityWitness, type WorldIdentitySource } from '../scenario/world-naming';
 
@@ -16,76 +17,74 @@ const geoObjectsHydratedWorlds = new Set<string>();
 
 /**
  * BUG 3 — template (preset) a cui un mondo è legato, o null per i mondi
- * legacy. Chiave di cache per la risoluzione della mappa nativa della capitale.
+ * legacy. Il preset indica il candidato preferito per risolvere la capitale.
  */
 function worldTemplateId(worldId: string): string | null {
   const row = db.prepare('SELECT template_id AS t FROM worlds WHERE id = ?').get(worldId) as { t?: string | null } | undefined;
   return row && typeof row.t === 'string' && row.t ? row.t : null;
 }
 
-/**
- * BUG 3 — codici delle province-capitale della **mappa reale** del mondo.
- * Identifica la mappa confrontando i codici delle province del mondo con le
- * mappe native: la sorgente geometrica del template è il candidato preferito
- * (via `resolveMapSource`), ma un mondo può essere stato generato su un'altra
- * mappa, quindi si sceglie quella con più codici combacianti (map-agnostico).
- * `properties.is_capital === true` segna le province-capitale. In cache per
- * template: la mappa non cambia a runtime e il GeoJSON Pax pesa 7 MB.
- */
-const nativeCapitalCodesCache = new Map<string, ReadonlySet<string>>();
+interface CapitalMapIndex {
+  readonly codeCounts: ReadonlyMap<string, number>;
+  readonly capitals: ReadonlySet<string>;
+}
 
-function nativeCapitalCodes(templateId: string | null, provinceCodes: string[]): ReadonlySet<string> {
-  const key = templateId || '__no_template__';
-  const cached = nativeCapitalCodesCache.get(key);
+function indexCapitalMap(map: { features?: MapFeature[] } | null): CapitalMapIndex | null {
+  if (!map?.features) return null;
+  const codeCounts = new Map<string, number>();
+  const capitals = new Set<string>();
+  for (const feature of map.features) {
+    const code = feature?.properties?.code;
+    if (typeof code !== 'string' || !code) continue;
+    codeCounts.set(code, (codeCounts.get(code) ?? 0) + 1);
+    if (feature.properties?.is_capital === true) capitals.add(code);
+  }
+  return { codeCounts, capitals };
+}
+
+// Cache solo degli indici delle mappe native distribuite. L'esito del
+// confronto non è condiviso fra mondi e i GeoJSON dei preset restano editabili.
+const nativeCapitalIndexes = new Map<string, CapitalMapIndex>();
+
+function nativeCapitalIndex(id: string): CapitalMapIndex | null {
+  const cached = nativeCapitalIndexes.get(id);
   if (cached) return cached;
+  const index = indexCapitalMap(loadNativeMap(id));
+  if (index) nativeCapitalIndexes.set(id, index);
+  return index;
+}
 
+/** Sceglie la mappa con più province combacianti. A parità vince il
+ * candidato del preset; senza corrispondenze non si indovina una capitale. */
+function nativeCapitalCodes(templateId: string | null, provinceCodes: string[]): ReadonlySet<string> {
   const needed = new Set(provinceCodes.filter(Boolean));
-  const candidates: Array<{ features?: any[] }> = [];
-  const seen = new Set<string>();
-
-  const preset = templateId ? loadPreset(templateId) : null;
-  if (preset) {
-    const source = resolveMapSource({ hasCustomMap: preset.has_custom_map, mapBase: preset.map_base });
-    const map = source.kind === 'preset' ? loadPresetMap(templateId!) : loadNativeMap(source.id);
-    if (map?.features) {
-      candidates.push(map);
-      if (source.kind === 'native') seen.add(source.id);
+  const candidates: CapitalMapIndex[] = [];
+  let preferredNative: string | undefined;
+  if (templateId) {
+    const preset = loadPreset(templateId);
+    if (preset) {
+      const source = resolveMapSource({ hasCustomMap: preset.has_custom_map, mapBase: preset.map_base });
+      const preferred = source.kind === 'preset' ? indexCapitalMap(loadPresetMap(templateId)) : nativeCapitalIndex(source.id);
+      if (preferred) {
+        candidates.push(preferred);
+        if (source.kind === 'native') preferredNative = source.id;
+      }
     }
   }
   for (const def of NATIVE_MAPS) {
-    if (seen.has(def.id)) continue;
-    seen.add(def.id);
-    const map = loadNativeMap(def.id);
-    if (map?.features) candidates.push(map);
+    if (def.id === preferredNative) continue;
+    const index = nativeCapitalIndex(def.id);
+    if (index) candidates.push(index);
   }
 
-  // Mappa con più codici di provincia del mondo → è quella reale del mondo.
-  let best: { features?: any[] } | null = null;
+  let best: CapitalMapIndex | null = null;
   let bestScore = 0;
-  for (const cand of candidates) {
+  for (const candidate of candidates) {
     let score = 0;
-    for (const feature of featuresList(cand)) if (needed.has(featureCode(feature))) score++;
-    if (score > bestScore) { bestScore = score; best = cand; }
+    for (const code of needed) score += candidate.codeCounts.get(code) ?? 0;
+    if (score > bestScore) { bestScore = score; best = candidate; }
   }
-
-  const capitals = new Set<string>();
-  if (best && bestScore > 0) {
-    for (const feature of featuresList(best)) {
-      const props = (feature?.properties || {}) as Record<string, unknown>;
-      if (props.is_capital === true) { const code = String(props.code || ''); if (code) capitals.add(code); }
-    }
-  }
-  nativeCapitalCodesCache.set(key, capitals);
-  return capitals;
-}
-
-function featuresList(map: { features?: any[] }): any[] {
-  return map?.features || [];
-}
-
-function featureCode(feature: any): string {
-  const code = (feature?.properties || {})?.code;
-  return typeof code === 'string' ? code : '';
+  return best?.capitals ?? new Set<string>();
 }
 
 function projectedOpening(source: WorldIdentitySource): boolean {
@@ -241,7 +240,7 @@ export const worldRepository = {
    * (`properties.is_capital` via `resolveMapSource` + `loadNativeMap`): la
    * mappa è identificata confrontando i codici delle province del mondo con le
    * mappe native (map-agnostico), con la sorgente del template come candidato
-   * preferito. Il risultato è in cache per template.
+   * preferito. Solo gli indici delle mappe native sono condivisi.
    */
   regionFacts: (worldId: string): Array<{ id: string; country: string; isCapital: boolean }> => {
     const opening = worldRepository.openingIdentity(worldId);

@@ -125,6 +125,17 @@ describe('feedUnread — copie equivalenti, varianti e idratazione', () => {
   });
 });
 
+describe('Notizie con cifre sostanziali', () => {
+  it('la lettura di un resoconto non marca letto quello con un bilancio diverso', () => {
+    const items = [
+      { id: 'iniziale', text: 'Alluvione nel delta', detail: 'Sono state evacuate 20 persone.', date: '2000-01-08' },
+      { id: 'aggiornato', text: 'Alluvione nel delta', detail: 'Sono state evacuate 200 persone.', date: '2000-01-09' },
+    ];
+    expect(projectFeed(items)[0].variants).toHaveLength(2);
+    expect(countUnread(markItemRead(items, 'iniziale'))).toBe(1);
+  });
+});
+
 describe('Prova del 13/12 — bollettini periodici ripetuti a ogni checkpoint', () => {
   it('le edizioni che cambiano solo le cifre sono un dispaccio, con le cifre più recenti', () => {
     const report = (id: string, date: string, saldo: string) => ({

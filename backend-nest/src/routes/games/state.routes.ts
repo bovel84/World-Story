@@ -22,6 +22,7 @@ import path from 'path';
 import { loadSimulationCatalog } from '../../scenario/loader';
 import { listPlayablePresets, loadPreset } from '../../utils/preset-loader';
 import { resolveLegacyPresetName, worldDisplayName } from '../../utils/world-name';
+import { polityDisplayNameIt } from '../../utils/country-facts';
 import { resolveWorldNaming, worldPolityDisplayName, NotPlayablePolityError } from '../../scenario/world-naming';
 
 import { loadWorldMapAssets } from '../../game/WorldMapAssets';
@@ -248,11 +249,12 @@ router.get('/:id', (req, res) => {
         // Su un mondo con provenienza storica verificata vince il nome
         // autorevole dell'owner corrente (canonico o dinamico reale), così il
         // campo per-regione coincide con `polityNames` e con la sessione.
-        // Senza provenienza resta la regola storica, identica a prima.
+        // Nei mondi legacy conserva le etichette già registrate; usa la
+        // traduzione solo dove altrimenti sarebbe visibile il codice grezzo.
         polityName: naming
           ? (polityNameByOwner.get(r.owner) ?? r.name)
           : ((ownerRegionCounts.get(r.owner) || 0) > 1
-            ? (countryRepository.findByCode(r.owner)?.name || r.owner)
+            ? (countryRepository.findByCode(r.owner)?.name || polityDisplayNameIt(r.owner))
             : r.name),
         // Маркеры карты (столица/города/постройки): без них после перезагрузки
         // или возобновления сохранения города на карте не отрисовываются
