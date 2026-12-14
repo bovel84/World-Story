@@ -31,6 +31,7 @@ import type { SimulationCoordinator } from './SimulationCoordinator';
 import type { DiplomacyService } from './DiplomacyService';
 import type { OrderExecutionService } from './OrderExecutionService';
 import type { SessionStateStore } from './SessionStateStore';
+import { territorialPatches } from './territorial-patches';
 import type { ActionRecord, CompletedBatchResult, PausedBatchResult, PausedRunState, RegionState, TimelineEventRecord, TurnResultRecord } from '../game-session';
 import {
   canonicalTreasuryActOutcomes,
@@ -353,6 +354,13 @@ export class PlaybackService {
 
       // Persist turn and date to DB in single operation. F02 passo 4: CAS
       // sull’ancora pre-commit — un mondo mutato altrove blocca il commit.
+      for (const patch of territorialPatches(staging.regions, this.state.regions, changedRegions.map(r => r.id))) {
+        for (const list of [changedRegions, state.changedRegions]) {
+          const index = list.findIndex(r => r.id === patch.id);
+          if (index >= 0) list[index] = patch;
+          else list.push(patch);
+        }
+      }
       this.ctx.syncRegionsToDB();
       if (!gameRepository.compareAndSwapTurnAndDate(this.ctx.gameId, anchorTurn, anchorDate, this.state.currentTurn, this.state.currentDate)) {
         throw new Error(`world_anchor_conflict: mondo mutato durante la pausa (atteso turno ${anchorTurn} del ${anchorDate})`);
@@ -942,6 +950,11 @@ export class PlaybackService {
     if (destinationReached && elapsedDays > 0) this.ctx.evaluateCrisis(elapsedDays);
     this.state.interveneRequested = false;
     this.state.pausedRun = null; // prima della cattura: il checkpoint non referenzia più il run
+    for (const patch of territorialPatches(staging.regions, this.state.regions, state.changedRegions.map(r => r.id))) {
+      const index = state.changedRegions.findIndex(r => r.id === patch.id);
+      if (index >= 0) state.changedRegions[index] = patch;
+      else state.changedRegions.push(patch);
+    }
     this.ctx.syncRegionsToDB();
     if (!gameRepository.compareAndSwapTurnAndDate(this.ctx.gameId, anchorTurn, anchorDate, this.state.currentTurn, this.state.currentDate)) {
       throw new Error(`world_anchor_conflict: mondo mutato durante la pausa (atteso turno ${anchorTurn} del ${anchorDate})`);

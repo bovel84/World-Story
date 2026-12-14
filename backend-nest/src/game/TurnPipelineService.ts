@@ -48,6 +48,7 @@ import type { DiplomacyService } from './DiplomacyService';
 import type { PlaybackService } from './PlaybackService';
 import type { SessionStateStore } from './SessionStateStore';
 import type { CommitmentResult } from './CommitmentService';
+import { territorialPatches } from './territorial-patches';
 import { SimulationPausedError, SimulationInProgressError, type ActionRecord, type CompletedBatchResult, type PausedBatchResult, type RegionState, type TimelineEventRecord, type TurnResultRecord } from '../game-session';
 
 export interface TurnPipelineContext {
@@ -810,6 +811,9 @@ export class TurnPipelineService {
       this.state.lastCommittedResult = turnResult;
 
       // Persist ALL region changes to DB
+      for (const patch of territorialPatches(regionsBeforeStream, this.state.regions, checkpointChanges.keys())) {
+        checkpointChanges.set(patch.id, patch);
+      }
       this.ctx.syncRegionsToDB();
 
       // Ogni ordine mantiene l'involucro comune del turno ma riceve il proprio

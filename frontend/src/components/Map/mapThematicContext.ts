@@ -46,6 +46,7 @@ export interface RegionPoliticalContext {
   /** `null` quando il territorio è neutrale: nessun proprietario inventato. */
   ownerId: string | null;
   ownerName: string;
+  sovereignName?: string;
   isPlayer: boolean;
   regionStatus: string;
   borders: number;
@@ -340,6 +341,8 @@ export function buildRegionThematicContext(input: BuildRegionThematicContextInpu
     political: {
       ownerId,
       ownerName: ownerId ? polityLabel(ownerId, input.regions) : 'Neutrale',
+      ...(region.occupation ? { sovereignName: region.occupation.sovereignName
+        || polityLabel(region.occupation.sovereignId, input.regions) } : {}),
       isPlayer: Boolean(ownerId && input.playerPolityId && ownerId === input.playerPolityId),
       regionStatus: region.status,
       borders: region.borders?.length || 0,

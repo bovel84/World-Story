@@ -21,6 +21,16 @@ describe('Incremental game map', () => {
     expect(diffRegionFeatures(before, after)).toBeNull();
   });
 
+  it('patches occupation even when ratification keeps the controller, color and geometry', () => {
+    const index = new RegionFeatureIndex();
+    const before = index.build([region('a', { occupation: { sovereignId: 'AUT', sovereignColor: '#112233' } })]);
+    const after = index.build([region('a', { occupation: null })]);
+    expect(before.get('a')?.properties).toMatchObject({ sovereignId: 'AUT', occupied: true, sovereignColor: '#112233' });
+    expect(after.get('a')?.properties).toMatchObject({ sovereignId: 'ITA', occupied: false, sovereignColor: '#445566' });
+    expect(diffRegionFeatures(before, after)?.update).toHaveLength(1);
+    expect(before.get('a')?.geometry).toBe(after.get('a')?.geometry);
+  });
+
   it('patches ownership/color without re-uploading borders', () => {
     const index = new RegionFeatureIndex();
     const before = index.build([region('a')], 'ITA');

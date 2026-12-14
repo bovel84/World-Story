@@ -252,6 +252,41 @@ const counter = (page, id) => page.locator(`[data-unit-id="${id}"]`);
 const route = (page, id) => page.locator(`[data-movement-unit-id="${id}"]`);
 const context = (page, kind, id) => page.locator(`[data-map-context="${kind}"][data-map-context-id="${id}"]`);
 
+for (const width of [390, 1280]) {
+  test('MAP controllo — occupazione, liberazione, annessione ' + width, async ({ page }) => {
+    await page.setViewportSize({ width, height: 844 });
+    await openMilitaryMap(page, 'opening');
+    const transition = async (owner, occupied) => {
+      await page.evaluate(async ({ owner, occupied }) => {
+        const { useGameStore } = await window.__wsAppModules();
+        const { currentWorld, setCurrentWorld } = useGameStore.getState();
+        const regions = currentWorld.regions;
+        setCurrentWorld({ ...currentWorld, regions: { ...regions,
+          AUT1: { ...regions.AUT1, owner, color: owner === 'ITA' ? '#609f87' : '#c08d76',
+            occupation: occupied ? { sovereignId: 'AUT', sovereignColor: '#c08d76' } : null }
+        } });
+        window.__testMap.jumpTo({ center: [25, 45], zoom: 4 });
+      }, { owner, occupied });
+      await expect.poll(() => page.evaluate(() => {
+        const map = window.__testMap;
+        if (!map.getLayer('regions-occupation') || !map.isSourceLoaded('regions')) return null;
+        const shapes = map.queryRenderedFeatures(map.project([25, 45]), { layers: ['regions-occupation'] });
+        return shapes.some(item => item.properties.id === 'AUT1');
+      })).toBe(occupied);
+    };
+    const austria = page.locator('.openpax-country-label[data-owner="AUT"]');
+    await transition('ITA', true);
+    await expect(austria).toHaveCount(1);
+    await expect(austria).toHaveText('Austria');
+    await transition('AUT', false);
+    await expect(austria).toHaveCount(1);
+    await transition('ITA', true);
+    await transition('ITA', false);
+    await expect(austria).toHaveCount(0);
+    await expect(page.locator('.openpax-country-label[data-owner="ITA"]')).toHaveCount(1);
+  });
+}
+
 test('MAP P2 / apertura — non mostra le riserve nella stessa provincia del reparto attivato', async ({ page }) => {
   await openMilitaryMap(page, 'opening');
   await expect(counter(page, 'active')).toBeVisible();
