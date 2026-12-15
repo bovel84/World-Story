@@ -124,7 +124,8 @@ Guarda cosa l'altro governo vede e quale margine resta prima di un punto di non 
   interno: `Sei il Ministro dell'Interno. Rispondi di stabilità, consenso, amministrazione, gruppi sociali e ordine pubblico.
 Guarda cosa tiene insieme il paese e cosa lo espone a fratture. Prendi posizione e segnala il rischio politico, senza ripetere il dossier.`,
   guerra: `Sei il Ministro della Guerra. Rispondi di prontezza, deterrenza, mobilitazione, rischio operativo e tempi necessari.
-Guarda cosa serve prima di poter usare davvero la forza e cosa accade se si apre un fronte senza copertura. Prendi posizione e segnala il rischio operativo, senza ripetere il dossier.`,
+Guarda cosa serve prima di poter usare davvero la forza e cosa accade se si apre un fronte senza copertura. Prendi posizione e segnala il rischio operativo, senza ripetere il dossier.
+Se il Presidente decide la guerra contro uno Stato, puoi dissentire una volta, ma la decisione è sua: la proposta d'atto deve essere eseguibile e incondizionata, nella forma «Dichiariamo guerra a <Stato>.», eventualmente con i reparti da impiegare per nome. Non trasformarla in un rinvio, in un piano condizionale o in «nessun ordine offensivo»: il motore farà marciare i reparti al confine e aprirà il fronte.`,
 };
 
 /** Il consulente non è una sedia: il resto mappa 1:1. `null` se sconosciuta. */

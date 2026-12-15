@@ -113,6 +113,17 @@ router.post('/:id/actions/evaluate', (req, res) => {
 
 /** G4-B — verifica fattibilità da testo libero: sola lettura, non accoda.
  * La conversione intent e la valutazione avvengono interamente in sessione. */
+/** Piano di guerra in anteprima, solo quando l'atto dichiara guerra. */
+function warPlanField(session: any, text: string): { warPlan?: unknown[] } {
+  try {
+    const plan = session.previewWarPlan?.(text) ?? [];
+    return plan.length ? { warPlan: plan } : {};
+  } catch (error) {
+    console.warn('[Feasibility] Piano di guerra non disponibile:', error);
+    return {};
+  }
+}
+
 router.post('/:id/actions/check-feasibility', async (req, res) => {
   if (!validateBody(res, actionTextSchema, req.body)) return;
   try {
@@ -193,6 +204,8 @@ router.post('/:id/actions/check-feasibility', async (req, res) => {
       // il client la rimanda nella coda. È questo che rende ordinabile una
       // costruzione dal gioco, invece che solo dalle rotte.
       ...(workDeclaration ? { workDeclaration } : {}),
+      // Guerra offensiva — stesso piano che il motore eseguirà alla firma.
+      ...warPlanField(session, text),
     });
   } catch (e) { respondRouteError(res, e, 'Failed to check feasibility'); }
 });

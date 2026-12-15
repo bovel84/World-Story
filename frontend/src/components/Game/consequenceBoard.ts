@@ -22,6 +22,7 @@
  *
  * Modulo **puro**: nessun I/O, nessuno stato, nessuna chiamata.
  */
+import type { WarPlanPreview } from '../../services/api';
 import type { CabinetItemView } from '../../services/api';
 import { orderKey, type ProposalActDraft } from './actDraft';
 import { compareRoads, SOCIAL_EFFECTS_NOTE, type ConsequenceBasis } from './consequences';
@@ -71,6 +72,8 @@ export interface EnginePreview {
   readonly risks: readonly string[];
   readonly warnings: readonly string[];
   readonly summary: string;
+  /** Guerra offensiva — piano che il motore eseguirà alla firma. */
+  readonly warPlan?: readonly WarPlanPreview[];
 }
 
 export type PreviewStatus = 'engine-preview' | 'declared' | 'not-estimable';
@@ -174,6 +177,24 @@ export function buildConsequenceBoard(input: ConsequenceBoardInput): Consequence
   } else if (road) {
     // Ordine in prosa: il costo è dichiarato dall'atto, non garantito da un comando.
     direct.push(entry('Impegno di cassa', road.declaredCost, 'declared', 'neutral', false));
+  }
+  // ── Guerra: dichiarazione, marcia e fronte, dal piano del motore ─────────
+  for (const war of engine?.warPlan ?? []) {
+    if (!war.recognized) {
+      risks.push(entry('Stato non riconosciuto', war.blocker ?? `«${war.target}» non è sulla mappa`, 'declared', 'critical', false));
+      continue;
+    }
+    direct.push(entry('Dichiarazione di guerra', war.alreadyHostile ? `già in guerra con ${war.target}` : `${war.target} diventa nemico alla firma`, 'declared', 'warning', true));
+    if (war.units.length) {
+      const moving = war.units.filter(unit => !unit.alreadyThere).length;
+      const ready = war.units.length - moving;
+      direct.push(entry('Reparti impiegati',
+        `${war.units.length} ${war.units.length === 1 ? 'reparto' : 'reparti'} verso ${war.staging.join(', ')}`
+          + (ready ? ` (${ready} già sul confine)` : '') + ': all’arrivo ordine d’attacco',
+        'declared', 'neutral', true));
+      predicted.push(entry('Fronte', `si apre al contatto su ${war.staging.join(', ')}; battaglie e conquiste le decide il motore dei fronti`, 'declared', 'neutral', false));
+    }
+    if (war.blocker) risks.push(entry('Offensiva', war.blocker, 'declared', 'warning', false));
   }
   if (direct.length === 0) {
     direct.push(entry('Effetti diretti', 'il motore non dichiara un costo per questo atto', 'unavailable', 'neutral', false));

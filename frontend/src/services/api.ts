@@ -2002,6 +2002,8 @@ export const gameApi = {
       missingMaterials: Array<{ resourceId: string; missing: string }>;
       note?: string;
     };
+    /** Guerra offensiva — il piano che il motore eseguirà alla firma. */
+    warPlan?: WarPlanPreview[];
   }> => {
     return fetchApi(`/games/${gameId}/actions/check-feasibility`, {
       method: 'POST',
@@ -3517,3 +3519,14 @@ export const llmApi = {
     });
   },
 };
+
+/** Guerra offensiva — anteprima del piano di un atto di guerra (sola lettura). */
+export interface WarPlanPreview {
+  target: string;
+  recognized: boolean;
+  alreadyHostile: boolean;
+  border: boolean;
+  staging: string[];
+  units: Array<{ name: string; from: string; to: string; alreadyThere: boolean }>;
+  blocker: string | null;
+}
