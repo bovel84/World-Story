@@ -410,7 +410,7 @@ describe('P0 Consigliere di guerra — dalla chat al motore', () => {
     expect(preview.summary).toContain('27.000 uomini');
     expect(preview.summary).not.toContain('11ª');
     expect(preview.rows.find((row: any) => row.label === 'Reparti')).toMatchObject({ before: before.count, after: before.count - 1 });
-    expect(reply.reply).toContain('Costo: 0 · Effetto: effetto immediato');
+    expect(reply.reply).toContain('Costo: 0 · Effetto immediato');
     // La Tavola legge lo stesso costo e la stessa durata dal motore.
     const text = `Ordine di forza: ${session.military.forceOperationsText(preview.operations)}`;
     const tavola = session.previewForceAct(text);
@@ -423,6 +423,9 @@ describe('P0 Consigliere di guerra — dalla chat al motore', () => {
     expect(byName(session, '11ª Brigata alpina').personnel).toBe(8_000);
     const headlines = expectChronicleMatchesState(session);
     expect(headlines.some(line => line.includes('Fusione di reparti'))).toBe(true);
+    // In Notizie la ricevuta è un dispaccio vero, non una riga contabile nascosta.
+    const news = ((session as any).state.results.at(-1)?.timelineEvents ?? []).map((event: any) => event.headline);
+    expect(news.some((headline: string) => headline.startsWith('Fusione di reparti — ') || headline.startsWith('Forze — Fusione di reparti'))).toBe(true);
     // Nessun costo generico: la cassa non perde i 47 mld legacy.
     expect(before.money - treasury(session)).toBeLessThan(5);
   });

@@ -1135,7 +1135,13 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
         letter-spacing:1.1px;text-transform:uppercase;white-space:nowrap;
         text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000,0 2px 5px #000;
       `;
-      countryLabelMarkers.current.push(new maplibregl.Marker({ element: label, anchor: 'center' })
+      // Audit 15/12 — il nome del paese ancorato sulla capitale finiva sotto il
+      // marcatore della capitale («REPUBBLI◯CA ITALIANA»): con una capitale
+      // l'etichetta sta subito sopra il simbolo, mai sopra di esso.
+      const onCapital = Boolean(capital && typeof capital.lng === 'number' && typeof capital.lat === 'number');
+      countryLabelMarkers.current.push(new maplibregl.Marker(onCapital
+        ? { element: label, anchor: 'bottom', offset: [0, -16] }
+        : { element: label, anchor: 'center' })
         .setLngLat(clampLngLat(point)).addTo(m));
       label.setAttribute('aria-hidden', 'true');
       label.removeAttribute('tabindex');

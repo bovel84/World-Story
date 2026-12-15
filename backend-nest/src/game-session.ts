@@ -818,7 +818,10 @@ export class GameSession {
       polityId => this.modifiersFor(polityId),
     );
     // Leve nazionali applicate al turno precedente, ora visibili in cronaca.
-    const opening = this.pendingNationalNotes.length > 0 ? this.pendingNationalNotes.splice(0) : [];
+    // Una voce di cronaca per ogni operazione Forze avvenuta (ricevuta del
+    // motore): stessa strada dei dispacci del turno, anche nel playback.
+    const forceChronicle = this.drainForceChronicle(this.state.currentTurn).map(item => item.headline);
+    const opening = [...forceChronicle, ...(this.pendingNationalNotes.length > 0 ? this.pendingNationalNotes.splice(0) : [])];
     // OP-OBJECTS TIME-STEP + PARTIAL-PERIOD: il salto è **tanti periodi
     // materiali** e il mondo vive gli stessi periodi. Un solo loop temporale:
     // niente «mondo una volta, poi risorse, poi ordini». Il conto nazionale del
@@ -2641,7 +2644,6 @@ export class GameSession {
       captureCheckpointData: () => this.captureCheckpointData(),
       captureMovementIntents: actions => this.captureMovementIntents(actions),
       applySignedForceOrders: actions => this.applySignedForceOrders(actions),
-      drainForceChronicle: turn => this.drainForceChronicle(turn),
       outcomesByActionId: (...args: any[]) => (this.outcomesByActionId as any)(...args),
       advanceWorldState: (...args: any[]) => (this.advanceWorldState as any)(...args),
       applyFrontierPlacements: (...args: any[]) => (this.applyFrontierPlacements as any)(...args),
@@ -5439,7 +5441,8 @@ export class GameSession {
         .map(row => `• ${row.label}: ${fmtRow(row, row.before)} → ${fmtRow(row, row.after)}${row.unit === 'mld' ? ' mld' : ''}`)
         .join('\n'));
       const cost = Number(preview.costMld ?? 0);
-      lines.push(`Costo: ${cost > 0 ? `${cost.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} mld` : '0'} · Effetto: ${this.forceTimingLabel(preview)}.`);
+      const timing = this.forceTimingLabel(preview);
+      lines.push(`Costo: ${cost > 0 ? `${cost.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} mld` : '0'} · ${timing[0].toUpperCase()}${timing.slice(1)}.`);
       if (preview.notes.filter(Boolean).length > 0) lines.push(preview.notes.filter(Boolean).join('\n'));
     }
     const executable = preview.operations.length > 0 ? preview.operations : (preview.suggested ?? []);
@@ -5449,7 +5452,8 @@ export class GameSession {
       const decision = {
         op: 'update-proposal',
         objective: `Ordine di forza: ${preview.title}`,
-        changes: [{ label: 'Ordine di forza', value: text, kind: 'other', source: 'minister', status: 'proposed' }],
+        // Senza punto finale: la bozza dell'atto ne aggiunge uno («…immediato)..»).
+        changes: [{ label: 'Ordine di forza', value: text.replace(/[.]+$/, ''), kind: 'other', source: 'minister', status: 'proposed' }],
       };
       lines.push('```decision\n' + JSON.stringify(decision) + '\n```');
     }
@@ -5575,7 +5579,7 @@ export class GameSession {
       const cost = receipt.costMld > 0 ? `costo ${receipt.costMld.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} mld` : 'costo 0';
       const origin = receipt.source === 'chat' ? 'ordine dal Ministro della Guerra' : receipt.source === 'atto' ? 'atto firmato' : 'modulo Forze';
       return {
-        headline: `Forze — ${receipt.title}${receipt.status === 'parziale' ? ' (parziale)' : ''}: ${receipt.summary}`.slice(0, 280),
+        headline: `Forze — ${receipt.title}${receipt.status === 'parziale' ? ' (parziale)' : ''}: ${receipt.summary} Verifica: ${diff || 'nessuna variazione numerica'}. ${cost[0].toUpperCase()}${cost.slice(1)}, ${receipt.timing} (${origin}).`,
         detail: `${receipt.summary}\n\nVerifica del motore: ${diff || 'nessuna variazione numerica'}.\n${cost}, ${receipt.timing}. Origine: ${origin}, ${receipt.gameDate}.`,
       };
     });

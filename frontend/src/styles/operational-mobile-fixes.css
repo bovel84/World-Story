@@ -770,3 +770,21 @@
   .diplomacy-chat-wrap .chat-typing { font-size: 13px; }
   .world-news-panel .event-feed-item .feed-item-date { font-size: 13px !important; }
 }
+
+/* Audit 15/12 — il riepilogo «4 alleati» non finisce sotto la ✕ di chiusura. */
+.diplomacy-panel .diplomacy-header { padding-right: 60px; }
+
+/* Audit 15/12 — la riga d'attenzione non si taglia a metà parola: su mobile va
+   a capo (massimo due righe) invece di sparire oltre il bordo. */
+@media (max-width: 767px) {
+  .compact-briefing .compact-briefing-label {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .compact-briefing .compact-briefing-list li { min-width: 0; }
+}

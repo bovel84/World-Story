@@ -274,7 +274,7 @@ export function buildConsequenceBoard(input: ConsequenceBoardInput): Consequence
     }
   }
   uncertainties.push(entry('Effetti sociali', SOCIAL_EFFECTS_NOTE, 'unavailable', 'neutral', false));
-  for (const notice of [engine?.costs.note, ...(engine?.warnings ?? [])]) {
+  for (const notice of [force ? undefined : engine?.costs.note, ...(engine?.warnings ?? [])]) {
     if (notice) uncertainties.push(entry('Avviso del motore', notice, 'declared', 'warning', false));
   }
   if (draft.capability === 'text-order' && !engine) {
@@ -285,7 +285,7 @@ export function buildConsequenceBoard(input: ConsequenceBoardInput): Consequence
   if (draft.capability === 'unsupported') {
     notEstimable.push('Nessun comando supportato: l’atto non applicherebbe l’effetto dichiarato.');
   }
-  if (draft.capability === 'text-order') {
+  if (draft.capability === 'text-order' && !force) {
     notEstimable.push('L’effetto di un ordine in prosa dipende dall’interpretazione del motore, non da un comando dedicato.');
   }
 

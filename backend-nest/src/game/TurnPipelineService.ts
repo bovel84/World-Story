@@ -74,8 +74,6 @@ export interface TurnPipelineContext {
   captureMovementIntents(actions: PendingAction[]): any[];
   /** P0 — esegue gli atti firmati che sono ordini di forza e restituisce il resto. */
   applySignedForceOrders?(actions: PendingAction[]): { remaining: PendingAction[] };
-  /** Cronaca delle operazioni Forze avvenute (ricevute non ancora riportate). */
-  drainForceChronicle?(turn: number): Array<{ headline: string; detail: string }>;
   outcomesByActionId(...args: any[]): any;
   advanceWorldState(...args: any[]): string[];
   applyFrontierPlacements(...args: any[]): RegionState[];
@@ -794,15 +792,10 @@ export class TurnPipelineService {
       if (intervened) llmEventHeadlines.push(intervenedHeadline);
       // Stesse fonti, stesso ordine di `turnResult.events`: la riga i-esima
       // appartiene alla fonte i-esima e a nessun'altra.
-      // Una voce per ogni operazione Forze davvero eseguita (chat, atto, UI):
-      // viene dalla ricevuta del motore, non dalla prosa del modello.
-      const forceChronicle = this.ctx.drainForceChronicle?.(this.state.currentTurn) ?? [];
-      const forceHeadlines = forceChronicle.map(item => item.headline);
       const timelineSources: TimelineRowSource[] = [
         ...voidedHeadlines.map((headline: string) => ({ headline })),
         ...appliedEventSources,
         ...(intervened ? [{ headline: intervenedHeadline }] : []),
-        ...forceChronicle.map(item => ({ headline: item.headline, detail: item.detail, date: periodStart })),
         ...economyEvents.map(headline => ({ headline })),
         ...npcEvents.map(headline => ({ headline })),
         ...randomEvents.map(headline => ({ headline })),
@@ -817,7 +810,7 @@ export class TurnPipelineService {
           ? appliedEvents.map(e => e.description).join('\n\n')
           : promptResult.narration),
         countryResponse: promptResult.convertedActions.map((a: any) => a.text).join('\n'),
-        events: [...voidedHeadlines, ...llmEventHeadlines, ...forceHeadlines, ...economyEvents, ...npcEvents, ...randomEvents],
+        events: [...voidedHeadlines, ...llmEventHeadlines, ...economyEvents, ...npcEvents, ...randomEvents],
       };
       this.state.results.push(turnResult);
       // F03/A10: l’esito è associato all’ID alla creazione (nessun fallback
