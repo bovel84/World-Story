@@ -131,7 +131,8 @@ import { normalizeName, RegionResolver, PolityResolver } from './utils/name-reso
 import { resolveWorldNaming, worldPolityDisplayName, type WorldPolityNaming } from './scenario/world-naming';
 import { MovementIntent, analyzeMovementOrder, parseMovementOrder } from './utils/movement-orders';
 import { extractWarTargets, planOffensive } from './core/simulation/WarOrders';
-import { isForceActText, isForceStateQuestion, parseForceIntent, type ForceOperation, type ForceOrderPreview } from './core/simulation/ForceCommands';
+import { forceActSentences, isForceStateQuestion, looksLikeForceOrder, parseForceIntent, type ForceIntent, type ForceOperation, type ForceOrderPreview, type ForceOrderRow } from './core/simulation/ForceCommands';
+import { forceReceiptRepository, type ForceReceipt, type ForceReceiptSource, type ForceReceiptStatus } from './repositories/force-receipt.repository';
 import { buildMovementNotices } from './game/movementNotices';
 import { colorForPolity, normalizeHexColor } from './utils/color';
 import path from 'path';
@@ -1821,7 +1822,19 @@ export class GameSession {
     dryRun?: boolean;
   }) {
     this.assertPlayable();
-    return this.military.unitAction(input);
+    const outcome = this.military.unitAction(input);
+    if (!input.dryRun && outcome.applied && !outcome.blocked) {
+      const title = ({ reinforce: 'Rinforzo', reequip: 'Riequipaggiamento', transfer: 'Movimento', reassign: 'Cambio di armata', reconstitute: 'Ricostituzione' } as const)[input.action];
+      const duration = (outcome.rows as ForceOrderRow[]).find(row => row.label === 'Durata stimata');
+      const cash = (outcome.rows as ForceOrderRow[]).find(row => row.label === 'Cassa');
+      this.recordForceReceipt({
+        source: 'forze', status: 'eseguito', title: `${title} di «${outcome.unitName}»`, summary: outcome.note || title,
+        rows: outcome.rows as ForceOrderRow[],
+        costMld: cash ? Math.max(0, cash.before - cash.after) : 0,
+        timing: duration ? `partenza immediata, arrivo in ${Math.round(duration.after)} giorni` : 'effetto immediato',
+      });
+    }
+    return outcome;
   }
 
   /**
@@ -1881,7 +1894,15 @@ export class GameSession {
 
   /** P1 Forze — organizzazione libera delle divisioni (piano puro + scrittura atomica). */
   organizeForces(input: Parameters<MilitaryService['organizeForces']>[0]) {
-    return this.military.organizeForces(input);
+    const outcome = this.military.organizeForces(input);
+    if (!input.dryRun && outcome.applied && !outcome.blocked) {
+      const title = ({ create: 'Nuova divisione', rename: 'Rinomina', split: 'Divisione di un reparto', merge: 'Fusione di reparti', mergeMany: 'Fusione di reparti', dissolve: 'Scioglimento', reallocate: 'Riassegnazione', establishment: 'Organico autorizzato' } as Record<string, string>)[input.op] || 'Organizzazione';
+      this.recordForceReceipt({
+        source: 'forze', status: 'eseguito', title, summary: outcome.note || title,
+        rows: outcome.rows as ForceOrderRow[], costMld: 0, timing: 'effetto immediato',
+      });
+    }
+    return outcome;
   }
 
   /** Ordini di produzione del giocatore, per API e dossier. */
@@ -1891,7 +1912,20 @@ export class GameSession {
 
   /** Costruisce o importa equipaggiamento militare (implementazione nel servizio). */
   procureEquipment(mode: 'build' | 'buy', equipmentId: string, quantity = 1) {
-    return this.military.procureEquipment(mode, equipmentId, quantity);
+    const before = Math.round(Number(this.resourceStock(this.playerPolityId).money ?? 0) * 1000) / 1000;
+    const result = this.military.procureEquipment(mode, equipmentId, quantity);
+    const after = Math.round(Number(this.resourceStock(this.playerPolityId).money ?? 0) * 1000) / 1000;
+    const qty = Number((result as { quantity?: number }).quantity ?? quantity);
+    const name = String((result as { name?: string }).name ?? equipmentId);
+    this.recordForceReceipt({
+      source: 'forze', status: 'eseguito',
+      title: mode === 'buy' ? 'Importazione' : 'Ordine di produzione',
+      summary: `${qty.toLocaleString('it-IT')} × ${name} ${mode === 'buy' ? 'importati in deposito' : 'in produzione'}.`,
+      rows: [{ label: 'Tesoreria', before, after, unit: 'mld' }],
+      costMld: Math.max(0, Math.round((before - after) * 1000) / 1000),
+      timing: mode === 'buy' ? 'effetto immediato' : 'dal prossimo ciclo mensile, fino alla consegna',
+    });
+    return result;
   }
 
   /** Avanza gli ordini di produzione del giocatore (stato nel servizio). */
@@ -2607,6 +2641,7 @@ export class GameSession {
       captureCheckpointData: () => this.captureCheckpointData(),
       captureMovementIntents: actions => this.captureMovementIntents(actions),
       applySignedForceOrders: actions => this.applySignedForceOrders(actions),
+      drainForceChronicle: turn => this.drainForceChronicle(turn),
       outcomesByActionId: (...args: any[]) => (this.outcomesByActionId as any)(...args),
       advanceWorldState: (...args: any[]) => (this.advanceWorldState as any)(...args),
       applyFrontierPlacements: (...args: any[]) => (this.applyFrontierPlacements as any)(...args),
@@ -5275,6 +5310,20 @@ export class GameSession {
         if (preview.focusUnitId) this.ministerForceFocus.set(seat, preview.focusUnitId);
         return { reply: this.renderForceOrderReply(preview), issues: [], seat, forceOrder: preview };
       }
+      // Sembra un ordine sui reparti ma non è risolvibile: il ministro lo dice
+      // e chiede i nomi esatti. Nessun atto in prosa che la cronaca narrerebbe
+      // come eseguito.
+      if (looksLikeForceOrder(message)) {
+        const units = (this.military.getArsenal().unitDetails || []) as Array<{ name: string; personnel: number }>;
+        const list = units.slice(0, 16).map(unit => `• ${unit.name} — ${Math.round(unit.personnel).toLocaleString('it-IT')} uomini`).join('\n');
+        return {
+          reply: `Non riesco a tradurre l’ordine in un’operazione del motore Forze: mi servono i nomi esatti dei reparti.\n\nReparti esistenti:\n${list || '• nessun reparto'}\n\nEsempi: «Fondi 1ª e 2ª Brigata corazzata», «Fondi la 3ª Brigata nella 1ª Brigata», «Concentra tutte le forze terrestri in una divisione». Nessun atto è stato preparato.`,
+          issues: [], seat,
+        };
+      }
+      // Domanda o discussione libera: il ministro parla, ma i numeri delle forze
+      // li legge dal motore. Niente «riserve a zero» con 161.000 riservisti.
+      message = `${message}\n\n[Fatti Forze verificati dal motore — usa solo questi numeri sulle forze] ${this.forceFactsLine()}`;
     }
     const fence = this.fenceContext();
     const cabinet = readCabinetSession({
@@ -5344,8 +5393,33 @@ export class GameSession {
         ? `Assegnato ai reparti: ${assigned.map(item => `${fmt(item.quantity)} × ${item.label}`).join(', ')}.`
         : 'Assegnato ai reparti: nessun pezzo registrato.',
       positions.length > 0 ? `Posizioni:\n${positions.join('\n')}` : 'Posizioni: nessun reparto registrato.',
+      ...this.recentForceReceiptsLines(),
       'Se vuoi un ordine, dimmi cosa creare, fondere, spostare o richiamare: il motore lo valida su riserva, deposito e province prima di applicarlo.',
     ].join('\n\n');
+  }
+
+  /** Ultimi ordini di forza dal registro: eseguiti con costo, respinti con causa. */
+  private recentForceReceiptsLines(): string[] {
+    let receipts: ForceReceipt[] = [];
+    try { receipts = forceReceiptRepository.list(this.id, 5); } catch { return []; }
+    if (receipts.length === 0) return [];
+    const label = { eseguito: '✓ eseguito', parziale: '⚠️ parziale', respinto: '⛔ respinto' } as const;
+    return [`Ultimi ordini (registro):\n${receipts.map(receipt => `• ${receipt.gameDate} — ${receipt.title}: ${label[receipt.status]}. ${receipt.summary}${receipt.costMld > 0 ? ` Costo ${receipt.costMld.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} mld.` : ''}`).join('\n')}`];
+  }
+
+  /** Una riga di fatti Forze letti dal motore, per la prosa del ministro. */
+  private forceFactsLine(): string {
+    try {
+      const arsenal = this.military.getArsenal();
+      const manpower = arsenal.manpower as unknown as { availableReserve: number; reservePersonnel: number; mobilizedPersonnel: number; mobilizationHeadroom: number; totalMilitaryPool: number };
+      const personnel = arsenal.personnel as unknown as { land: number; navy: number; air: number } | undefined;
+      const fmt = (value: number) => Math.round(Number(value) || 0).toLocaleString('it-IT');
+      const underArms = personnel ? personnel.land + personnel.navy + personnel.air : 0;
+      const units = (arsenal.unitDetails || []).length;
+      return `uomini in armi ${fmt(underArms)}; riserva addestrata ${fmt(manpower.reservePersonnel)} (disponibile ${fmt(manpower.availableReserve)}); richiamati in servizio ${fmt(manpower.mobilizedPersonnel)}; ancora richiamabili ${fmt(manpower.mobilizationHeadroom)}; bacino ${fmt(manpower.totalMilitaryPool)}; reparti ${fmt(units)}.`;
+    } catch {
+      return 'non disponibili: non citare numeri sulle forze.';
+    }
   }
 
   /** Risposta dell'ordine: sintesi del piano e blocco esplicito, mai silenzioso. */
@@ -5364,7 +5438,8 @@ export class GameSession {
       lines.push('Anteprima PRIMA → DOPO:\n' + preview.rows
         .map(row => `• ${row.label}: ${fmtRow(row, row.before)} → ${fmtRow(row, row.after)}${row.unit === 'mld' ? ' mld' : ''}`)
         .join('\n'));
-      if (preview.costMld && preview.costMld > 0) lines.push(`Costo: ${preview.costMld.toLocaleString('it-IT')} mld.`);
+      const cost = Number(preview.costMld ?? 0);
+      lines.push(`Costo: ${cost > 0 ? `${cost.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} mld` : '0'} · Effetto: ${this.forceTimingLabel(preview)}.`);
       if (preview.notes.filter(Boolean).length > 0) lines.push(preview.notes.filter(Boolean).join('\n'));
     }
     const executable = preview.operations.length > 0 ? preview.operations : (preview.suggested ?? []);
@@ -5388,16 +5463,122 @@ export class GameSession {
   }
 
   recallForceReserves(men: number) {
-    return this.military.recallReserves(men);
+    const outcome = this.military.recallReserves(men);
+    if (outcome.applied && !outcome.blocked) {
+      const cost = (outcome.rows as ForceOrderRow[]).find(row => row.label === 'Costo del richiamo')?.after ?? 0;
+      this.recordForceReceipt({
+        source: 'forze', status: 'eseguito', title: 'Richiamo dal bacino', summary: outcome.note,
+        rows: outcome.rows as ForceOrderRow[], costMld: cost, timing: 'effetto immediato',
+      });
+    }
+    return outcome;
   }
 
   /** Esegue le operazioni confermate dalla chat: stessa transazione del motore. */
-  executeForceOperations(operations: ForceOperation[]) {
+  executeForceOperations(operations: ForceOperation[], source: ForceReceiptSource = 'chat') {
     const result = this.military.executeForceOperations(operations);
     if (result.applied && result.focusUnitId) {
       this.ministerForceFocus.set('guerra', result.focusUnitId);
     }
+    if (result.applied || result.blocked) {
+      const cost = result.rows.filter(row => row.label === 'Costo del richiamo').reduce((sum, row) => sum + row.after, 0);
+      this.recordForceReceipt({
+        source,
+        status: result.blocked ? (result.receipts.length > 0 ? 'parziale' : 'respinto') : 'eseguito',
+        title: this.forceReceiptTitle(operations),
+        summary: result.blocked
+          ? `${result.blockedReason || 'Operazione interrotta.'}${result.receipts.length > 0 ? ` Già applicato: ${result.receipts.join(' ')}` : ''}`
+          : result.receipts.filter(Boolean).join(' '),
+        rows: result.rows, costMld: cost, timing: this.forceTimingOf(operations, result.rows),
+      });
+    }
     return result;
+  }
+
+  /** Registro degli ordini di forza: ricevute persistenti, più recenti prima. */
+  forceReceipts(limit = 50): ForceReceipt[] {
+    return forceReceiptRepository.list(this.id, limit);
+  }
+
+  private forceReceiptTitle(operations: ForceOperation[]): string {
+    const labels: Record<string, string> = {
+      create: 'Nuova divisione', merge: 'Fusione di reparti', mergeMany: 'Fusione di reparti', split: 'Divisione di un reparto',
+      dissolve: 'Scioglimento', reallocate: 'Riassegnazione', establishment: 'Organico autorizzato', move: 'Movimento',
+      reinforce: 'Rinforzo', reequip: 'Riequipaggiamento', produce: 'Produzione', recall: 'Richiamo dal bacino',
+    };
+    const unique = [...new Set(operations.map(operation => labels[operation.op] || 'Ordine di forza'))];
+    return unique.join(' · ') || 'Ordine di forza';
+  }
+
+  /** Durata reale dell'operazione, detta in chiaro. */
+  private forceTimingOf(operations: ForceOperation[], rows: ForceOrderRow[] = []): string {
+    const march = rows.find(row => row.label === 'Durata stimata');
+    if (operations.some(operation => operation.op === 'move')) {
+      return march ? `partenza immediata, arrivo in ${Math.round(march.after)} giorni` : 'partenza immediata, arrivo a marcia compiuta';
+    }
+    if (operations.some(operation => operation.op === 'produce' && operation.mode === 'build')) {
+      return 'dal prossimo ciclo mensile, fino alla consegna';
+    }
+    return 'effetto immediato';
+  }
+
+  private forceTimingLabel(preview: ForceOrderPreview): string {
+    if (preview.kind === 'move') return preview.timeDays ? `partenza immediata, arrivo in ${preview.timeDays} giorni` : 'partenza immediata';
+    if (preview.kind === 'produce' && preview.timeDays === null) return 'dal prossimo ciclo mensile, fino alla consegna';
+    return 'effetto immediato all’esecuzione dell’atto';
+  }
+
+  /**
+   * Ricevuta persistente + cronaca. La cronaca (turno successivo) riporta solo
+   * operazioni avvenute; un ordine respinto resta nel registro e il motivo
+   * arriva al Presidente, ma non diventa notizia.
+   */
+  private recordForceReceipt(input: {
+    source: ForceReceiptSource; status: ForceReceiptStatus; title: string; summary: string;
+    rows: ForceOrderRow[]; costMld: number; timing: string;
+  }): ForceReceipt | null {
+    try {
+      return forceReceiptRepository.add(this.id, {
+        gameDate: this.state.currentDate,
+        turn: this.state.currentTurn,
+        source: input.source,
+        status: input.status,
+        title: input.title,
+        summary: input.summary,
+        rows: input.rows.map(row => ({ label: row.label, before: row.before, after: row.after, unit: row.unit })),
+        costMld: Math.round((Number(input.costMld) || 0) * 1000) / 1000,
+        timing: input.timing,
+      });
+    } catch (error) {
+      console.warn('[GameSession] Ricevuta dell’ordine di forza non registrata:', error);
+      return null;
+    }
+  }
+
+  /** Voci di cronaca delle operazioni Forze avvenute e non ancora riportate. */
+  drainForceChronicle(turn: number): Array<{ headline: string; detail: string }> {
+    let receipts: ForceReceipt[] = [];
+    try {
+      receipts = forceReceiptRepository.unchronicled(this.id);
+    } catch (error) {
+      console.warn('[GameSession] Cronaca delle forze non disponibile:', error);
+      return [];
+    }
+    if (receipts.length === 0) return [];
+    forceReceiptRepository.markChronicled(this.id, receipts.map(receipt => receipt.id), turn);
+    const number = (row: { unit: string }, value: number) => row.unit === 'mld'
+      ? `${value.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} mld`
+      : Math.round(value).toLocaleString('it-IT');
+    return receipts.map(receipt => {
+      const changed = receipt.rows.filter(row => row.before !== row.after).slice(0, 6);
+      const diff = changed.map(row => `${row.label} ${number(row, row.before)} → ${number(row, row.after)}`).join(' · ');
+      const cost = receipt.costMld > 0 ? `costo ${receipt.costMld.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} mld` : 'costo 0';
+      const origin = receipt.source === 'chat' ? 'ordine dal Ministro della Guerra' : receipt.source === 'atto' ? 'atto firmato' : 'modulo Forze';
+      return {
+        headline: `Forze — ${receipt.title}${receipt.status === 'parziale' ? ' (parziale)' : ''}: ${receipt.summary}`.slice(0, 280),
+        detail: `${receipt.summary}\n\nVerifica del motore: ${diff || 'nessuna variazione numerica'}.\n${cost}, ${receipt.timing}. Origine: ${origin}, ${receipt.gameDate}.`,
+      };
+    });
   }
 
   /**
@@ -5697,31 +5878,103 @@ export class GameSession {
   private applySignedForceOrders(actions: PendingAction[]): { remaining: PendingAction[]; notes: string[] } {
     const remaining: PendingAction[] = [];
     const notes: string[] = [];
+    const operative = (sentence: string) => /\d/.test(sentence) || /[«»]/.test(sentence)
+      || /\b(divisione|divisioni|brigata|brigate|reggimento|unità|formazione|reparto|reparti|armata|forze)\b/i.test(sentence);
+    const fmtRow = (row: ForceOrderRow, value: number) => row.unit === 'mld'
+      ? value.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 3 })
+      : Math.round(value).toLocaleString('it-IT');
     for (const action of actions) {
-      if (!isForceActText(action.text)) { remaining.push(action); continue; }
-      const intent = parseForceIntent(action.text);
-      if (!intent || intent.kind === 'state') { remaining.push(action); continue; }
-      const preview = this.military.previewForceIntent(intent, { focusUnitId: this.ministerForceFocus.get('guerra') || null });
-      if (preview.operations.length === 0) {
-        this.orders.removePendingAction(action.id);
-        notes.push(`⛔ Ordine non eseguito — «${action.text}»: ${preview.blockers.join(' ') || 'nessuna operazione applicabile.'}`);
+      const sentences = forceActSentences(action.text);
+      const parsed = sentences.map(sentence => ({ sentence, intent: parseForceIntent(sentence) }));
+      const orders = parsed.filter(item => item.intent && item.intent.kind !== 'state' && operative(item.sentence));
+      const unresolved = parsed.filter(item => !orders.includes(item) && looksLikeForceOrder(item.sentence));
+      if (orders.length === 0 && unresolved.length === 0) { remaining.push(action); continue; }
+      // Da qui l'atto è un ordine di forza: o lo esegue il motore, o è respinto.
+      // Non entra mai nel run narrativo, quindi niente costo generico e niente
+      // cronaca di un'operazione che non è avvenuta.
+      this.orders.removePendingAction(action.id);
+      const reject = (reason: string) => {
+        notes.push(`⛔ Ordine non eseguito — «${action.text}»: ${reason}`);
+        this.recordForceReceipt({ source: 'atto', status: 'respinto', title: 'Ordine di forza respinto', summary: reason, rows: [], costMld: 0, timing: 'nessun effetto' });
+        this.broadcast('action_voided', {
+          turn: this.state.currentTurn,
+          action: this.publicText(action.text),
+          reason,
+          polityName: this.publicPolityName(this.playerPolityId),
+        });
+      };
+      if (unresolved.length > 0) {
+        reject(`il motore non sa eseguire «${unresolved.map(item => item.sentence).join(' ')}». Riformula con i nomi esatti dei reparti (es. «Fondi 1ª e 2ª Brigata corazzata»).`);
         continue;
       }
-      const result = this.military.executeForceOperations(preview.operations);
-      this.orders.removePendingAction(action.id);
-      // La ricevuta è il diff letto dal motore, non la promessa dell'anteprima.
-      const diff = result.rows.slice(0, 5)
-        .map(row => `${row.label} ${row.unit === 'mld' ? row.before.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 3 }) : Math.round(row.before).toLocaleString('it-IT')} → ${row.unit === 'mld' ? row.after.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 3 }) : Math.round(row.after).toLocaleString('it-IT')}`)
-        .join(' · ');
-      if (result.blocked) {
-        notes.push(`⚠️ Ordine parzialmente eseguito — «${action.text}»: ${result.blockedReason || 'operazione interrotta.'}${result.receipts.length > 0 ? ` Già applicato: ${result.receipts.join(' ')}` : ''}${diff ? ` Verifica: ${diff}.` : ''}`);
-      } else {
-        notes.push(`⚑ Ordine eseguito — ${result.receipts.filter(Boolean).join(' ')}${diff ? ` Verifica: ${diff}.` : ''}`);
+      const rows: ForceOrderRow[] = [];
+      const receipts: string[] = [];
+      const operations: ForceOperation[] = [];
+      let failure: string | null = null;
+      for (const { intent } of orders) {
+        const preview = this.military.previewForceIntent(intent as ForceIntent, { focusUnitId: this.ministerForceFocus.get('guerra') || null });
+        if (preview.operations.length === 0) { failure = preview.blockers.join(' ') || 'nessuna operazione applicabile.'; break; }
+        const result = this.military.executeForceOperations(preview.operations);
+        rows.push(...result.rows);
+        receipts.push(...result.receipts.filter(Boolean));
+        operations.push(...preview.operations);
+        if (result.focusUnitId) this.ministerForceFocus.set('guerra', result.focusUnitId);
+        if (result.blocked) { failure = result.blockedReason || 'operazione interrotta.'; break; }
       }
-      if (result.focusUnitId) this.ministerForceFocus.set('guerra', result.focusUnitId);
+      if (failure && receipts.length === 0) { reject(failure); continue; }
+      // La ricevuta è il diff letto dal motore, non la promessa dell'anteprima.
+      const diff = rows.filter(row => row.before !== row.after).slice(0, 6)
+        .map(row => `${row.label} ${fmtRow(row, row.before)} → ${fmtRow(row, row.after)}`)
+        .join(' · ');
+      const cost = rows.filter(row => row.label === 'Costo del richiamo').reduce((sum, row) => sum + row.after, 0);
+      this.recordForceReceipt({
+        source: 'atto', status: failure ? 'parziale' : 'eseguito', title: this.forceReceiptTitle(operations),
+        summary: failure ? `${receipts.join(' ')} Interrotto: ${failure}` : receipts.join(' '),
+        rows, costMld: cost, timing: this.forceTimingOf(operations, rows),
+      });
+      notes.push(failure
+        ? `⚠️ Ordine parzialmente eseguito — «${action.text}»: ${failure} Già applicato: ${receipts.join(' ')}${diff ? ` Verifica: ${diff}.` : ''}`
+        : `⚑ Ordine eseguito — ${receipts.join(' ')}${diff ? ` Verifica: ${diff}.` : ''}`);
     }
-    if (notes.length > 0) this.pendingNationalNotes.push(...notes);
     return { remaining, notes };
+  }
+
+  /**
+   * Anteprima dell'atto firmabile che contiene ordini di forza: costo, durata e
+   * blocchi calcolati dal motore. È ciò che la Tavola mostra al posto della
+   * stima generica. `null` = l'atto non è un ordine di forza.
+   */
+  previewForceAct(text: string): (ForceOrderPreview & { timing: string }) | null {
+    const sentences = forceActSentences(text);
+    const operative = (sentence: string) => /\d/.test(sentence) || /[«»]/.test(sentence)
+      || /\b(divisione|divisioni|brigata|brigate|reggimento|unità|formazione|reparto|reparti|armata|forze)\b/i.test(sentence);
+    const parsed = sentences.map(sentence => ({ sentence, intent: parseForceIntent(sentence) }));
+    const orders = parsed.filter(item => item.intent && item.intent.kind !== 'state' && operative(item.sentence));
+    const unresolved = parsed.filter(item => !orders.includes(item) && looksLikeForceOrder(item.sentence));
+    if (orders.length === 0 && unresolved.length === 0) return null;
+    const previews = orders.map(item => this.military.previewForceIntent(item.intent as ForceIntent, { focusUnitId: this.ministerForceFocus.get('guerra') || null }));
+    const first = previews[0];
+    const blockers = [
+      ...previews.flatMap(preview => preview.blockers),
+      ...unresolved.map(item => `Il motore non sa eseguire «${item.sentence}»: indica i nomi esatti dei reparti.`),
+    ];
+    const timeValues = previews.map(preview => preview.timeDays);
+    const combined: ForceOrderPreview = {
+      kind: first?.kind ?? 'merge',
+      title: previews.map(preview => preview.title).join(' · ') || 'Ordine di forza',
+      summary: previews.map(preview => preview.summary).join(' ') || blockers.join(' '),
+      operations: previews.flatMap(preview => preview.operations),
+      rows: previews.flatMap(preview => preview.rows),
+      blockers,
+      notes: previews.flatMap(preview => preview.notes).filter(Boolean),
+      suggested: null,
+      costMld: Math.round(previews.reduce((sum, preview) => sum + (preview.costMld ?? 0), 0) * 1000) / 1000,
+      timeDays: timeValues.some(value => value === null) ? null : Math.max(0, ...timeValues.map(value => value ?? 0)),
+    };
+    const timing = previews.length > 0
+      ? [...new Set(previews.map(preview => this.forceTimingLabel(preview)))].join('; ')
+      : 'nessun effetto';
+    return { ...combined, timing };
   }
 
   /** Lotto di ordini: orchestrazione (implementazione in TurnPipelineService). */

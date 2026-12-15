@@ -622,6 +622,17 @@ router.post('/:id/military/units/:unitId/:action(reinforce|reequip|transfer|reas
  * P1 — Arruola / Richiama dal bacino: la stessa operazione del consigliere.
  * `dryRun` restituisce costo, tempo, tetto e delta senza scrivere.
  */
+/** Registro degli ordini di forza: ricevute persistenti con diff, costo e durata. */
+router.get('/:id/military/receipts', (req, res) => {
+  try {
+    const session = getSessionRegistry().getSessionOrThrow(req.params.id);
+    const limit = Math.max(1, Math.min(200, Number(req.query.limit) || 50));
+    res.json({ receipts: session.forceReceipts(limit) });
+  } catch (e) {
+    respondRouteError(res, e, 'Failed to read force receipts');
+  }
+});
+
 router.post('/:id/military/recall', (req, res) => {
   try {
     const men = Number(req.body?.men);

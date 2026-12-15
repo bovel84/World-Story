@@ -10,7 +10,7 @@ import { countryRepository } from '../../repositories/country.repository';
 import { CABINET_SEATS, type CabinetSeat } from '../../core/government/Cabinet';
 import { mandateFor, normalizeMinisterMemory } from '../../core/government/MinisterMemory';
 import { parseSituationBrief } from '../../core/government/MinisterOpening';
-import { isForceStateQuestion, parseForceIntent, type ForceOperation } from '../../core/simulation/ForceCommands';
+import { isForceStateQuestion, looksLikeForceOrder, parseForceIntent, type ForceOperation } from '../../core/simulation/ForceCommands';
 import { ingestJevMemory, ministerExchangeInput, playerDecisionInput } from '../../core/government/jev/jev-memory.service';
 import { getSessionRegistry } from '../../session-registry';
 import { SimulationInProgressError, SimulationPausedError, SimulationStaleCheckpointError, GameOverError, type TurnResultRecord, type PausedBatchResult } from '../../game-session';
@@ -454,7 +454,7 @@ router.post('/:id/government/minister/:seat/stream', async (req, res) => {
     // P0 Consigliere di guerra — una domanda o un ordine sulle forze ha una
     // risposta deterministica del motore: niente stream narrativo che possa
     // contraddire i numeri, niente direttive di spesa generiche.
-    const forceTurn = seat === 'guerra' && (isForceStateQuestion(message) || parseForceIntent(message) !== null);
+    const forceTurn = seat === 'guerra' && (isForceStateQuestion(message) || parseForceIntent(message) !== null || looksLikeForceOrder(message));
     const reply: string = await withMinisterDialogueRequest(gameId, seat, req.body?.currentDecision, async () => {
       persistMinisterMemory(session, gameId, seat, req.body?.memory);
       if (forceTurn) return (await session.getMinisterReply(seat, message, history, controller.signal)).reply;

@@ -1498,6 +1498,28 @@ export function initDatabase() {
     )
   `);
 
+  // Ordini di forza eseguiti (chat, atto firmato, Forze): ricevuta persistente
+  // con il diff verificato dal motore e il costo addebitato. `chronicled_turn`
+  // dice in quale turno la cronaca l'ha riportata (NULL = non ancora).
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS game_force_receipts (
+      id TEXT PRIMARY KEY,
+      game_id TEXT NOT NULL,
+      game_date TEXT NOT NULL,
+      turn INTEGER NOT NULL DEFAULT 0,
+      source TEXT NOT NULL,
+      status TEXT NOT NULL,
+      title TEXT NOT NULL,
+      summary TEXT NOT NULL,
+      rows_json TEXT NOT NULL DEFAULT '[]',
+      cost_mld REAL NOT NULL DEFAULT 0,
+      timing TEXT NOT NULL DEFAULT '',
+      chronicled_turn INTEGER,
+      created_at TEXT NOT NULL
+    )
+  `);
+  db.exec('CREATE INDEX IF NOT EXISTS idx_force_receipts_game ON game_force_receipts(game_id, created_at)');
+
   // OP-OBJECTS PERSISTENT: stato proprio degli oggetti (impianti, navi, flotte,
   // cantieri, equipaggi navali). Una riga per oggetto, `data` JSON: nessuna
   // seconda contabilità, solo lo stato che l'aggregato non può esprimere.

@@ -19,14 +19,17 @@ export type ForceIntent =
   | { kind: 'create'; name?: string; men: number; equipment: EquipmentRequest[]; place?: string }
   | { kind: 'mergeAll' }
   | { kind: 'merge'; from?: string; into?: string }
+  /** «Fondi 1ª e 2ª Brigata», «Fusione A, B e C in D»: un solo piano. */
+  | { kind: 'mergeMany'; units: string[]; into?: string }
   | { kind: 'split'; unit?: string; men?: number; parts?: number; equipment: EquipmentRequest[] }
   | { kind: 'dissolve'; unit?: string }
   | { kind: 'move'; unit: string; place: string; equipment: EquipmentRequest[] }
   | { kind: 'produce'; mode: 'build' | 'buy'; equipment: string; quantity: number }
   | { kind: 'reinforce'; unit?: string; men?: number }
-  | { kind: 'recall'; men: number };
+  /** `costMld`: il costo già dichiarato nell'atto firmato (stesso numero ovunque). */
+  | { kind: 'recall'; men: number; costMld?: number };
 
-const IMPERATIVE = /\b(crea|creare|crei|creiamo|costituisci|costituire|istituisci|fondi|fondere|fonda|unifica|unificare|sciogli|sciogliere|scioglila|dissolvi|dissolvere|sposta|spostare|spostala|trasferisci|trasferire|muovi|muovere|richiama|richiamare|recluta|arruola|produci|produrre|costruisci|importa|importare|compra|comprare|rinforza|rinforzare|dividi|dividere|dividila|spezza|suddividi)\b/;
+const IMPERATIVE = /\b(crea|creare|crei|creiamo|costituisci|costituire|istituisci|fondi|fondere|fonda|fusione|accorpa|accorpare|unisci|unire|unifica|unificare|sciogli|sciogliere|scioglila|dissolvi|dissolvere|sposta|spostare|spostala|trasferisci|trasferire|muovi|muovere|richiama|richiamare|recluta|arruola|produci|produrre|costruisci|importa|importare|compra|comprare|rinforza|rinforzare|dividi|dividere|dividila|spezza|suddividi)\b/;
 
 const STATE = /\b(quanti uomini|quante unità|quanti reparti|quanta riserva|riserva|massimo richiamabile|bacino|deposito|quali armi|che armi|dove sono|dove si trovano|stato delle forze|stato della forze|consistenza|organico|situazione delle forze)\b/;
 
@@ -42,6 +45,15 @@ export function italianNumber(raw: string): number {
 }
 
 const NUM = String.raw`(\d[\d.,]*)`;
+
+/** Importo italiano con decimali: «0,192» = 0.192, «1.234,5» = 1234.5. */
+export function italianDecimal(raw: string): number {
+  const text = raw.trim().replace(/\s/g, '');
+  if (!text) return 0;
+  const normalized = text.includes(',') ? text.replace(/\./g, '').replace(',', '.') : text;
+  const value = Number(normalized);
+  return Number.isFinite(value) ? value : 0;
+}
 
 /** Unità di misura richieste nell'ordine («5.000 fucili», «10 carri»). */
 export function equipmentRequests(text: string): EquipmentRequest[] {
@@ -112,7 +124,12 @@ export function parseForceIntent(text: string, options: { lastUnit?: string } = 
   if (/\b(richiama|richiamare|recluta|reclutare|arruola|arruolare)\b/.test(lower)) {
     const men = body.match(new RegExp(`${NUM}\\s*(?:uomini|riservisti|reclute|soldati)`));
     const bare = body.match(new RegExp(`(?:richiama|recluta|arruola)\\s+(?:altri\\s+)?${NUM}`));
-    return { kind: 'recall', men: italianNumber(men?.[1] ?? bare?.[1] ?? '0') };
+    const declared = body.match(/costo\s+(?:di\s+)?(\d[\d.,]*)\s*mld/i);
+    return {
+      kind: 'recall',
+      men: italianNumber(men?.[1] ?? bare?.[1] ?? '0'),
+      ...(declared ? { costMld: italianDecimal(declared[1]) } : {}),
+    };
   }
 
   if (/\b(concentra|concentrare|unifica|unificare|accorpa)\b/.test(lower)
@@ -193,18 +210,93 @@ export function parseForceIntent(text: string, options: { lastUnit?: string } = 
     };
   }
 
-  const merge = body.match(/\b(?:fondi|fondere|unisci|unire)\b\s+(?:la\s+|il\s+|l['’])?([^,;]+?)\s+(?:con|in|dentro|nella|nel|nello|nelle|negli)\s+(?:la\s+|il\s+|l['’])?([^,;]+)$/i);
-  if (merge) {
-    return { kind: 'merge', from: merge[1].replace(/[«»"']/g, '').trim(), into: merge[2].replace(/[«»"']/g, '').trim() };
-  }
+  const merge = mergeIntent(body);
+  if (merge) return merge;
 
   return null;
+}
+
+const MERGE_VERB = String.raw`(?:fondi|fondere|fonda|fondile|fusione(?:\s+(?:di|della|delle|dei|degli|del))?|unisci|unire|accorpa|accorpare)`;
+const UNIT_NOUN = /\b(divisione|divisioni|brigata|brigate|reggimento|reggimenti|reparto|reparti|armata|formazione|formazioni|unità)\b/i;
+
+/**
+ * Elenco di reparti dopo il verbo di fusione. «1ª e 2ª Brigata corazzata»
+ * diventa due nomi completi: l'ordinale nudo eredita il resto del nome
+ * dall'ultimo elemento dell'elenco.
+ */
+function unitList(raw: string): string[] {
+  const parts = raw
+    .replace(/[«»"]/g, '')
+    .split(/\s*(?:,|;|\be\b|\bed\b|\bcon\b|\+)\s*/i)
+    .map(part => part.trim()
+      .replace(/^(?:la|il|lo|le|i|gli|l['’])\s*/i, '')
+      .replace(/[.]+$/, '')
+      .trim())
+    .filter(Boolean);
+  if (parts.length === 0) return [];
+  const last = parts[parts.length - 1];
+  const ordinal = /^(\d+\s*[ªº°a]?)(\s+.+)$/i.exec(last);
+  const suffix = ordinal ? ordinal[2] : '';
+  return parts.map(part => (/^\d+\s*[ªº°a]?$/i.test(part) && suffix ? `${part}${suffix}` : part));
+}
+
+function mergeIntent(body: string): ForceIntent | null {
+  // «inDivisione Torino» (testo incollato da un atto) torna leggibile.
+  const text = body.replace(/\b(in|nella|nel|nello|dentro)(?=[A-ZÀ-Ù«])/g, '$1 ').replace(/\s+/g, ' ').trim();
+  const verb = new RegExp(`\\b${MERGE_VERB}\\b\\s+(.+)$`, 'i').exec(text);
+  if (!verb) return null;
+  let rest = verb[1].trim().replace(/[.;]+$/, '');
+  let into: string | undefined;
+  const target = /^(.*?)\s+(?:in un[’']unica|in una sola|in un solo|dentro|nella|nel|nello|nelle|negli|in)\s+(?:la\s+|il\s+|l['’])?(.+)$/i.exec(rest);
+  if (target) {
+    rest = target[1].trim();
+    const raw = target[2].replace(/[«»"]/g, '').replace(/[.]+$/, '').trim();
+    // «in un'unica divisione» non nomina un reparto: decide il motore.
+    if (!/^(?:un[’']?unica|una sola|un solo|una|un)\b/i.test(raw) && !/^(?:divisione|brigata|unità|formazione)$/i.test(raw)) into = raw;
+  }
+  // «Fondi tutte le brigate in una divisione» = concentrare tutte le forze.
+  if (/^(?:tutte|tutti)\b/i.test(rest)) return { kind: 'mergeAll' };
+  const units = unitList(rest);
+  if (units.length === 0 || (!UNIT_NOUN.test(rest) && !into && !/[«»]/.test(body))) return null;
+  if (units.length === 1 && into) return { kind: 'merge', from: units[0], into };
+  if (units.length === 1) return null;
+  return { kind: 'mergeMany', units, ...(into ? { into } : {}) };
+}
+
+/**
+ * Le frasi operative di un atto firmato. L'atto in Tavola ha intestazione,
+ * «Art. 1» e «Proponenti»: si legge solo il testo dopo l'ultimo «Ordine di
+ * forza:», poi una frase per operazione.
+ */
+export function forceActSentences(text: string): string[] {
+  let body = String(text || '');
+  const marker = body.lastIndexOf('Ordine di forza:');
+  if (marker >= 0) body = body.slice(marker + 'Ordine di forza:'.length);
+  return body
+    .split(/\n/)
+    .map(line => line.replace(/^\s*Art\.\s*\d+\s*[-–—.:]?\s*/i, '').trim())
+    .filter(line => line && !/^(?:Proponenti\s*:|Ordine di forza\s*:?\s*$)/i.test(line))
+    .flatMap(line => line.split(/(?<=[.!?])\s+(?=[A-ZÀ-Ù«])/))
+    .map(sentence => sentence.replace(/\s+/g, ' ').trim())
+    .filter(sentence => sentence.length > 1);
+}
+
+/**
+ * Il testo parla di riorganizzare reparti (fondere, sciogliere, dividere,
+ * creare, richiamare) anche se il parser non riesce a risolverlo: in quel caso
+ * il motore lo **rifiuta** invece di lasciarlo alla cronaca.
+ */
+export function looksLikeForceOrder(text: string): boolean {
+  const lower = String(text || '').toLowerCase();
+  const verb = /\b(fondi|fondere|fonda|fusione|accorpa|accorpare|unisci|unire|concentra|sciogli|sciogliere|scioglimento|dividi|dividere|crea|costituisci|richiama|richiamo|arruola)\b/.test(lower);
+  return verb && UNIT_NOUN.test(lower);
 }
 
 /** Operazione risolta su id reali: è ciò che il motore esegue davvero. */
 export type ForceOperation =
   | { op: 'create'; men: number; equipment: Record<string, number>; name?: string; regionId: string }
   | { op: 'merge'; fromUnitId: string; intoUnitId: string }
+  | { op: 'mergeMany'; unitIds: string[]; intoUnitId: string }
   | { op: 'split'; unitId: string; men: number; equipment: Record<string, number>; name?: string }
   | { op: 'dissolve'; unitId: string }
   | { op: 'reallocate'; fromUnitId: string; toUnitId: string; men: number; equipment: Record<string, number> }
@@ -213,7 +305,7 @@ export type ForceOperation =
   | { op: 'reinforce'; unitId: string; men: number }
   | { op: 'reequip'; unitId: string; equipmentId: string; quantity: number }
   | { op: 'produce'; mode: 'build' | 'buy'; equipmentId: string; quantity: number }
-  | { op: 'recall'; men: number };
+  | { op: 'recall'; men: number; costMld?: number };
 
 export interface ForceOrderRow {
   label: string;
@@ -250,6 +342,7 @@ export interface ForceOrderPreview {
  * «sciogliere una brigata».
  */
 export function isForceActText(text: string): boolean {
-  if (!parseForceIntent(text)) return false;
+  const sentences = forceActSentences(text);
+  if (sentences.length === 0 || !sentences.some(sentence => parseForceIntent(sentence))) return false;
   return /\d/.test(text) || /[«»]/.test(text) || /\b(divisione|brigata|reggimento|unità|formazione|reparto|armata)\b/i.test(text);
 }
