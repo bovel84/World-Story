@@ -182,6 +182,14 @@ export function formatDateOr(iso: string | null | undefined, fallback: string): 
   return `${Number(m[3])} ${months[Number(m[2]) - 1]} ${m[1]}`;
 }
 
+/** Data lunga italiana: «2000-01-01» → «1 gennaio 2000». */
+export function formatDateLong(iso?: string | null): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+  if (!m) return iso ? String(iso) : '—';
+  const months = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+  return `${Number(m[3])} ${months[Number(m[2]) - 1] ?? m[2]} ${m[1]}`;
+}
+
 /** Giorno esistente nel calendario civile gregoriano (anni 1–9999). */
 function isCivilDay(year: number, month: number, day: number): boolean {
   if (year < 1 || month < 1 || month > 12 || day < 1) return false;

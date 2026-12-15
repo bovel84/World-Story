@@ -62,6 +62,8 @@ const RE_PERIOD = /^🔁\s*Nel periodo\b/;
 const RE_DEPLETED = /^🪫\s*Risorsa esaurita:\s*(.+?)\.?$/;
 /** Ricevuta di un'operazione Forze davvero eseguita (`GameSession.drainForceChronicle`). */
 const RE_FORCE = /^Forze —\s*(.+?):\s*(.+)$/s;
+/** Consegna di un ordine di produzione: è una notizia (la merce è arrivata). */
+const RE_PRODUCTION_DONE = /^🏭\s*Produzione completata:\s*(.+?)\.?$/;
 
 /**
  * Operazione Forze eseguita dal motore (chat, atto firmato, modulo Forze): è
@@ -269,6 +271,9 @@ export function composeDispatch(line: string): ComposedDispatch | LedgerOnlyLine
 
   m = RE_FORCE.exec(text);
   if (m) return composeForce(m[1], m[2]);
+
+  m = RE_PRODUCTION_DONE.exec(text);
+  if (m) return { title: `Produzione completata: ${m[1]}`, body: text };
 
   // Contabilità ordinaria: vietata in cronaca da §5.11. Resta nel riepilogo.
   if (RE_EXTRACT.test(text)) return { line: text, reason: 'routine' };

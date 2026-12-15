@@ -194,7 +194,7 @@ export interface DecisionMeta {
 // Parser del blocco `decision`: validazione alla lettera.
 // ─────────────────────────────────────────────────────────────────────────────
 
-const SAFE_TEXT = /^[^<>\n]{1,240}$/;
+const SAFE_TEXT = /^[^<>\n]{1,4000}$/;
 const SOURCES: readonly DecisionMeasureSource[] = ['engine', 'president', 'minister'];
 const MEASURE_STATUSES: readonly DecisionMeasureStatus[] = ['proposed', 'accepted', 'rejected', 'unresolved'];
 
@@ -245,7 +245,9 @@ export function validateMeasureChange(raw: unknown): MeasureInput | null {
     if (parsed === null) return null;
     amount = parsed;
   }
-  const value = candidate.value === undefined ? undefined : safeText(candidate.value, 120);
+  // Gli ordini di forza portano l'elenco completo dei reparti (anche 12 nomi):
+  // 120 caratteri li troncavano e la proposta spariva dalla Tavola.
+  const value = candidate.value === undefined ? undefined : safeText(candidate.value, 2000);
   if (candidate.value !== undefined && value === null) return null;
   const unit = candidate.unit === undefined ? undefined : safeText(candidate.unit, 40);
   if (candidate.unit !== undefined && unit === null) return null;

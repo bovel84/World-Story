@@ -121,3 +121,37 @@ describe('OrderRegister — prove tipizzate del Tesoro', () => {
     expect(html).not.toContain('1.249,14');
   });
 });
+
+describe('Registro degli atti — ordini di forza eseguiti', () => {
+  const base = { nationalName: 'Repubblica Italiana', date: '2000-01-20', scopeKey: 's' };
+  const receipt = {
+    id: 'r1', gameDate: '2000-01-13', turn: 3, source: 'atto' as const, status: 'eseguito' as const,
+    title: 'Fusione di reparti',
+    summary: '«2ª Brigata corazzata» fusa in «1ª Brigata corazzata»: 31.160 uomini e dotazione sommati.',
+    rows: [{ label: 'Reparti', before: 12, after: 11, unit: 'numero' }, { label: 'Tesoreria', before: 23.4, after: 23.208, unit: 'mld' }],
+    costMld: 0.192, timing: 'effetto immediato', chronicledTurn: 4, createdAt: '',
+  };
+
+  it('un atto eseguito resta nel registro con data italiana, costo e stato (mai «Nessun atto firmato»)', () => {
+    const html = renderToStaticMarkup(<OrderRegister orders={[]} receipts={[receipt]} {...base} />);
+    expect(html).not.toContain('Nessun atto firmato');
+    expect(html).toContain('Atti eseguiti');
+    expect(html).toContain('Fusione di reparti');
+    expect(html).toContain('13 gennaio 2000');
+    expect(html).toContain('costo 0,192 mld');
+    expect(html).toContain('Completato');
+    expect(html).toContain('Reparti: 12 → 11');
+    expect(html).not.toContain('2000-01-13');
+  });
+
+  it('un ordine di produzione in corso dice «In corso» con la data prevista', () => {
+    const html = renderToStaticMarkup(<OrderRegister orders={[]} {...base} receipts={[{ ...receipt, id: 'r2', status: 'in_corso', title: 'Ordine di produzione avviato', summary: '10 × Carri armati in produzione.', timing: 'in corso — consegna prevista 1 marzo 2000' }]} />);
+    expect(html).toContain('In corso');
+    expect(html).toContain('consegna prevista 1 marzo 2000');
+  });
+
+  it('senza atti né ricevute resta il messaggio vuoto', () => {
+    const html = renderToStaticMarkup(<OrderRegister orders={[]} receipts={[]} {...base} />);
+    expect(html).toContain('Nessun atto firmato');
+  });
+});

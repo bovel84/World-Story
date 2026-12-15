@@ -67,6 +67,8 @@ export interface PlaybackContext {
    */
   deferGameOver(): { flush(): void; discard(): void };
   captureMovementIntents(actions: PendingAction[]): MovementIntent[];
+  /** Ricevute Forze non ancora in cronaca: da persistere col passo che si committa. */
+  claimForceChronicle?(turn: number): Array<{ date: string; headline: string; detail: string }>;
   outcomesByActionId(...args: any[]): any;
   advanceWorldState(days: number, asOfDate: string): string[];
   /**
@@ -317,6 +319,20 @@ export class PlaybackService {
           source: 'world' as const,
           simulationId: runId,
         })));
+      }
+      // Operazioni Forze eseguite (ricevute del motore): ognuna diventa una
+      // voce di cronaca nel passo che si committa, alla sua data. La ricevuta
+      // è segnata «in cronaca» dentro questa stessa transazione.
+      for (const entry of this.ctx.claimForceChronicle?.(state.jumpTurn) ?? []) {
+        timelineEvents.push({
+          id: `${stepId}-f${timelineEvents.length}`,
+          date: entry.date || eventDate,
+          headline: entry.headline,
+          detail: entry.detail,
+          source: 'world' as const,
+          simulationId: runId,
+        });
+        turnResult.events.push(entry.headline);
       }
       // CRISIS-RESIDUAL P0.1: il tempo di questo passo fa avanzare anche la crisi.
       // Va valutata PRIMA del checkpoint qui sotto, così il punto salvato porta
@@ -777,7 +793,16 @@ export class PlaybackService {
     narration = this.ctx.publicText(destinationReached
       ? completion.narration
       : appliedRows.map(row => row.detail).filter(Boolean).join('\n\n') || interruptionHeadline);
+    const forceEntriesFinal = this.ctx.claimForceChronicle?.(state.jumpTurn) ?? [];
     const finalTimelineEvents: TimelineEventRecord[] = [
+      ...forceEntriesFinal.map((entry, index) => ({
+        id: `${shortId()}-f${index}`,
+        date: entry.date || finalDate,
+        headline: entry.headline,
+        detail: entry.detail,
+        source: 'world' as const,
+        simulationId: runId,
+      })),
       ...composeDispatchLines([], bulletins).dispatches.map((dispatch, index) => ({
         id: `${shortId()}-b${index}`,
         date: finalDate,
@@ -796,8 +821,8 @@ export class PlaybackService {
       })),
     ];
     const finalEvents = destinationReached
-      ? [...voidedHeadlines, ...bulletins]
-      : [...voidedHeadlines, interruptionHeadline];
+      ? [...voidedHeadlines, ...forceEntriesFinal.map(entry => entry.headline), ...bulletins]
+      : [...voidedHeadlines, ...forceEntriesFinal.map(entry => entry.headline), interruptionHeadline];
     const finalResult: TurnResultRecord = {
       id: shortId(),
       simulationId: runId,

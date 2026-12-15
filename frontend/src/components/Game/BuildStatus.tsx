@@ -74,14 +74,21 @@ export interface BuildStatusProps {
   loadHealth?: () => Promise<unknown>;
 }
 
-/** Contenitore: carica `/api/health` solo alla prima apertura. */
+/**
+ * Contenitore: interroga `/api/health` appena la copertina è visibile, così
+ * quando si apre il pannello l'allineamento è già verificato; riprova
+ * all'apertura se la verifica non era riuscita. Un timeout esplicito evita
+ * che il pannello resti per sempre su «verifica in corso».
+ */
 export function BuildStatus({ loadHealth }: BuildStatusProps = {}) {
   const frontend = useMemo(() => embeddedBuild(), []);
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<BuildStatusView | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    if (!open || view) return;
+    // All'apertura si aggiorna sempre (una verifica vecchia non è una prova).
+    if (!open && attempt > 0) return;
     let alive = true;
     const load = loadHealth ?? (() => healthApi.check());
     load()
@@ -94,7 +101,12 @@ export function BuildStatus({ loadHealth }: BuildStatusProps = {}) {
     return () => {
       alive = false;
     };
-  }, [open, view, frontend, loadHealth]);
+  }, [open, attempt, frontend, loadHealth]);
+
+  const retry = () => {
+    setView(null);
+    setAttempt(value => value + 1);
+  };
 
   const shown: BuildStatusView = view ?? {
     frontend,
@@ -104,5 +116,12 @@ export function BuildStatus({ loadHealth }: BuildStatusProps = {}) {
     detail: 'Interrogazione di /api/health.',
   };
 
-  return <BuildStatusPanel view={shown} onOpenChange={setOpen} />;
+  return (
+    <div className="build-status-wrap">
+      <BuildStatusPanel view={shown} onOpenChange={openNow => { setOpen(openNow); if (openNow) setAttempt(value => value + 1); }} />
+      {open && view && view.alignment !== 'match' && (
+        <button type="button" className="build-status-retry" onClick={retry}>Riprova verifica</button>
+      )}
+    </div>
+  );
 }

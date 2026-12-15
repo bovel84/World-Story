@@ -148,7 +148,9 @@ router.post('/:id/actions/check-feasibility', async (req, res) => {
       res.json({
         feasible,
         costs: {
-          timeDays: force.timeDays ?? 0,
+          // Produzione: nessuna durata in giorni inventata — la nota dice che
+          // l'effetto arriva col prossimo ciclo mensile.
+          timeDays: force.timeDays === null ? 30 : force.timeDays ?? 0,
           inputs: [{
             resourceId: 'money',
             name: 'Tesoreria',

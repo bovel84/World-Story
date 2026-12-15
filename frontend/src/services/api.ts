@@ -595,6 +595,10 @@ export interface OrganizationImpactPayload {
   createdUnitId: string | null;
   removedUnitIds: string[];
   unit?: MilitaryUnitPayload | null;
+  /** Costo e durata del motore: 0 e immediati per l'organizzazione. */
+  costMld?: number;
+  timeDays?: number;
+  timing?: string;
 }
 
 /** Anteprima di un atto che contiene ordini di forza (stesso motore della chat). */
@@ -616,7 +620,7 @@ export interface ForceReceiptPayload {
   gameDate: string;
   turn: number;
   source: 'chat' | 'atto' | 'forze';
-  status: 'eseguito' | 'parziale' | 'respinto';
+  status: 'eseguito' | 'in_corso' | 'parziale' | 'respinto';
   title: string;
   summary: string;
   rows: Array<{ label: string; before: number; after: number; unit: string }>;
@@ -3152,13 +3156,17 @@ export const savesApi = {
 // ============================================================================
 
 export const healthApi = {
-  check: (): Promise<{
+  check: (timeoutMs = 8000): Promise<{
     status?: unknown;
     timestamp?: unknown;
     build?: unknown;
     artifacts?: unknown;
   }> => {
-    return fetchApi('/health');
+    // Il pannello Versione non deve restare per sempre su «verifica in corso»
+    // se il tunnel non risponde: oltre il limite la verifica fallisce e lo dice.
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), Math.max(1000, timeoutMs));
+    return fetchApi<{ status?: unknown; timestamp?: unknown; build?: unknown; artifacts?: unknown }>('/health', { signal: controller.signal, cache: 'no-store' }).finally(() => clearTimeout(timer));
   },
 };
 

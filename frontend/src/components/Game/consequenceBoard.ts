@@ -275,7 +275,8 @@ export function buildConsequenceBoard(input: ConsequenceBoardInput): Consequence
   }
   uncertainties.push(entry('Effetti sociali', SOCIAL_EFFECTS_NOTE, 'unavailable', 'neutral', false));
   for (const notice of [force ? undefined : engine?.costs.note, ...(engine?.warnings ?? [])]) {
-    if (notice) uncertainties.push(entry('Avviso del motore', notice, 'declared', 'warning', false));
+    // Niente gergo interno («legacy») in un avviso che legge il giocatore.
+    if (notice) uncertainties.push(entry('Avviso del motore', notice.replace(/^Partita legacy:\s*/i, ''), 'declared', 'warning', false));
   }
   if (draft.capability === 'text-order' && !engine) {
     uncertainties.push(entry('Costo applicato', 'non verificato dal motore: la stima resta dichiarata', 'unavailable', 'warning', false));

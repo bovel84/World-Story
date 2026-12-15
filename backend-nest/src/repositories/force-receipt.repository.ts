@@ -10,7 +10,7 @@ import crypto from 'crypto';
 import db from '../database';
 
 export type ForceReceiptSource = 'chat' | 'atto' | 'forze';
-export type ForceReceiptStatus = 'eseguito' | 'parziale' | 'respinto';
+export type ForceReceiptStatus = 'eseguito' | 'in_corso' | 'parziale' | 'respinto';
 
 export interface ForceReceiptRow {
   label: string;
@@ -84,7 +84,7 @@ export const forceReceiptRepository = {
   /** Ricevute di operazioni AVVENUTE non ancora riportate in cronaca. */
   unchronicled(gameId: string): ForceReceipt[] {
     const rows = db.prepare(
-      "SELECT * FROM game_force_receipts WHERE game_id = ? AND chronicled_turn IS NULL AND status != 'respinto' ORDER BY created_at ASC, rowid ASC",
+      "SELECT * FROM game_force_receipts WHERE game_id = ? AND chronicled_turn IS NULL AND status NOT IN ('respinto') ORDER BY created_at ASC, rowid ASC",
     ).all(gameId) as Row[];
     return rows.map(toReceipt);
   },
