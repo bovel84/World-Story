@@ -202,6 +202,15 @@ export interface ArsenalResponse {
   establishment: EstablishmentCategoryPayload[];
   /** Uomini: attivi, riserva addestrata, richiamati. */
   manpower: MilitaryManpowerPayload;
+  /** Uomini per dominio (terra attivi, marina equipaggi, aria equipaggi di volo). */
+  personnel?: { land: number; navy: number; air: number };
+  /** Reparti in forma strutturata (uomini, armi, provincia, ordine). */
+  unitDetails?: Array<{
+    id: string; name: string; armyId: string; personnel: number;
+    establishmentPersonnel: number | null; equipment: Record<string, number>;
+    regionId: string | null; regionName: string | null; status: string;
+    order: string; frontId: string | null; moving: boolean;
+  }>;
   /** Copertura per categoria dal personale effettivo e dall'arsenale reale. */
   coverage: EquipmentCoveragePayload[];
   /** Prontezza operativa con i suoi driver. */
@@ -328,6 +337,8 @@ export interface OperatingChainPayload {
 export interface OperatingPicturePayload {
   objects: OperatingObjectPayload[];
   chains: OperatingChainPayload[];
+  /** Province del paese: destinazioni complete dei trasferimenti. */
+  regions?: Array<{ id: string; name: string; owner: string | null }>;
   counts: Record<string, number>;
   conventions: string[];
   /** P1 Forze (E1): proiezioni di lettura dei totali, senza riscrivere lo stato. */
@@ -560,6 +571,29 @@ export interface UnitActionRequest {
   armyId?: string;
   /** Anteprima PRIMA → DOPO: nessuna scrittura. */
   dryRun?: boolean;
+}
+
+/** P1 Forze — operazione di organizzazione delle divisioni. */
+export type OrganizationRequest =
+  | { op: 'create'; men: number; equipment?: Record<string, number>; name?: string; regionId: string; dryRun?: boolean }
+  | { op: 'rename'; unitId: string; name: string; dryRun?: boolean }
+  | { op: 'split'; unitId: string; men: number; equipment?: Record<string, number>; name?: string; dryRun?: boolean }
+  | { op: 'merge'; fromUnitId: string; intoUnitId: string; dryRun?: boolean }
+  | { op: 'dissolve'; unitId: string; dryRun?: boolean }
+  | { op: 'reallocate'; fromUnitId: string; toUnitId: string; men?: number; equipment?: Record<string, number>; dryRun?: boolean }
+  | { op: 'establishment'; unitId: string; men: number; dryRun?: boolean };
+
+/** P1 Forze — esito dell'organizzazione (uomini, armi, reparti). */
+export interface OrganizationImpactPayload {
+  applied: boolean;
+  blocked: boolean;
+  blockedReason: string | null;
+  rows: Array<{ label: string; before: number; after: number; unit: string; tone: string }>;
+  note: string;
+  why: string;
+  createdUnitId: string | null;
+  removedUnitIds: string[];
+  unit?: MilitaryUnitPayload | null;
 }
 
 /** Esito (o anteprima) di un'azione sul reparto: stessi numeri del motore. */
@@ -1873,6 +1907,13 @@ export const gameApi = {
     fetchApi(`/games/${gameId}/military/units/${encodeURIComponent(request.unitId)}/order`, {
       method: 'POST',
       body: JSON.stringify({ order: request.order, dryRun: request.dryRun === true }),
+    }),
+
+  /** P1 Forze — organizzazione libera: `dryRun` è l'anteprima PRIMA→DOPO. */
+  organizeForces: (gameId: string, request: OrganizationRequest): Promise<OrganizationImpactPayload> =>
+    fetchApi(`/games/${gameId}/military/organization`, {
+      method: 'POST',
+      body: JSON.stringify(request),
     }),
 
   unitAction: (gameId: string, request: UnitActionRequest): Promise<UnitActionImpactPayload> =>

@@ -34,6 +34,8 @@ import {
   type UnitOrderImpactPayload,
   type UnitOrderRequest,
   type MilitaryUnitPayload,
+  type OrganizationImpactPayload,
+  type OrganizationRequest,
   type WarFrontPayload,
   type WorldMapAssetsPayload,
   type WorldMapAssetsStatus,
@@ -190,6 +192,8 @@ export interface NationSnapshot {
    * altrimenti il motore applica e i dati pubblicati vengono ricaricati.
    */
   unitAction: (request: UnitActionRequest) => Promise<UnitActionImpactPayload>;
+  /** P1 Forze — organizzazione libera delle divisioni. */
+  organizeForces: (request: OrganizationRequest) => Promise<OrganizationImpactPayload>;
   /**
    * MILITARY-UNITS PR2 — mossa di un reparto sul fronte (Attacca · Difendi ·
    * Riserva · Ripiega): `dryRun` è l'anteprima, altrimenti il motore applica.
@@ -702,6 +706,43 @@ export function useNationSnapshot({
     }
   }, [gameId, notify, refreshMilitaryState]);
 
+
+  const organizeForces = useCallback(async (request: OrganizationRequest) => {
+    if (!gameId) throw new Error('unit_unknown: nessuna partita attiva');
+    const epoch = snapshotEpoch.current;
+    try {
+      const result = await gameApi.organizeForces(gameId, request);
+      if (request.dryRun || epoch !== snapshotEpoch.current) return result;
+      if (!result.applied) {
+        notify(result.blockedReason || result.note || 'Organizzazione non applicata.', 'info');
+        return result;
+      }
+      notify(result.note, 'success');
+      const [arms, national] = await Promise.all([
+        gameApi.arsenal(gameId),
+        gameApi.nationalState(gameId),
+        refreshMilitaryState(),
+      ]);
+      if (epoch !== snapshotEpoch.current) return result;
+      setNationalArms(arms);
+      setNationalResources(normalizeResources(national.resources));
+      setNationalInitialProfile(national.initialProfile ?? null);
+      setNationalOpeningSnapshot(national.openingSnapshot ?? null);
+      setNationalAccounts(national.accounts || {});
+      setNationalGovernment(national.government ?? null);
+      return result;
+    } catch (error: any) {
+      if (epoch !== snapshotEpoch.current) throw error;
+      const message = String(error?.message || '');
+      const reason = message.includes('unit_forbidden')
+        ? message.replace(/^.*unit_forbidden:\s*/, '') || 'La divisione può nascere solo in una provincia controllata dal paese.'
+        : message.includes('unit_invalid')
+          ? message.replace(/^.*unit_invalid:\s*/, '') || 'Operazione non valida.'
+          : 'Organizzazione non eseguita.';
+      notify(reason, 'error');
+      throw error;
+    }
+  }, [gameId, notify, refreshMilitaryState]);
   // Vendi o compra una risorsa naturale sul mercato: denaro ↔ magazzino.
   const tradeNaturalResource = useCallback(async (mode: 'sell' | 'buy', resourceId: string, quantity: number) => {
     if (!gameId) return;
@@ -867,6 +908,7 @@ export function useNationSnapshot({
     previewFormation,
     raiseFormation,
     unitAction,
+    organizeForces,
     unitOrder,
     tradeNaturalResource,
     borrowSovereignDebt,

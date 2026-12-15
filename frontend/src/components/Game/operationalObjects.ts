@@ -30,8 +30,8 @@ export const SECTION_LABEL: Record<OperatingFactSection, string> = {
   stato: 'Stato',
   capacita: 'Capacità',
   personale: 'Personale',
-  input: 'Input',
-  output: 'Output',
+  input: 'Approvvigionamenti',
+  output: 'Produzione',
   costi: 'Costi',
   autonomia: 'Autonomia',
 };
@@ -503,11 +503,19 @@ export function regionTargets(
 ): Array<{ id: string; label: string }> {
   if (!picture) return [];
   const seen = new Map<string, string>();
+  // Prima le province del paese pubblicate dal motore: il trasferimento è
+  // possibile anche dove non c'è già un oggetto (Milano esiste, non è vuota).
+  for (const region of picture.regions ?? []) {
+    if (String(region.id) === String(unit.regionId)) continue;
+    seen.set(region.id, region.name);
+  }
   for (const object of picture.objects) {
     if (!object.regionId || String(object.regionId) === String(unit.regionId)) continue;
     if (!seen.has(object.regionId)) seen.set(object.regionId, object.regionName || object.regionId);
   }
-  return [...seen.entries()].map(([id, label]) => ({ id, label }));
+  return [...seen.entries()]
+    .map(([id, label]) => ({ id, label }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'it'));
 }
 
 /** Riepilogo a una riga: quanto è cambiato (per la conferma dopo l'azione). */

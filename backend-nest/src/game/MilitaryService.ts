@@ -26,6 +26,7 @@ import {
   procurementOption, type NationCapacity,
 } from '../core/simulation/MilitaryIndustry';
 import { addDays } from '../core/simulation/calendar';
+import { planOrganization, type OrganizationOp } from '../core/simulation/ForceOrganization';
 import { movementDuration } from '../core/simulation/MilitaryMovement';
 import type { WorldStateRegion, WorldStateOptions } from '../core/simulation/WorldStateEngine';
 import {
@@ -124,6 +125,19 @@ export interface UnitActionImpact {
   };
   note: string;
   why: string;
+}
+
+/** P1 Forze — esito dell’organizzazione libera (uomini, armi, reparti). */
+export interface OrganizationImpact {
+  applied: boolean;
+  blocked: boolean;
+  blockedReason: string | null;
+  rows: UnitActionImpact['rows'];
+  note: string;
+  why: string;
+  createdUnitId: string | null;
+  removedUnitIds: string[];
+  unit?: MilitaryUnitState | null;
 }
 
 /** Dipendenze fornite da GameSession: stato che NON appartiene al dominio militare. */
@@ -807,6 +821,143 @@ export class MilitaryService {
   }
 
   /**
+   * P1 Forze — **organizzazione libera**: nuova divisione, rinomina, dividi,
+   * fondi, sciogli, riassegna uomini/armi fra reparti della stessa provincia,
+   * organico autorizzato. Il piano è puro (`planOrganization`); qui si
+   * verificano armata e provincia, si ricalcola la prontezza e si persiste in
+   * **una** transazione (personale + reparti + deposito).
+   */
+  organizeForces(input: OrganizationOp & { dryRun?: boolean }): OrganizationImpact {
+    const polityId = String(this.ctx.playerPolityId());
+    const epoch = this.epoch();
+    const store = this.operational();
+    if (!store) throw new Error('unit_unknown: stato degli oggetti non disponibile');
+    const snapshot = input.dryRun ? store.previewSnapshot() : store.snapshot();
+    const { manpower, personnel } = this.manpowerOf(polityId, epoch);
+    const depot = this.depotUnits(polityId);
+    const mine = snapshot.units.filter(unit => String(unit.polityId) === polityId);
+    const others = snapshot.units.filter(unit => String(unit.polityId) !== polityId);
+    const sum = (bag: Record<string, number>) => Object.values(bag).reduce((total, value) => total + (Number(value) || 0), 0);
+    const before = {
+      active: Math.round(personnel?.activePersonnel ?? manpower.activePersonnel),
+      reserve: manpower.availableReserve,
+      depot: sum(depot),
+      units: mine.length,
+    };
+
+    // La nuova divisione nasce in una provincia controllata dal giocatore e
+    // dentro un'armata esistente: nessun reparto in territorio altrui.
+    let shell: MilitaryUnitState | null = null;
+    if (input.op === 'create') {
+      // Solo territorio controllato dal paese: nessuna divisione inventata in
+      // una provincia straniera (la mappa resta la fonte della sovranità).
+      const region = (this.ctx.playerRegions?.() || []).find(item => String(item.id) === String(input.regionId));
+      if (!region) throw new Error('unit_forbidden: la nuova divisione può nascere solo in una provincia controllata dal paese');
+      const army = snapshot.armies.find(item => String(item.regionId || '') === String(input.regionId))
+        || snapshot.armies[0] || null;
+      if (!army) throw new Error('unit_invalid: nessuna armata disponibile per la nuova divisione');
+      shell = {
+        id: '', polityId, armyId: army.id, name: 'Nuova divisione', personnel: 0, establishmentPersonnel: 0,
+        equipment: {}, monthlyNeeds: this.needsForArmy(epoch, 1), readiness: 0, status: 'forming',
+        regionId: String(input.regionId), regionName: String(region.name || army.regionName || ''),
+        updatedDate: this.ctx.currentDate(), legacyDerived: false, order: UNIT_ORDER_DEFAULT,
+        frontId: null,
+      };
+    }
+
+    const plan = planOrganization(
+      { units: mine, depot, reserve: manpower.availableReserve },
+      input,
+      {
+        date: this.ctx.currentDate(),
+        newUnitId: () => `pax-org-${crypto.randomUUID()}`,
+        shell: shell || {
+          id: '', polityId, armyId: '', name: '', personnel: 0, equipment: {},
+          monthlyNeeds: { fuel: 0, weapons: 0, food: 0 }, readiness: 0, status: 'forming',
+          regionId: null, regionName: null, updatedDate: this.ctx.currentDate(),
+          legacyDerived: false, order: UNIT_ORDER_DEFAULT, frontId: null,
+        },
+      },
+    );
+
+    const rows: UnitActionImpact['rows'] = [];
+    const push = (label: string, beforeValue: number, afterValue: number, unitOf: UnitActionImpact['rows'][number]['unit']) => {
+      rows.push({ label, before: Math.round(beforeValue * 1000) / 1000, after: Math.round(afterValue * 1000) / 1000, unit: unitOf, tone: beforeValue === afterValue ? 'neutral' : 'positive' });
+    };
+    const reserveDelta = plan.reserve - manpower.availableReserve;
+    const after = {
+      active: Math.round(before.active - reserveDelta),
+      reserve: plan.reserve,
+      depot: sum(plan.depot),
+      units: plan.units.length,
+    };
+    push('Uomini in armi', before.active, after.active, 'numero');
+    push('Riserva addestrata', before.reserve, after.reserve, 'numero');
+    push('Pezzi in deposito', before.depot, after.depot, 'numero');
+    push('Reparti', before.units, after.units, 'numero');
+
+    if (!plan.ok) {
+      return {
+        applied: false, blocked: true, blockedReason: plan.blockers.join(' '),
+        rows, note: 'Nessuna modifica applicata.', why: 'L’operazione non è stata applicata: i totali restano quelli di prima.',
+        createdUnitId: null, removedUnitIds: [],
+      };
+    }
+
+    // Prontezza derivata: i reparti nuovi non hanno una prontezza dichiarata.
+    const refreshed = plan.units.map(unit => this.refreshUnit(unit, epoch));
+    const nextPersonnel = personnel
+      ? {
+        ...personnel,
+        activePersonnel: Math.max(0, Math.round(personnel.activePersonnel) - reserveDelta),
+        trainedReserve: Math.max(
+          Math.round(personnel.mobilizedPersonnel),
+          Math.round(personnel.trainedReserve) + reserveDelta,
+        ),
+        updatedDate: this.ctx.currentDate(),
+      }
+      : null;
+    const createdUnit = plan.createdUnitId ? refreshed.find(unit => String(unit.id) === String(plan.createdUnitId)) || null : null;
+
+    if (!input.dryRun) {
+      const allUnits = [...others, ...refreshed];
+      try {
+        if (nextPersonnel && reserveDelta !== 0) {
+          militaryPersistenceRepository.reconstitute({
+            gameId: this.ctx.gameId,
+            polityId,
+            personnel: nextPersonnel as unknown as Record<string, unknown>,
+            units: allUnits.map(unit => ({ id: unit.id, data: unit as unknown as Record<string, unknown> })),
+            arsenal: plan.depot,
+            turn: this.ctx.currentTurn(),
+            date: this.ctx.currentDate(),
+          });
+          store.adoptPersisted({ personnel: nextPersonnel, units: allUnits });
+          this.arsenals.set(polityId, plan.depot);
+        } else {
+          store.saveUnits(allUnits);
+        }
+      } catch (error) {
+        store.invalidate();
+        this.arsenals.delete(polityId);
+        throw error;
+      }
+    }
+
+    return {
+      applied: !input.dryRun,
+      blocked: false,
+      blockedReason: null,
+      rows,
+      note: plan.notes.join(' '),
+      why: 'Uomini e pezzi si spostano fra riserva, reparti e deposito: nessuno viene creato dal nulla e il totale nazionale resta la somma delle sue parti.',
+      createdUnitId: createdUnit?.id ?? null,
+      removedUnitIds: plan.removedUnitIds,
+      unit: createdUnit,
+    };
+  }
+
+  /**
    * Azione su un reparto: **Trasferisci · Rinforza · Riequipaggia · Cambia
    * armata**. Con `dryRun` è l'anteprima PRIMA → DOPO (nessuna scrittura); senza
    * è l'azione vera: usa gli stessi passi del motore (riserva addestrata,
@@ -930,15 +1081,18 @@ export class MilitaryService {
 
     if (input.action === 'reinforce') {
       const menPerFormation = unitEstablishmentPersonnel(unit, epoch);
-      const missing = Math.max(0, menPerFormation - Math.round(nonNegative(unit.personnel)));
       const available = Math.max(0, Math.floor(manpower.availableReserve));
+      // P1 Forze — organico 0 = **organico libero**: il reparto cresce con la
+      // riserva e non c'è un tetto rigido che dica «già completo» sopra i suoi uomini.
+      const uncapped = unit.establishmentPersonnel === 0;
+      const missing = uncapped ? available : Math.max(0, menPerFormation - Math.round(nonNegative(unit.personnel)));
       const wanted = input.men === undefined
-        ? Math.min(missing, available)
+        ? (uncapped ? Math.min(available, menPerFormation) : Math.min(missing, available))
         : Math.max(0, Math.round(Number(input.men) || 0));
-      if (missing <= 0) return blocked(`Organico già completo: ${menPerFormation.toLocaleString('it-IT')} uomini per reparto.`, 'Nessun uomo da aggiungere.', 'Il reparto ha già l\'organico autorizzato.');
+      if (!uncapped && missing <= 0) return blocked(`Organico già completo: ${menPerFormation.toLocaleString('it-IT')} uomini per reparto.`, 'Nessun uomo da aggiungere.', 'Il reparto ha già l\'organico autorizzato. Puoi cambiarlo da «Organizza forze».');
       if (wanted <= 0) return blocked('Nessun uomo disponibile: la riserva addestrata è esaurita.', 'Nessun uomo da aggiungere.', 'Gli uomini arrivano solo dalla riserva addestrata (`transferMenToArmy`).');
       if (wanted > available) return blocked(`Riserva insufficiente: servono ${wanted.toLocaleString('it-IT')} uomini richiamabili, ne restano ${available.toLocaleString('it-IT')}.`, 'Nessun uomo trasferito.', 'Gli uomini arrivano solo dalla riserva addestrata (`transferMenToArmy`).');
-      if (wanted > missing) return blocked(`Organico autorizzato: mancano solo ${missing.toLocaleString('it-IT')} uomini.`, 'Nessun uomo trasferito.', 'I rinforzi non superano l\'organico autorizzato del reparto.');
+      if (!uncapped && wanted > missing) return blocked(`Organico autorizzato: mancano solo ${missing.toLocaleString('it-IT')} uomini.`, 'Nessun uomo trasferito.', 'I rinforzi non superano l\'organico autorizzato del reparto. Puoi alzarlo da «Organizza forze».');
       const nextPersonnel = personnel ? transferMenToArmy(personnel, wanted, doctrine) : null;
       if (personnel && !nextPersonnel) return blocked('Riserva insufficiente: nessun uomo richiamabile.', 'Nessun uomo trasferito.', 'Gli uomini arrivano solo dalla riserva addestrata (`transferMenToArmy`).');
       personnelAfter = nextPersonnel;
@@ -1197,7 +1351,7 @@ export class MilitaryService {
         return blocked(
           `Nessun percorso territoriale controllato fra ${unit.regionName || 'la regione di partenza'} e ${target.name}.`,
           'Nessuno spostamento.',
-          'Il reparto si muove via terra **solo** attraverso province del paese: un percorso che attraversa territorio ostile non esiste.',
+          'Il reparto si muove via terra solo attraverso province del paese: un percorso che attraversa territorio ostile non esiste.',
         );
       }
       const hops = regionHops(path);
@@ -1553,6 +1707,22 @@ export class MilitaryService {
         basis: entry.basis,
       })),
       manpower,
+      /** Reparti in forma strutturata: la UI li organizza senza leggere testo. */
+      unitDetails: this.militaryUnits()
+        .filter(unit => String(unit.polityId) === String(polityId))
+        .map(unit => ({
+          id: unit.id, name: unit.name, armyId: unit.armyId, personnel: unit.personnel,
+          establishmentPersonnel: unit.establishmentPersonnel ?? null, equipment: unit.equipment,
+          regionId: unit.regionId, regionName: unit.regionName, status: unit.status,
+          order: unit.order ?? UNIT_ORDER_DEFAULT, frontId: unit.frontId ?? null,
+          moving: Boolean(unit.movement),
+        })),
+      /** Uomini per dominio: terra (attivi), marina (equipaggi), aria (equipaggi di volo). */
+      personnel: {
+        land: Math.round(this.operational()?.personnel().activePersonnel ?? manpower.activePersonnel),
+        navy: Math.round(this.operational()?.personnel().shipCrew ?? 0),
+        air: 0,
+      },
       coverage,
       readiness,
       industrialCapacity: industrial,
@@ -1740,7 +1910,7 @@ export class MilitaryService {
           personnelAfter = next;
         } else {
           for (const ship of newShips) ship.crew = 0;
-          bulletins.push(`⚠️ ${delivered} × ${equipment?.name || order.name} in servizio **senza equipaggio**: la riserva addestrata non ha ${crewTotal.toLocaleString('it-IT')} marinai disponibili.`);
+          bulletins.push(`⚠️ ${delivered} × ${equipment?.name || order.name} in servizio senza equipaggio: la riserva addestrata non ha ${crewTotal.toLocaleString('it-IT')} marinai disponibili.`);
         }
       }
       store.saveShips(ships);
