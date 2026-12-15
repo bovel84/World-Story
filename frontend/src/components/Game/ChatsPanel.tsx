@@ -28,6 +28,7 @@ import { isBilateralConsultationChat } from './transitConsultation';
 import { useTransitConsultation } from '../../hooks/useTransitConsultation';
 import { WaitElapsed } from './WaitElapsed';
 import { displayPolityName } from '../../utils/displayNames';
+import { flagEmojiFor } from '../../utils/flagEmoji';
 import { diplomaticChatTitle } from './diplomaticChatTitle';
 
 interface ChatsPanelProps {
@@ -60,36 +61,6 @@ interface PolityOption {
 
 const participantName = (participant: { id?: string; name?: string; polityId?: string }): string =>
   displayPolityName(participant.name || participant.polityId || participant.id || '', participant.id || participant.polityId);
-
-const ISO3_TO_ISO2: Record<string, string> = {
-  USA: 'us', RUS: 'ru', CHN: 'cn', GBR: 'gb', FRA: 'fr', DEU: 'de', ITA: 'it',
-  ESP: 'es', PRT: 'pt', JPN: 'jp', IND: 'in', BRA: 'br', CAN: 'ca', MEX: 'mx',
-  ARG: 'ar', AUS: 'au', KOR: 'kr', PRK: 'kp', TUR: 'tr', IRN: 'ir', IRQ: 'iq',
-  SAU: 'sa', ISR: 'il', PSE: 'ps', JOR: 'jo', LBN: 'lb', EGY: 'eg', UKR: 'ua',
-  POL: 'pl', SWE: 'se', NOR: 'no', FIN: 'fi', DNK: 'dk', NLD: 'nl', BEL: 'be',
-  CHE: 'ch', AUT: 'at', GRC: 'gr', PAK: 'pk', IDN: 'id', VNM: 'vn', THA: 'th',
-  UGA: 'ug', RWA: 'rw', BDI: 'bi', TZA: 'tz', COD: 'cd', COG: 'cg', SSD: 'ss', SDN: 'sd',
-  KHM: 'kh', LAO: 'la', MMR: 'mm', ERI: 'er', CZE: 'cz', SVK: 'sk', HUN: 'hu', ROU: 'ro',
-  ZAF: 'za', NGA: 'ng', ETH: 'et', KEN: 'ke', MAR: 'ma', DZA: 'dz', TUN: 'tn',
-};
-
-const NAME_TO_ISO3: Record<string, string> = {
-  francia: 'FRA', france: 'FRA', germania: 'DEU', germany: 'DEU',
-  italia: 'ITA', italy: 'ITA', spagna: 'ESP', spain: 'ESP',
-  'regno unito': 'GBR', 'united kingdom': 'GBR', russia: 'RUS',
-  'stati uniti': 'USA', 'united states': 'USA', cina: 'CHN', china: 'CHN',
-  giappone: 'JPN', japan: 'JPN', turchia: 'TUR', turkey: 'TUR',
-};
-
-/** Bandiera vera per i codici noti; stringa vuota per gli sconosciuti (mai un segnaposto bianco). */
-function flagEmoji(code?: string): string {
-  const raw = String(code || '').trim();
-  const named = NAME_TO_ISO3[raw.toLocaleLowerCase('it')] || '';
-  const iso3 = (raw.length === 3 ? raw : named).toUpperCase();
-  const alpha2 = ISO3_TO_ISO2[iso3] || raw.toLowerCase();
-  if (!/^[a-z]{2}$/.test(alpha2)) return '';
-  return alpha2.toUpperCase().split('').map(char => String.fromCodePoint(127397 + char.charCodeAt(0))).join('');
-}
 
 export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerPolityId, uniqueMeeting }) => {
   const {
@@ -628,7 +599,7 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
 
   const flagForPolity = (polityId?: string, name?: string) => {
     const region = regions.find(r => r.owner === polityId || r.polityName === name || r.name === name);
-    return flagEmoji(region?.flag || polityId);
+    return flagEmojiFor(region?.flag || polityId, region?.name || name);
   };
   const messageMeta = (message: { turn?: number; gameDate?: string }) =>
     formatGameDate(message.gameDate) || 'Data non registrata';

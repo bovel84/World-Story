@@ -21,7 +21,7 @@ import {
 import { StrategicBriefingCard } from './StrategicBriefingCard';
 import { worldEpoch } from './worldEpoch';
 import { doctrineView } from './militaryDoctrine';
-import { formatNumber, formatPercent } from '../../utils/format';
+import { formatNumber, formatPercent, formatPercentCompact } from '../../utils/format';
 import {
   pressureTone,
   satisfactionTone,
@@ -578,7 +578,7 @@ export const NationDock: React.FC<NationDockProps> = (props) => {
                         <span>{node.endowment}/5</span>
                         <em>
                           riserva {formatNumber(node.reserve)}/{formatNumber(node.maxReserve)}
-                          {node.depleted ? ' · esaurita' : ` · ${node.depletionPct}% consumata`}
+                          {node.depleted ? ' · esaurita' : ` · ${formatPercentCompact(node.depletionPct)} consumata`}
                           {node.renewable ? ' · rinnovabile' : ''}
                         </em>
                         <em>estrazione {formatNumber(node.extractionPerMonth)}/mese · magazzino {formatNumber(node.stockpile)}</em>
@@ -597,7 +597,7 @@ export const NationDock: React.FC<NationDockProps> = (props) => {
                               <em>
                                 vendi {money(quote.bid, 3)} ·
                                 compra {money(quote.ask, 3)}
-                                {quote.scarcityPct > 0 ? ` · scarsità ${quote.scarcityPct}%` : ''}
+                                {quote.scarcityPct > 0 ? ` · scarsità ${formatPercentCompact(quote.scarcityPct)}` : ''}
                               </em>
                             </div>
                             {node && trade && <ResourceTradeRow summary={node} trade={runTrade} busy={trading} />}

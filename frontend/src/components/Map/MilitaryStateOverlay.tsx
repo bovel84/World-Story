@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { Map as LibreMap, GeoJSONSource } from 'maplibre-gl';
 import type { Region } from '../../types';
+import { flagEmojiFor } from '../../utils/flagEmoji';
 import { mapRegionReferenceLabel } from './mapContext';
 import { AccessibleDialog } from '../ui/AccessibleDialog';
 import { createMilitarySymbol } from './militarySymbol';
@@ -307,7 +308,11 @@ export function MilitaryStateOverlay({
           : selectUnit(unit.id)}>
         <span className="military-counter-visual">
           <MilitaryCounterSymbol /><b>{aggregate || ''}</b>
-          <span className="military-counter-flag" aria-hidden="true">{unit.polity.flag || unit.polityId.slice(0, 3)}</span>
+          {flagEmojiFor(unit.polity.flag || unit.polityId, unit.polity.name) && (
+            <span className="military-counter-flag" aria-hidden="true">
+              {flagEmojiFor(unit.polity.flag || unit.polityId, unit.polity.name)}
+            </span>
+          )}
           <span className="military-counter-state" aria-hidden="true">{unit.movement ? '→' : unit.status === 'retreating' ? '↙' : unit.status === 'degraded' ? '!' : ''}</span>
         </span>
       </button>)}

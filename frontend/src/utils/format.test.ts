@@ -6,7 +6,7 @@
  * "undefined".
  */
 import { describe, it, expect } from 'vitest';
-import { formatNumber, formatMoney, formatPercent, formatDate, formatDateNumeric, formatPeriod, decimalsForUnit, formatDecimal, formatFigureValue, formatNarratedDecimals } from './format';
+import { formatNumber, formatMoney, formatPercent, formatPercentCompact, formatDate, formatDateLong, formatDateNumeric, formatMeasureAmount, formatMeasureShare, formatMeasureText, formatPeriod, decimalsForUnit, formatDecimal, formatFigureValue, formatNarratedDecimals } from './format';
 
 describe('format (U03 µ1)', () => {
   describe('formatNumber', () => {
@@ -234,5 +234,40 @@ describe('humanizeIsoDates — mai date ISO a schermo', () => {
     expect(humanizeIsoDates('2001-02-29')).toBe('2001-02-29');
     expect(humanizeIsoDates('codice 12000-01-011')).toBe('codice 12000-01-011');
     expect(humanizeIsoDates(null)).toBe('');
+  });
+});
+
+describe('formatDateLong — date estese in italiano', () => {
+  it('scrive giorno, mese per esteso e anno senza zeri iniziali', () => {
+    expect(formatDateLong('2000-01-01')).toBe('1 gennaio 2000');
+    expect(formatDateLong('1951-12-31')).toBe('31 dicembre 1951');
+  });
+
+  it('lascia intatto ciò che non è un giorno civile ISO', () => {
+    expect(formatDateLong('non una data')).toBe('non una data');
+    expect(formatDateLong('2000-02-31')).toBe('2000-02-31');
+    expect(formatDateLong(null)).toBe('');
+  });
+});
+
+
+describe('formatPercentCompact — decimali solo se servono', () => {
+  it('scrive 41,6% e 100% senza zeri inutili', () => {
+    expect(formatPercentCompact(41.6)).toBe('41,6%');
+    expect(formatPercentCompact(100)).toBe('100%');
+    expect(formatPercentCompact(1.8)).toBe('1,8%');
+    expect(formatPercentCompact(null)).toBe('—');
+  });
+});
+
+describe('formatMeasure — numeri delle misure della Tavola', () => {
+  it('separa le migliaia, usa la virgola e non tocca il testo', () => {
+    expect(formatMeasureAmount(5430)).toBe('5.430');
+    expect(formatMeasureAmount(1000)).toBe('1.000');
+    expect(formatMeasureShare(41.6)).toBe('41,6%');
+    expect(formatMeasureShare(108.4)).toBe('108,4%');
+    expect(formatMeasureText('5430')).toBe('5.430');
+    expect(formatMeasureText('41.6')).toBe('41,6');
+    expect(formatMeasureText('Regioni montane')).toBe('Regioni montane');
   });
 });

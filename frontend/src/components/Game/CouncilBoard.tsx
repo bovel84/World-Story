@@ -14,6 +14,7 @@ import {
   type CouncilLookup, type CouncilWorkspace,
 } from './councilWorkspace';
 import { seatBoardConfig, type CabinetSeat } from './seatDecisionBoards';
+import { formatMeasureAmount, formatMeasureShare, formatMeasureText } from '../../utils/format';
 
 export interface CouncilBoardProps {
   council: CouncilWorkspace;
@@ -89,10 +90,12 @@ export function CouncilBoard({ council, lookup, onConveneSeat, onOpenSeat, onLea
                       {measure.status === 'accepted' ? '✓' : measure.status === 'rejected' ? '×' : '·'}
                     </span>
                     {measure.sharePct !== undefined
-                      ? `${measure.sharePct}% ${measure.label}`
+                      ? `${formatMeasureShare(measure.sharePct)} ${measure.label}`
                       : measure.value !== undefined
-                        ? `${measure.label}: ${measure.value}${measure.unit ? ` ${measure.unit}` : ''}`
-                        : measure.label}
+                        ? `${measure.label}: ${formatMeasureText(measure.value)}${measure.unit ? ` ${measure.unit}` : ''}`
+                        : measure.amount !== undefined
+                          ? `${measure.label}: ${formatMeasureAmount(measure.amount)}${measure.unit ? ` ${measure.unit}` : ''}`
+                          : measure.label}
                   </li>
                 ))}
               </ul>

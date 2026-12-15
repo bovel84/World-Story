@@ -86,6 +86,12 @@ export function formatPercent(value: number | null | undefined, decimals = 0): s
   return `${signPrefix(value, decimals)}${groupThousands(value, decimals)}%`;
 }
 
+/** Percentuale con decimali solo se il valore non è intero (es. 41,6%, 100%). */
+export function formatPercentCompact(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return '—';
+  return formatPercent(value, Number.isInteger(value) ? 0 : 1);
+}
+
 /* ===========================================================================
  * WS-GOVOFFICE-05B — Il formato delle cifre del ministro (unico punto di verità)
  * ===========================================================================
@@ -180,6 +186,42 @@ export function formatDateOr(iso: string | null | undefined, fallback: string): 
   if (!m) return iso ? String(iso) : fallback;
   const months = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
   return `${Number(m[3])} ${months[Number(m[2]) - 1]} ${m[1]}`;
+}
+
+/** Quota di una misura negoziata: percentuale it-IT senza zeri inutili. */
+export function formatMeasureShare(sharePct: number | null | undefined): string {
+  return formatPercentCompact(sharePct);
+}
+
+/** Importo numerico di una misura: separatore delle migliaia, virgola se decimale. */
+export function formatMeasureAmount(amount: number | null | undefined): string {
+  if (amount == null || !Number.isFinite(amount)) return '—';
+  return Number.isInteger(amount) ? formatNumber(amount) : formatDecimal(amount, 2);
+}
+
+/** Testo di una misura: se è un numero grezzo (5430, 41.6) lo formatta in it-IT. */
+export function formatMeasureText(value: string | null | undefined): string {
+  const raw = String(value ?? '').trim();
+  if (!/^-?\d+(?:\.\d+)?$/.test(raw)) return raw;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return raw;
+  const decimals = raw.includes('.') ? Math.min(4, raw.split('.')[1].length) : 0;
+  return decimals === 0 ? formatNumber(n) : formatDecimal(n, decimals);
+}
+
+/** Data italiana estesa «1 gennaio 2000» da un giorno ISO YYYY-MM-DD. */
+export function formatDateLong(iso?: string | null): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso ?? '').trim());
+  if (!m) return String(iso ?? '');
+  const year = Number(m[1]);
+  const month = Number(m[2]);
+  const day = Number(m[3]);
+  if (!isCivilDay(year, month, day)) return String(iso ?? '');
+  const months = [
+    'gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno',
+    'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre',
+  ];
+  return `${day} ${months[month - 1]} ${year}`;
 }
 
 /** Giorno esistente nel calendario civile gregoriano (anni 1–9999). */

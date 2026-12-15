@@ -11,6 +11,7 @@
 import React, { useMemo, useState } from 'react';
 import type { WorldTemplate, Country } from '../../types';
 import { displayPolityName } from '../../utils/displayNames';
+import { flagEmojiFor } from '../../utils/flagEmoji';
 import { formatDateNumeric } from '../../utils/format';
 import { WorldSelectMap } from './WorldSelectMap';
 
@@ -247,51 +248,51 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({ template, onSe
               placeholder="Cerca paese…"
               aria-label="Cerca paese per nome o codice"
             />
-            {filteredCountries.map((country) => (
-              <button
-                key={country.code}
-                type="button"
-                data-country-code={country.code}
-                data-selectable="true"
-                className={`country-list-item${selectedCode === country.code ? ' selected' : ''}${recommendedCodes.has(country.code.toUpperCase()) ? ' recommended' : ''}`}
-                onClick={() => setSelectedCode(country.code)}
-                aria-pressed={selectedCode === country.code}
-              >
-                <div
-                  className="country-color"
-                  style={{ backgroundColor: country.color }}
-                />
-                <div className="country-name">{countryDisplayName(country)}</div>
-                {recommendedCodes.has(country.code.toUpperCase()) && (
-                  <span className="country-recommended" title="Nazione consigliata per questo scenario">★</span>
-                )}
-              </button>
-            ))}
+            {filteredCountries.map((country) => {
+              const flag = flagEmojiFor(country.code, country.name);
+              return (
+                <button
+                  key={country.code}
+                  type="button"
+                  data-country-code={country.code}
+                  data-selectable="true"
+                  className={`country-list-item${selectedCode === country.code ? ' selected' : ''}${recommendedCodes.has(country.code.toUpperCase()) ? ' recommended' : ''}`}
+                  onClick={() => setSelectedCode(country.code)}
+                  aria-pressed={selectedCode === country.code}
+                >
+                  {flag && <span className="country-flag" aria-hidden="true">{flag}</span>}
+                  <div className="country-name">{countryDisplayName(country)}</div>
+                  {recommendedCodes.has(country.code.toUpperCase()) && (
+                    <span className="country-recommended" title="Nazione consigliata per questo scenario">★</span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
       ) : (
 /* Fallback: vecchia griglia di card senza mappa */
         <div className="country-grid">
-          {filteredCountries.map((country) => (
-            <button
-              key={country.code}
-              type="button"
-              data-country-code={country.code}
-              data-selectable="true"
-              className={`country-card${selectedCode === country.code ? ' selected' : ''}${recommendedCodes.has(country.code.toUpperCase()) ? ' recommended' : ''}`}
-              onClick={() => setSelectedCode(country.code)}
-              aria-pressed={selectedCode === country.code}
-            >
-              <div
-                className="country-color"
-                style={{ backgroundColor: country.color }}
-              />
-              <div className="country-name">{countryDisplayName(country)}</div>
-              {recommendedCodes.has(country.code.toUpperCase()) && (
-                <span className="country-recommended" title="Nazione consigliata per questo scenario">★</span>
-              )}
-            </button>
-          ))}
+          {filteredCountries.map((country) => {
+            const flag = flagEmojiFor(country.code, country.name);
+            return (
+              <button
+                key={country.code}
+                type="button"
+                data-country-code={country.code}
+                data-selectable="true"
+                className={`country-card${selectedCode === country.code ? ' selected' : ''}${recommendedCodes.has(country.code.toUpperCase()) ? ' recommended' : ''}`}
+                onClick={() => setSelectedCode(country.code)}
+                aria-pressed={selectedCode === country.code}
+              >
+                {flag && <span className="country-flag" aria-hidden="true">{flag}</span>}
+                <div className="country-name">{countryDisplayName(country)}</div>
+                {recommendedCodes.has(country.code.toUpperCase()) && (
+                  <span className="country-recommended" title="Nazione consigliata per questo scenario">★</span>
+                )}
+              </button>
+            );
+          })}
         </div>
       )}
 
@@ -299,7 +300,11 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({ template, onSe
       {selectedCountry && (
         <div className="country-dossier" role="region" aria-label="Dossier paese">
           <div className="country-dossier-header">
-            <div className="country-dossier-color" style={{ backgroundColor: selectedCountry.color }} />
+            {flagEmojiFor(selectedCountry.code, selectedCountry.name) && (
+              <span className="country-dossier-flag" aria-hidden="true">
+                {flagEmojiFor(selectedCountry.code, selectedCountry.name)}
+              </span>
+            )}
             <div>
               <div className="country-dossier-name">{countryDisplayName(selectedCountry)}</div>
               {recommendedCodes.has(selectedCountry.code.toUpperCase()) && (

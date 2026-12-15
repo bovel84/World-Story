@@ -9,7 +9,7 @@ import type {
   BudgetLine, CrisisRisk, CrisisSnapshot, GovernmentFaction,
   Commitment, NaturalResourceSummary, PeacetimePressure, PowerAgenda, SovereignDebtTranche,
 } from '../../../services/api';
-import { formatNumber, formatPercent } from '../../../utils/format';
+import { formatDateLong, formatNumber, formatPercent } from '../../../utils/format';
 import { money as formatMld, index } from './format';
 import { sparkPoints, trendLabel, type Trend, type TrendTone } from '../accountTrend';
 import { CRISIS_LEVEL_LABEL, crisisDaysText } from '../crisisPanel';
@@ -41,7 +41,7 @@ export function Sparkline({ trend, tone }: { trend: Trend; tone: TrendTone }) {
       width="56"
       height="18"
       role="img"
-      aria-label={`Andamento dal ${from} al ${to}`}
+      aria-label={`Andamento dal ${formatDateLong(from)} al ${formatDateLong(to)}`}
       focusable="false"
     >
       <path d={path} />

@@ -203,7 +203,7 @@ function facilityGroupOfPayload(object: OperatingObjectPayload): 'factory' | 'sh
 }
 
 /** Plurale italiano minimo: «1 impianto», «2 impianti». */
-const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+const plural = (count: number, one: string, many: string) => `${formatNumber(count)} ${count === 1 ? one : many}`;
 
 const factValue = (object: OperatingObjectPayload | undefined, label: string): string =>
   object ? factsByLabel(object)[label]?.value ?? '—' : '—';

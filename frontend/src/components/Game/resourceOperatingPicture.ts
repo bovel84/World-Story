@@ -10,7 +10,7 @@
  * delle risorse naturali. L'unica trasformazione aggiunta è la divisione
  * `scorta / saldo negativo`, con tutte le guardie del caso (`domainStatus`).
  */
-import { formatNumber } from '../../utils/format';
+import { formatNumber, formatPercentCompact } from '../../utils/format';
 import type { NationResources } from './NationDock/types';
 import { deriveMaterialRows, type MaterialBalanceRow, type MaterialRowView } from './materialBalance';
 import { autonomyMonths, finiteOrNull, round1, type AutonomyReading, type DomainDriver, type DomainStatus, type DriverTone } from './domainStatus';
@@ -144,7 +144,7 @@ export function resourceOperatingPicture(resources?: Partial<NationResources> | 
     drivers.push({
       tone: 'warning',
       label: `${depletedNatural.length} giacimenti in esaurimento`,
-      detail: `${depletedNatural.map(node => `${node.label} (${node.depletionPct}%)`).join(', ')}.`,
+      detail: `${depletedNatural.map(node => `${node.label} (${formatPercentCompact(node.depletionPct)})`).join(', ')}.`,
     });
   }
   if (rows.length === 0) {

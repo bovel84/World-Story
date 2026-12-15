@@ -157,6 +157,27 @@ const POLITY_ALIASES: Readonly<Record<string, PolityAlias>> = Object.freeze({
   yugoslavia: { it: 'Jugoslavia', iso: 'YUG' },
 });
 
+// Opere e luoghi del Vaticano arrivati in inglese dagli asset Pax. Sono nomi
+// unici dello Stato pontificio: valgono sia per VAT sia per la provincia
+// «Vatican» che la mappa cataloga sotto ITA.
+const VATICAN_PLACES: Readonly<Record<string, string>> = Object.freeze({
+  'vatican city': 'Città del Vaticano',
+  'apostolic palace': 'Palazzo Apostolico',
+  'pontifical academy of sciences': 'Pontificia Accademia delle Scienze',
+  "saint peter's square": 'Piazza San Pietro',
+  'vatican city state court': 'Tribunale dello Stato della Città del Vaticano',
+  "saint peter's basilica": 'Basilica di San Pietro',
+  "saint charles's palace": 'Palazzo di San Carlo',
+  'vatican city heliport': 'Eliporto della Città del Vaticano',
+  'vatican city train station': 'Stazione ferroviaria della Città del Vaticano',
+  'vatican museums': 'Musei Vaticani',
+  'vatican city main entrance': 'Ingresso principale della Città del Vaticano',
+  'church of st. stephen of the abyssinians': 'Chiesa di Santo Stefano degli Abissini',
+  'vatican city sacristy': 'Sagrestia della Città del Vaticano',
+  'the house of saint martha': 'Casa di Santa Marta',
+  'vatican gardens': 'Giardini Vaticani',
+});
+
 /**
  * Località per paese. Le chiavi sono i nomi **così come compaiono** negli
  * asset mostrati sulla mappa:
@@ -168,6 +189,7 @@ const POLITY_ALIASES: Readonly<Record<string, PolityAlias>> = Object.freeze({
  */
 const PLACE_ALIASES: Readonly<Record<string, Readonly<Record<string, string>>>> = Object.freeze({
   ITA: Object.freeze({
+    ...VATICAN_PLACES,
     rome: 'Roma',
     turin: 'Torino',
     milan: 'Milano',
@@ -206,7 +228,7 @@ const PLACE_ALIASES: Readonly<Record<string, Readonly<Record<string, string>>>> 
   USA: Object.freeze({ 'washington, d.c.': 'Washington' }),
   ARE: Object.freeze({ 'dubaï': 'Dubai' }),
   GTM: Object.freeze({ 'guatemala city': 'Città del Guatemala' }),
-  VAT: Object.freeze({ 'vatican city': 'Città del Vaticano' }),
+  VAT: VATICAN_PLACES,
   // Esonimi inglesi delle capitali (capitals.json ↔ cities.json).
   ARM: Object.freeze({ yerevan: 'Erevan' }),
   BEL: Object.freeze({ brussels: 'Bruxelles' }),
@@ -228,6 +250,7 @@ const PLACE_ALIASES: Readonly<Record<string, Readonly<Record<string, string>>>> 
   IRN: Object.freeze({ tehran: 'Teheran' }),
   ISR: Object.freeze({ jerusalem: 'Gerusalemme' }),
   KOR: Object.freeze({ seoul: 'Seul' }),
+  KWT: Object.freeze({ 'kuwait city': 'Città del Kuwait' }),
   MEX: Object.freeze({ 'mexico city': 'Città del Messico' }),
   // «Città di Panama»: «Panama» da solo è il paese e non deve collidere con
   // l'alias della località nel ripiego testuale di eventLocation.
@@ -242,6 +265,7 @@ const PLACE_ALIASES: Readonly<Record<string, Readonly<Record<string, string>>>> 
   SVN: Object.freeze({ ljubljana: 'Lubiana' }),
   SWE: Object.freeze({ stockholm: 'Stoccolma' }),
   SYR: Object.freeze({ damascus: 'Damasco' }),
+  TTO: Object.freeze({ 'port-of-spain': 'Porto di Spagna' }),
   TUN: Object.freeze({ tunis: 'Tunisi' }),
 });
 

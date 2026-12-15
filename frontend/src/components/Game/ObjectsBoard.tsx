@@ -25,7 +25,7 @@ import {
 import { ActionImpact, UnitActionPanel, UNIT_ACTIONS, isOrderAction } from './UnitActionPanel';
 import { AirArmPanel } from './AirArmPanel';
 import { airArmView } from './airArm';
-import { formatNumber } from '../../utils/format';
+import { formatNumber, formatPercentCompact } from '../../utils/format';
 
 const tone = (value: string) => `tone-${value}`;
 
@@ -259,10 +259,10 @@ export function ObjectsBoard({ arsenal, onPreviewFormation, onRaiseFormation, on
       ? 'produzione bloccata'
       : industry.usedLines === 0 && industry.totalLines > 0
         ? `${formatNumber(industry.freeLines)} linee libere su ${formatNumber(industry.totalLines)} · industria inattiva, non spenta`
-        : `industria al ${formatNumber(industry.utilizationPct)}%`
+        : `industria al ${formatPercentCompact(industry.utilizationPct)}`
     : arsenal.industrialCapacity.blocked
       ? 'produzione bloccata'
-      : `industria al ${Math.round(arsenal.industrialCapacity.utilizationPct)}%`;
+      : `industria al ${formatPercentCompact(arsenal.industrialCapacity.utilizationPct)}`;
 
   const preview = async (armyId: string | null) => {
     if (!onPreviewFormation) return;

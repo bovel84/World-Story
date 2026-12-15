@@ -54,7 +54,8 @@ import { buildObjectInspector, objectChangeEvidence } from './mapObjectPresentat
 import { isMapWork } from './workPresentation';
 import { isLabelFullyInsideMap, isMicrostateLabelHidden, layoutMapLabels, MAP_CONTROL_OBSTACLES, mapCityLabelBudget, mapLabelPadding, type MapLabelCandidate, type MapLabelRect } from './mapLabelLayout';
 import { displayPlaceName, displayPolityName } from '../../utils/displayNames';
-import { formatDecimal } from '../../utils/format';
+import { ISO3_TO_ISO2, flagEmojiFor, hasFlagCode } from '../../utils/flagEmoji';
+import { formatDateLong, formatDecimal } from '../../utils/format';
 
 const EMPTY_EVENTS: FeedItem[] = [];
 
@@ -80,70 +81,8 @@ function writeRecentChangedRegions(scope: string, ids: string[]): void {
 // Il punto canonico di città e capitali vive in `mapModel` (`fixedCityCoordinate`):
 // renderer e ricerca leggono lo **stesso** registro geografico, senza duplicati.
 
-// Corrispondenza ISO 3166-1 alpha-3 → alpha-2 per flagcdn.com
-const ISO3_TO_ISO2: Record<string, string> = {
-  USA: 'us', RUS: 'ru', CHN: 'cn', GBR: 'gb', FRA: 'fr',
-  DEU: 'de', JPN: 'jp', IND: 'in', BRA: 'br', CAN: 'ca',
-  ITA: 'it', ESP: 'es', MEX: 'mx', AUS: 'au', KOR: 'kr',
-  SAU: 'sa', TUR: 'tr', POL: 'pl', NLD: 'nl', BEL: 'be',
-  SWE: 'se', NOR: 'no', DNK: 'dk', FIN: 'fi', AUT: 'at',
-  CHE: 'ch', PRT: 'pt', GRC: 'gr', CZE: 'cz', HUN: 'hu',
-  ROU: 'ro', BGR: 'bg', UKR: 'ua', BLR: 'by', SRB: 'rs',
-  HRV: 'hr', BIH: 'ba', SVN: 'si', SVK: 'sk', MKD: 'mk',
-  MNE: 'me', ALB: 'al', MDA: 'md', LTU: 'lt', LVA: 'lv', EST: 'ee',
-  KAZ: 'kz', KGZ: 'kg', TJK: 'tj', TKM: 'tm', UZB: 'uz',
-  AZE: 'az', GEO: 'ge', ARM: 'am', MNG: 'mn', NPL: 'np',
-  PAK: 'pk', BGD: 'bd', LKA: 'lk', MMR: 'mm', KHM: 'kh',
-  LAO: 'la', VNM: 'vn', THA: 'th', IDN: 'id', MYS: 'my',
-  PHL: 'ph', SGP: 'sg', BRN: 'bn', TWN: 'tw', PRK: 'kp',
-  IRN: 'ir', IRQ: 'iq', SYR: 'sy', ISR: 'il', JOR: 'jo',
-  LBN: 'lb', KWT: 'kw', BHR: 'bh', QAT: 'qa', ARE: 'ae',
-  OMN: 'om', YEM: 'ye', AFG: 'af', EGY: 'eg', LBY: 'ly',
-  DZA: 'dz', MAR: 'ma', TUN: 'tn', SDN: 'sd', SDS: 'ss',
-  ETH: 'et', ERI: 'er', DJI: 'dj', SOM: 'so', KEN: 'ke',
-  UGA: 'ug', TZA: 'tz', RWA: 'rw', BDI: 'bi', COD: 'cd',
-  COG: 'cg', CAF: 'cf', CMR: 'cm', TCD: 'td', NER: 'ne',
-  NGA: 'ng', BEN: 'bj', TGO: 'tg', GHA: 'gh', CIV: 'ci',
-  LBR: 'lr', SLE: 'sl', GIN: 'gn', GNB: 'gw', SEN: 'sn',
-  GMB: 'gm', MRT: 'mr', MLI: 'ml', BFA: 'bf', CPV: 'cv',
-  STP: 'st', GNQ: 'gq', GAB: 'ga', AGO: 'ao', ZMB: 'zm',
-  ZWE: 'zw', MOZ: 'mz', MWI: 'mw', ZAF: 'za', NAM: 'na',
-  BWA: 'bw', LSO: 'ls', SWZ: 'sz', MDG: 'mg', MUS: 'mu',
-  SYC: 'sc', COM: 'km', ARG: 'ar', CHL: 'cl', COL: 'co',
-  PER: 'pe', VEN: 've', ECU: 'ec', BOL: 'bo', PRY: 'py',
-  URY: 'uy', GUY: 'gy', SUR: 'sr', GTM: 'gt', BLZ: 'bz',
-  HND: 'hn', SLV: 'sv', NIC: 'ni', CRI: 'cr', PAN: 'pa',
-  CUB: 'cu', HTI: 'ht', DOM: 'do', JAM: 'jm', TTO: 'tt',
-  BHS: 'bs', BRB: 'bb', PRI: 'pr', GRD: 'gd', LCA: 'lc',
-  VCT: 'vc', KNA: 'kn', ATG: 'ag', DMA: 'dm', GRL: 'gl',
-  ISL: 'is', IRL: 'ie', LUX: 'lu', MLT: 'mt', CYP: 'cy',
-  AND: 'ad', MCO: 'mc', SMR: 'sm', LIE: 'li', FJI: 'fj',
-  PNG: 'pg', SLB: 'sb', VUT: 'vu', WSM: 'ws', TON: 'to',
-  NZL: 'nz', KIR: 'ki', NRU: 'nr', PLW: 'pw', MHL: 'mh',
-  FSM: 'fm', TLS: 'tl', GUM: 'gu', MNP: 'mp', ASM: 'as',
-  NCL: 'nc', PYF: 'pf', COK: 'ck', NIU: 'nu', PCN: 'pn',
-  WLF: 'wf', ABW: 'aw', CUW: 'cw', SXM: 'sx', MAF: 'mf',
-  BLM: 'bl', BMU: 'bm', CYM: 'ky', TCA: 'tc', VGB: 'vg',
-  VIR: 'vi', AIA: 'ai', MSR: 'ms', FLK: 'fk', SHN: 'sh',
-  SGS: 'gs', IOT: 'io', SAH: 'eh', ATA: 'aq', ATF: 'tf',
-  FRO: 'fo', GGY: 'gg', JEY: 'je', IMN: 'im', HKG: 'hk',
-  PSE: 'ps', KOS: 'xk', ALD: 'ax', CYN: 'cy', SPM: 'pm',
-};
-
-// Le bandiere emoji servono solo per i codici davvero mappati: così un codice
-// sconosciuto non stampa tre lettere al posto della bandiera.
-const hasFlagCode = (code: string): boolean =>
-  !!code && Object.prototype.hasOwnProperty.call(ISO3_TO_ISO2, code.toUpperCase());
-
-// Conversione ISO 3166-1 alpha-3 in emoji-bandiera
-const codeToEmoji = (code: string): string => {
-  if (!code || code.length !== 3) return '';
-  const toAlpha2 = ISO3_TO_ISO2[code];
-  if (!toAlpha2) return code;
-  return toAlpha2.toUpperCase().split('').map(c =>
-    String.fromCodePoint(127397 + c.charCodeAt(0))
-  ).join('');
-};
+// Le bandiere emoji vivono in `utils/flagEmoji`: solo codici noti, mai lettere o segnaposto.
+const codeToEmoji = (code: string, placeName?: string | null): string => flagEmojiFor(code, placeName);
 
 // URL PNG della bandiera su flagcdn.com dal codice paese a 3 lettere
 const getFlagUrl = (code3: string, size: number = 40): string | null => {
@@ -255,7 +194,7 @@ const createObjectPopupContent = (
   if (MILITARY_TYPES.has(obj.type) && obj.metadata?.movedDate) {
     const movement = document.createElement('div');
     movement.style.cssText = 'margin-top:8px;border-top:1px solid #496071;padding-top:8px;font-size:12px;line-height:1.5;';
-    movement.textContent = `Ultimo spostamento: ${obj.metadata.previousRegionName || 'origine registrata'} → posizione attuale · ${obj.metadata.movedDate}`;
+    movement.textContent = `Ultimo spostamento: ${obj.metadata.previousRegionName || 'origine registrata'} → posizione attuale · ${formatDateLong(String(obj.metadata.movedDate || ''))}`;
     content.append(movement);
   }
   return content;
@@ -1049,7 +988,7 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
         if (!point) return;
         regionAreas.current[region.id] = geometryAreaDeg2Client(geometry);
         previous?.marker.remove();
-        const flagEmoji = region.flag ? codeToEmoji(region.flag) : '';
+        const flagEmoji = region.flag ? codeToEmoji(region.flag, region.name) : '';
         const el = document.createElement('div');
         el.className = 'openpax-map-label';
         el.dataset.regionId = region.id;

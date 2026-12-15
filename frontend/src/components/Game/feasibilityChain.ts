@@ -10,6 +10,7 @@
  * il testo porta il significato, il colore è solo decorazione.
  */
 import type { FeasibilityExplanation } from './feasibilityExplanation';
+import { formatNumber } from '../../utils/format';
 
 export interface ChainCostLine {
   readonly resourceId: string;
@@ -119,7 +120,7 @@ export function buildFeasibilityChain(input: FeasibilityChainInput): Feasibility
     nodes.push({
       kind: 'costo',
       label: `Mantenimento ${line?.name || line?.resourceId || ''}`.trim(),
-      detail: `${lineDetail(line?.quantity ?? '', line?.unit ?? '')} ogni ${entry.periodDays} giorni`,
+      detail: `${lineDetail(line?.quantity ?? '', line?.unit ?? '')} ogni ${formatNumber(entry.periodDays)} giorni`,
       source: BASIS_SOURCE.upkeep,
     });
   }
