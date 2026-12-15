@@ -79,7 +79,7 @@
      faccia ridotta. Il box del glifo non cambia, quindi il tocco è invariato. */
   white-space: nowrap;
 }
-.military-counter-flag { position: absolute; top: -10px; right: -9px; min-width: 18px; padding: 1px 2px; border: 1px solid #07141d; background: var(--unit-color, #788797); color: #fff; font: 800 7px/1 ui-monospace, monospace; text-shadow: 0 1px #000; }
+.military-counter-flag { position: absolute; top: -10px; right: -9px; min-width: 18px; padding: 1px 2px; border: 1px solid #07141d; border-radius: 3px; background: #fffdf7; color: #26382f; font: 400 12px/1 system-ui, sans-serif; text-shadow: none; }
 /* A vista mondo la bandierina sarebbe 4–5 px: si omette solo in `compact`.
    La nazionalità resta nel bordo colorato (`--unit-color`) e nell'aria-label;
    da zoom 3 in poi la bandierina torna identica a prima. */

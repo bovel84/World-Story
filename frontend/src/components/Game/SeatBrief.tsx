@@ -19,7 +19,7 @@
 import type { CabinetAddressView } from '../../services/api';
 import { basisLabel, isUnknown } from './CabinetSession';
 import { EngineText } from './EngineText';
-import { formatFigureValue } from '../../utils/format';
+import { formatDateLong, formatFigureValue } from '../../utils/format';
 import { FAMILY_LABEL, KIND_LABEL, STATE_LABEL, memoryFamily, type MinisterMemoryRecord } from './ministerMemory';
 
 const URGENCY_LABEL: Record<string, string> = {
@@ -103,7 +103,7 @@ export function SeatBrief({ address, memory = [], onRevoke }: SeatBriefProps) {
                     {record.refs.orderId ? `ordine ${record.refs.orderId} · ` : ''}
                     {record.refs.messageId ? `messaggio ${record.refs.messageId} · ` : ''}
                     {record.refs.turn != null ? `turno ${record.refs.turn} · ` : ''}
-                    {record.refs.gameDate || 'senza data'}
+                    {record.refs.gameDate ? formatDateLong(record.refs.gameDate) : 'senza data'}
                   </span>
                   {onRevoke && record.state !== 'revoked' && (
                     <button

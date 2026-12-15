@@ -42,6 +42,9 @@ describe('WS-MINISTER-UX-05 — memoria nel fascicolo', () => {
     expect(html).toContain('respinta · respinta');
     expect(html).toContain('motivo: la distinta non è coperta');
     expect(html).toContain('messaggio tesoro#2');
+    // La data del ricordo è in italiano esteso, mai ISO grezza.
+    expect(html).toContain('1 marzo 1951');
+    expect(html).not.toContain('1951-03-01');
   });
 
   it('un atto accodato è distinto da una proposta discussa', () => {

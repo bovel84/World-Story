@@ -26,6 +26,7 @@ import {
   type CabinetSeat,
 } from './seatDecisionBoards';
 import { EVIDENCE_KEYS, evidenceLabel, type EvidenceKey } from './presentation';
+import { formatMeasureAmount, formatMeasureShare, formatMeasureText } from '../../utils/format';
 
 export interface DecisionBoardProps {
   workspace: DecisionWorkspace;
@@ -61,11 +62,11 @@ function MeasureRow({ measure }: { measure: DecisionMeasure }) {
       <span className="decision-measure-label">{measure.label}</span>
       <span className="decision-measure-value">
         {measure.sharePct !== undefined
-          ? `${measure.sharePct}%`
+          ? formatMeasureShare(measure.sharePct)
           : measure.value !== undefined
-            ? `${measure.value}${measure.unit ? ` ${measure.unit}` : ''}`
+            ? `${formatMeasureText(measure.value)}${measure.unit ? ` ${measure.unit}` : ''}`
             : measure.amount !== undefined
-              ? `${measure.amount}${measure.unit ? ` ${measure.unit}` : ''}`
+              ? `${formatMeasureAmount(measure.amount)}${measure.unit ? ` ${measure.unit}` : ''}`
               : ''}
       </span>
       <span className="decision-measure-tags">

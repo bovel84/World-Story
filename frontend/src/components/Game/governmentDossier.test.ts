@@ -65,7 +65,8 @@ describe('governmentDossier — lettura del governo e del bilancio', () => {
     // Il dettaglio nomina la debolezza reale, non «senza margini ampi».
     expect(verdict.detail).toContain('stabilità politica');
     // Il debito entra tra i segnali letti dal motore.
-    expect(verdict.signals.join(' ')).toContain('Debito pubblico 54.5% del PIL');
+    // Formato italiano: virgola decimale (prima usciva «54.5%» con il punto inglese).
+    expect(verdict.signals.join(' ')).toContain('Debito pubblico 54,5% del PIL');
   });
 
   it('un debito insostenibile rende fragile una nazione in avanzo', () => {

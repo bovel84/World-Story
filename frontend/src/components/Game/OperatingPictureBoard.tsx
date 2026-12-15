@@ -20,6 +20,7 @@ import type {
   OperatingDomain,
 } from './nationalOperatingPicture';
 import { NATION_SECTION_LABEL, type NationSection } from '../../stores/nationDock';
+import { formatDateLong } from '../../utils/format';
 
 /** Da un dominio alla sezione di dettaglio che lo approfondisce (V03: 4 sezioni). */
 const SECTION_FOR_DOMAIN: Record<OperatingDomain['id'], NationSection> = {
@@ -226,7 +227,7 @@ export function IndustryDetail({ picture }: { picture: NationalOperatingPicture 
               <li key={item.id} className={item.blocker ? tone('warning') : undefined}>
                 <b>{item.label}</b>
                 <span>{item.sector} · {n(item.capacityDemand)} linee{item.progressPct !== null ? ` · ${pct(item.progressPct)}` : ''}</span>
-                {item.expectedDate && <small>consegna prevista {item.expectedDate}</small>}
+                {item.expectedDate && <small>consegna prevista {formatDateLong(item.expectedDate)}</small>}
                 {item.blocker && <em>{item.blocker}</em>}
               </li>
             ))}
@@ -244,7 +245,7 @@ export function IndustryDetail({ picture }: { picture: NationalOperatingPicture 
                   {pct(item.progressPct)} avviato · consegnate {n(item.deliveredUnits)} · in lavorazione {n(item.inProgressUnits)}
                   {item.projectedUnits > 0 ? ` · previste ${n(item.projectedUnits)} a fine lavorazione` : ''}
                 </span>
-                {item.ratePerMonth !== null && <small>ritmo {n(item.ratePerMonth)} unità/mese{item.expectedDate ? ` · consegna ${item.expectedDate}` : ''}</small>}
+                {item.ratePerMonth !== null && <small>ritmo {n(item.ratePerMonth)} unità/mese{item.expectedDate ? ` · consegna ${formatDateLong(item.expectedDate)}` : ''}</small>}
                 {item.limits.length > 0 && <em>limiti: {item.limits.join(' · ')}</em>}
               </li>
             ))}

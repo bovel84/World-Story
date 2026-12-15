@@ -12,6 +12,7 @@ import { useSimulationStore } from '../../stores/simulationRuntime';
 import { findActiveBilateralChat } from './diplomaticChatNavigation';
 import type { Region } from '../../types';
 import { deriveDiplomacyPresence, type DiplomacyEntry } from './diplomacyPresence';
+import { flagEmojiFor } from '../../utils/flagEmoji';
 
 interface DiplomacyPanelProps {
   gameId: string;
@@ -40,32 +41,6 @@ const REL_TEXT: Record<string, string> = {
   ally: '#1f5f3a',
   hostile: '#9f3028',
   neutral: '#4b5563',
-};
-
-const FLAG_EMOJI: Record<string, string> = {
-  USA: '🇺🇸', RUS: '🇷🇺', CHN: '🇨🇳', GBR: '🇬🇧', FRA: '🇫🇷',
-  DEU: '🇩🇪', JPN: '🇯🇵', IND: '🇮🇳', BRA: '🇧🇷', CAN: '🇨🇦',
-  ITA: '🇮🇹', ESP: '🇪🇸', MEX: '🇲🇽', AUS: '🇦🇺', KOR: '🇰🇷',
-  SAU: '🇸🇦', TUR: '🇹🇷', POL: '🇵🇱', NLD: '🇳🇱', BEL: '🇧🇪',
-  SWE: '🇸🇪', NOR: '🇳🇴', DNK: '🇩🇰', FIN: '🇫🇮', AUT: '🇦🇹',
-  CHE: '🇨🇭', PRT: '🇵🇹', GRC: '🇬🇷', CZE: '🇨🇿', HUN: '🇭🇺',
-  ROU: '🇷🇴', BGR: '🇧🇬', UKR: '🇺🇦', KAZ: '🇰🇿', ARG: '🇦🇷',
-  CHL: '🇨🇱', COL: '🇨🇴', PER: '🇵🇪', VEN: '🇻🇪', ECU: '🇪🇨',
-  BOL: '🇧🇴', PRY: '🇵🇾', URY: '🇺🇾', GTM: '🇬🇹', CUB: '🇨🇺',
-  HTI: '🇭🇹', DOM: '🇩🇴', HND: '🇭🇳', NIC: '🇳🇮', CRI: '🇨🇷',
-  PAN: '🇵🇦', SLV: '🇸🇻', JAM: '🇯🇲', TTO: '🇹🇹', PRK: '🇰🇵',
-  VNM: '🇻🇳', THA: '🇹🇭', IDN: '🇮🇩', MYS: '🇲🇾', PHL: '🇵🇭',
-  PAK: '🇵🇰', BGD: '🇧🇩', IRN: '🇮🇷', IRQ: '🇮🇶', SYR: '🇸🇾',
-  ISR: '🇮🇱', EGY: '🇪🇬', LBY: '🇱🇾', DZA: '🇩🇿', MAR: '🇲🇦',
-  TUN: '🇹🇳', NGA: '🇳🇬', ZAF: '🇿🇦', ETH: '🇪🇹', KEN: '🇰🇪',
-  GHA: '🇬🇭', AGO: '🇦🇴', MOZ: '🇲🇿', TZA: '🇹🇿', CMR: '🇨🇲',
-  COD: '🇨🇩', SDN: '🇸🇩', SOM: '🇸🇴', YEM: '🇾🇪', AFG: '🇦🇫',
-  MMR: '🇲🇲', KHM: '🇰🇭', LAO: '🇱🇦', MNG: '🇲🇳', NPL: '🇳🇵',
-  LKA: '🇱🇰', AZE: '🇦🇿', GEO: '🇬🇪', ARM: '🇦🇲', BLR: '🇧🇾',
-  MDA: '🇲🇩', LTU: '🇱🇹', LVA: '🇱🇻', EST: '🇪🇪', SRB: '🇷🇸',
-  HRV: '🇭🇷', BIH: '🇧🇦', SVN: '🇸🇮', SVK: '🇸🇰', MKD: '🇲🇰',
-  MNE: '🇲🇪', ALB: '🇦🇱', RWA: '🇷🇼', UZB: '🇺🇿', TKM: '🇹🇲',
-  KGZ: '🇰🇬', TJK: '🇹🇯',
 };
 
 export const DiplomacyPanel: React.FC<DiplomacyPanelProps> = ({
@@ -242,7 +217,7 @@ export const DiplomacyPanel: React.FC<DiplomacyPanelProps> = ({
               {allies.map(e => (
                 <div key={e.id} className="diplomacy-entry">
                   <span className="diplomacy-status-dot" style={{ backgroundColor: REL_COLOR.ally }} />
-                  {FLAG_EMOJI[e.id] && <span className="diplomacy-flag" aria-hidden="true">{FLAG_EMOJI[e.id]}</span>}
+                  {flagEmojiFor(e.id, e.name) && <span className="diplomacy-flag" aria-hidden="true">{flagEmojiFor(e.id, e.name)}</span>}
                   <span>{e.name}</span>
                   <button type="button" className="btn-negotiate"
                     disabled={!!openingChatId || gameId.startsWith('local_')}
@@ -263,7 +238,7 @@ export const DiplomacyPanel: React.FC<DiplomacyPanelProps> = ({
               {hostiles.map(e => (
                 <div key={e.id} className="diplomacy-entry">
                   <span className="diplomacy-status-dot" style={{ backgroundColor: REL_COLOR.hostile }} />
-                  {FLAG_EMOJI[e.id] && <span className="diplomacy-flag" aria-hidden="true">{FLAG_EMOJI[e.id]}</span>}
+                  {flagEmojiFor(e.id, e.name) && <span className="diplomacy-flag" aria-hidden="true">{flagEmojiFor(e.id, e.name)}</span>}
                   <span>{e.name}</span>
                   <button type="button" className="btn-negotiate"
                     disabled={!!openingChatId || gameId.startsWith('local_')}

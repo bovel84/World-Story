@@ -13,7 +13,7 @@
  * Se il motore non pubblica la capacità, il Dossier **lo dice**: non esiste un
  * secondo calcolo nel browser che la sostituisca.
  */
-import { formatNumber, formatPercent } from '../../utils/format';
+import { formatDateLong, formatNumber, formatPercent } from '../../utils/format';
 import type { NationAccount, NationResources } from './NationDock/types';
 import type { ArsenalResponse, IndustrialAllocationPayload, ProductionOrder } from '../../services/api';
 import type { CompletedProcess, NationalProcess } from './nationDossier';
@@ -163,7 +163,7 @@ export function industryOperatingPicture(input: IndustryInput): IndustryPicture 
         kind,
         sector: allocation.sector,
         detail: order
-          ? `Avviata ${order.startedDate}${order.expectedDate ? ` · consegna prevista ${order.expectedDate}` : ''}`
+          ? `Avviata ${formatDateLong(order.startedDate)}${order.expectedDate ? ` · consegna prevista ${formatDateLong(order.expectedDate)}` : ''}`
           : allocation.basis,
         capacityDemand: allocation.capacityDemand,
         progressPct: order ? round1(Number(order.progress) || 0) : null,
@@ -179,7 +179,7 @@ export function industryOperatingPicture(input: IndustryInput): IndustryPicture 
         label: allocation.label,
         kind,
         sector: category?.label ?? allocation.sector,
-        detail: process ? (process.summary || `Avviato ${process.started_date}`) : allocation.basis,
+        detail: process ? (process.summary || `Avviato ${formatDateLong(process.started_date)}`) : allocation.basis,
         capacityDemand: allocation.capacityDemand,
         progressPct: process ? finiteOrNull(process.progress) : null,
         expectedDate: process?.expected_date ?? null,

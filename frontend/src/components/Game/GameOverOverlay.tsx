@@ -10,6 +10,7 @@
 import { useRef } from 'react';
 import { AccessibleDialog } from '../ui/AccessibleDialog';
 import type { CrisisDimension, GameEnding } from '../../services/api';
+import { formatDateLong } from '../../utils/format';
 
 const ENDING_LABEL: Record<GameEnding['kind'], string> = {
   revolution: 'Rivolta',
@@ -64,7 +65,7 @@ export function GameOverOverlay({
         <h2>{ending.title}</h2>
         {date && (
           <p className="game-over-date">
-            {date}
+            {formatDateLong(date)}
             {turn ? ` · turno ${turn}` : ''}
           </p>
         )}

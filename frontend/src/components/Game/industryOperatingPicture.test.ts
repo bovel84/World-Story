@@ -89,7 +89,9 @@ describe('COUNTRY-CLARITY ENGINE · industria', () => {
     const production = picture.assignments.find(item => item.kind === 'produzione')!;
     expect(production.capacityDemand).toBe(16);
     expect(production.progressPct).toBe(25);
-    expect(production.detail).toContain('consegna prevista 2026-02-01');
+    // Le date in UI sono in italiano, non ISO.
+    expect(production.detail).toContain('consegna prevista 1 febbraio 2026');
+    expect(production.detail).not.toContain('2026-02-01');
     const project = picture.assignments.find(item => item.kind === 'progetto')!;
     expect(project.capacityDemand).toBe(6);
     expect(project.progressPct).toBe(40);

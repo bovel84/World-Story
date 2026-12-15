@@ -115,7 +115,9 @@ describe('treasuryAct', () => {
     const act = treasuryAct({ session: session(), picture, sources: sources() });
     expect(act.voice).toContain('15,1%');
     expect(act.voice).toContain('Scuola elementare');
-    expect(act.voice).toContain('2026-05-01');
+    // Data mostrata in italiano esteso, mai ISO grezza.
+    expect(act.voice).toContain('1 maggio 2026');
+    expect(act.voice).not.toContain('2026-05-01');
   });
 
   it('le due strade hanno costo immediato + effetto futuro e un ordine firmabile', () => {
