@@ -3227,3 +3227,15 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .forze-receipt-diff ul { list-style: none; margin: 0; padding: 0; }
 .forze-receipt-diff li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-top: 1px dotted #d6ccb8; font-size: 13px; }
 .forze-receipt-diff .num { font-variant-numeric: tabular-nums; letter-spacing: 0; text-align: right; white-space: nowrap; }
+
+/* Registro atti: atti eseguiti (ricevute Forze) e stati in corso. */
+.order-register-executed { margin-top: 12px; }
+.order-register-act-executed { border-left: 3px solid #2f6b47; padding-left: 8px; }
+.order-register-act-executed[data-receipt-status="in_corso"] { border-left-color: #8a5a12; }
+.order-register-act-executed[data-receipt-status="respinto"] { border-left-color: #9f3028; }
+.order-register-receipt-meta { display: block; margin-top: 2px; font-size: 13px; color: #44564c; }
+.order-register-receipt-details summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 13px; color: #2f4f3d; }
+.order-register-receipt-details ul { margin: 0; padding-left: 18px; font-size: 13px; }
+.order-register-state-eseguito, .order-register-state-in_corso { font-weight: 700; }
+.forze-receipt.status-in_corso { border-left-color: #8a5a12; }
+.forze-receipt-status.status-in_corso { background: #7a4f0e; }

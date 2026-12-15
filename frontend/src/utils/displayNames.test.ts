@@ -201,3 +201,26 @@ describe('display names — refusi ed esonimi delle località mostrate', () => {
     expect(displayPlaceName('Shenzen', 'DEU')).toBe('Shenzen');
   });
 });
+
+describe('display names — luoghi del Vaticano', () => {
+  it('traduce i POI inglesi del Vaticano con il codice dello Stato o della provincia italiana', () => {
+    expect(displayPlaceName('Apostolic Palace', 'VAT')).toBe('Palazzo Apostolico');
+    expect(displayPlaceName("Saint Peter's Basilica", 'VAT')).toBe('Basilica di San Pietro');
+    expect(displayPlaceName('Apostolic Palace', 'ITA')).toBe('Palazzo Apostolico');
+    expect(displayPlaceName("Saint Peter's Square", 'ITA')).toBe('Piazza San Pietro');
+    expect(displayPlaceName('Vatican Museums', 'ITA')).toBe('Musei Vaticani');
+  });
+
+  it('non tocca nomi sconosciuti o di altri paesi', () => {
+    expect(displayPlaceName('Apostolic Palace', 'FRA')).toBe('Apostolic Palace');
+    expect(displayPlaceName('Palazzo Nuovo', 'ITA')).toBe('Palazzo Nuovo');
+  });
+});
+
+describe('display names — altre capitali inglesi note', () => {
+  it('traduce Kuwait City e Port-of-Spain con il paese giusto', () => {
+    expect(displayPlaceName('Kuwait City', 'KWT')).toBe('Città del Kuwait');
+    expect(displayPlaceName('Port-of-Spain', 'TTO')).toBe('Porto di Spagna');
+    expect(displayPlaceName('Kuwait City', 'SAU')).toBe('Kuwait City');
+  });
+});

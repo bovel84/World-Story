@@ -222,4 +222,12 @@ describe('WS-GOV-DIALOGUE-TO-ACT — l’atto dalla proposta corrente', () => {
     expect(draft.text).toBe(road.order.kind === 'text' ? road.order.text : '');
     expect(draft.capability).toBe('text-order');
   });
+
+  it('accetta il valore lungo di un concentramento di reparti (oltre 120 caratteri)', () => {
+    const value = 'Fondi «1ª Brigata corazzata», «2ª Brigata corazzata», «3ª Brigata corazzata», «4ª Brigata di fanteria», «6ª Brigata di fanteria», «7ª Brigata di fanteria», «8ª Brigata di fanteria», «9ª Brigata di fanteria», «10ª Brigata di fanteria», «11ª Brigata di fanteria» e «12ª Brigata di fanteria» nella «5ª Brigata di fanteria»';
+    expect(value.length).toBeGreaterThan(120);
+    const actions = parseDecisionActions('```decision\n' + JSON.stringify({ op: 'update-proposal', objective: 'Ordine di forza: Concentramento delle forze', changes: [{ label: 'Ordine di forza', value, kind: 'other', source: 'minister', status: 'proposed' }] }) + '\n```');
+    expect(actions).toHaveLength(1);
+    expect((actions[0] as any).changes?.[0]?.value).toBe(value);
+  });
 });

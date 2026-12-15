@@ -7,6 +7,7 @@
  * il giudizio è una soglia applicata ai numeri del motore, non una cifra nuova.
  */
 
+import { formatDecimal, formatPercentCompact } from '../../utils/format';
 import type {
   FactionLever,
   FactionStance,
@@ -92,6 +93,11 @@ const round = (value: number, digits = 1): number => {
   const factor = 10 ** digits;
   return Math.round(value * factor) / factor;
 };
+/** Numero it-IT con i decimali necessari, senza zeri finali né punto inglese. */
+const num = (value: number, digits = 1): string => {
+  const text = formatDecimal(value, digits);
+  return text.includes(',') ? text.replace(/,?0+$/, '') : text;
+};
 const number = (value: unknown): number =>
   Number.isFinite(Number(value)) ? Number(value) : 0;
 
@@ -130,17 +136,17 @@ export function nationalVerdict(
 
   const signals: string[] = [];
   const fiscalYear = deficitPct > 0.05
-    ? `disavanzo ${round(deficitPct)}% del PIL l'anno`
+    ? `disavanzo ${formatPercentCompact(deficitPct)} del PIL l'anno`
     : deficitPct < -0.05
-      ? `avanzo ${round(-deficitPct)}% del PIL l'anno`
+      ? `avanzo ${formatPercentCompact(-deficitPct)} del PIL l'anno`
       : 'pareggio di bilancio';
-  signals.push(`Saldo ${balance >= 0 ? 'attivo' : 'passivo'} di ${round(Math.abs(balance), 2)} mld al mese · ${fiscalYear}`);
-  signals.push(`Spesa militare ${round(defencePct)}% del PIL`);
+  signals.push(`Saldo ${balance >= 0 ? 'attivo' : 'passivo'} di ${num(Math.abs(balance), 2)} mld al mese · ${fiscalYear}`);
+  signals.push(`Spesa militare ${formatPercentCompact(defencePct)} del PIL`);
   if (debtRatio > 0) {
-    signals.push(`Debito pubblico ${round(debtRatio)}% del PIL${debtService > 0 ? ` · interessi ${round(debtService)}% delle entrate` : ''}`);
+    signals.push(`Debito pubblico ${formatPercentCompact(debtRatio)} del PIL${debtService > 0 ? ` · interessi ${formatPercentCompact(debtService)} delle entrate` : ''}`);
   }
-  signals.push(`Crescita annua ${growthPct >= 0 ? '+' : ''}${round(growthPct)}%`);
-  signals.push(`Stabilità ${round(stability)}/100 · tensione ${round(tension)}/100`);
+  signals.push(`Crescita annua ${growthPct > 0 ? '+' : ''}${formatPercentCompact(growthPct)}`);
+  signals.push(`Stabilità ${num(stability, 0)}/100 · tensione ${num(tension, 0)}/100`);
 
   let level: VerdictLevel;
   if (deficitPct >= 8 || debtService >= 50 || tension >= 70 || (debtRatio >= 130 && deficitPct > 0)) level = 'critica';
@@ -160,11 +166,11 @@ export function nationalVerdict(
   // Il dettaglio nomina la debolezza reale del momento, così non contraddice i
   // segnali (es. un avanzo non viene descritto come «senza margini»).
   const weakness = stability < 55
-    ? `la stabilità politica è nella media (${round(stability)}/100) e un evento imprevisto può erodere il consenso`
+    ? `la stabilità politica è nella media (${num(stability, 1)}/100) e un evento imprevisto può erodere il consenso`
     : debtRatio >= 60
-      ? `il debito è moderato (${round(debtRatio)}% del PIL) e va tenuto sotto controllo`
+      ? `il debito è moderato (${formatPercentCompact(debtRatio)} del PIL) e va tenuto sotto controllo`
       : growthPct < 1
-        ? `la crescita è lenta (${growthPct >= 0 ? '+' : ''}${round(growthPct)}%)`
+        ? `la crescita è lenta (${growthPct > 0 ? '+' : ''}${formatPercentCompact(growthPct)})`
         : 'i margini restano contenuti';
 
   const detail = level === 'solida'
@@ -248,7 +254,7 @@ export function factionMemoryView(faction: GovernmentFaction | null | undefined)
     resentment,
     trend,
     label: MEMORY_TREND_LABEL[trend] ?? 'Fiducia stabile',
-    text: `Fiducia ${trust}/100, ${trend}${last}`,
+    text: `Fiducia ${num(trust, 1)}/100, ${trend}${last}`,
   };
 }
 
@@ -291,12 +297,12 @@ export function councilPresence(government?: GovernmentSnapshot | null): Council
   const pressure = round(government.pressureIndex);
   const cohesion = round(government.cohesion);
   const parts: string[] = [];
-  if (dominant) parts.push(`${dominant.name} guida l'agenda (${round(dominant.powerPct)}% di influenza)`);
+  if (dominant) parts.push(`${dominant.name} guida l'agenda (${formatPercentCompact(dominant.powerPct)} di influenza)`);
   if (angriest && angriest.id !== dominant?.id) parts.push(`Criticità maggiore: ${angriest.name}`);
   if (government.headline) parts.push(government.headline);
   return {
     tone: pressureTone(government.pressureIndex),
-    headline: `Il consiglio ${pressureLabel(government.pressureIndex)}: coesione ${cohesion}%, pressione ${pressure}%`,
+    headline: `Il consiglio ${pressureLabel(government.pressureIndex)}: coesione ${num(cohesion, 1)}%, pressione ${num(pressure, 1)}%`,
     detail: parts.join(' · '),
     dominantName: dominant?.name ?? null,
     angriestName: angriest?.name ?? null,

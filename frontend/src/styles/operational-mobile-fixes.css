@@ -374,6 +374,8 @@
   :root {
     --ws-footer-h: calc(var(--ws-rail-h, 64px) + env(safe-area-inset-bottom, 0px));
     --ws-composer-h: 72px;
+    /* Barra di conferma paese: più alta della rail per il pulsante «Gioca». */
+    --ws-country-footer-h: calc(var(--ws-footer-h) + 36px);
   }
   .game-shell-rail {
     background: var(--ws-surface-command, #fffdf7) !important;
@@ -787,4 +789,181 @@
     -webkit-box-orient: vertical;
   }
   .compact-briefing .compact-briefing-list li { min-width: 0; }
+}
+
+
+/* ==========================================================================
+   Audit 15/12 (residui) — footer, contrasti, bandiere, numeri, a capo.
+   ========================================================================== */
+
+/* 2. Contrasto dei testi secondari e dei controlli disabilitati (≥ 4,5:1). */
+.template-selector .template-description-toggle {
+  color: #245c43 !important;
+  -webkit-text-fill-color: #245c43 !important;
+  opacity: 1;
+}
+.template-selector .template-description-toggle:hover,
+.template-selector .template-description-toggle:focus-visible {
+  color: #173d2b !important;
+  -webkit-text-fill-color: #173d2b !important;
+}
+.country-selector .country-recommended,
+.country-selector .country-list-item .country-recommended,
+.country-selector .country-card .country-recommended {
+  color: #7a4f14 !important;
+  -webkit-text-fill-color: #7a4f14 !important;
+}
+.country-selector .country-dossier-strengths { color: #1f6b3a !important; }
+.country-selector .country-dossier-challenges { color: #8d2f27 !important; }
+.landing.landing .landing-save-identity,
+.landing.landing .landing-continue-identity { color: #4f5d55 !important; -webkit-text-fill-color: #4f5d55 !important; }
+.landing.landing .landing-save-identity b,
+.landing.landing .landing-continue-identity b { color: #26382f !important; -webkit-text-fill-color: #26382f !important; }
+.landing .landing-save-status.ok { color: #1f5f3a !important; }
+.landing .landing-save-status.error { color: #8d2f27 !important; }
+.diplomacy-panel .diplomacy-section-title { filter: none !important; }
+.world-news-panel .event-feed-updates,
+.world-news-panel .event-feed-updates > summary {
+  color: #4f5d55 !important;
+  -webkit-text-fill-color: #4f5d55 !important;
+}
+.world-news-panel .event-feed-updates > summary { border-color: #9db3a2 !important; }
+.world-news-panel .event-feed-updates > summary::before { color: #245c43 !important; }
+
+/* Pulsanti disabilitati delle Forze: leggibili, non sbiaditi. */
+.forces-desk .forze-organize button:disabled,
+.forces-desk .forze-organize-actions button:disabled,
+.forces-desk .forze-organize-actions .btn:disabled,
+.forze-organize button:disabled,
+.forze-primary:disabled, .forze-secondary:disabled, .forze-danger:disabled {
+  opacity: 1 !important;
+  background: #e5e7e1 !important;
+  border-color: #aeb7ad !important;
+  color: #35403a !important;
+  -webkit-text-fill-color: #35403a !important;
+  cursor: not-allowed;
+}
+
+/* 3. Bandiere: dimensione stabile, mai cerchi colorati segnaposto. */
+.country-selector .country-flag,
+.country-selector .country-dossier-flag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  font-size: 24px !important;
+  line-height: 1 !important;
+  flex: none;
+}
+
+/* 5. Letter-spacing zero sui valori numerici della Tavola e del Consiglio. */
+:is(.council-board-measure-value, .council-board-measure-label,
+  .council-board-provenance, .council-board-position-reason,
+  .council-board-position-status, .council-fact-value, .council-fact-count,
+  .decision-measure-value, .council-meeting-line-value, .council-board-objective,
+  .council-board-participants, .council-fact-items, .council-board-measure-status,
+  .council-room-context, .council-contribution-measures li, .council-board-measure) {
+  letter-spacing: 0 !important;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 767px) {
+  /* 1. Footer fisso: padding pari all'altezza del footer (+ composer dove c'è)
+     su ogni contenitore scorrevole; il footer resta opaco. */
+  .country-selector {
+    --ws-country-footer-h: calc(var(--ws-footer-h) + 36px);
+    padding-bottom: calc(var(--ws-country-footer-h) + 16px) !important;
+    scroll-padding-bottom: calc(var(--ws-country-footer-h) + 16px);
+  }
+  .country-selector .country-list {
+    padding-bottom: calc(var(--ws-country-footer-h) + 12px) !important;
+    scroll-padding-bottom: calc(var(--ws-country-footer-h) + 12px);
+  }
+  .country-selector .country-dossier {
+    margin-bottom: calc(var(--ws-country-footer-h) + 12px);
+    scroll-margin-bottom: calc(var(--ws-country-footer-h) + 12px);
+  }
+  .country-selector .country-confirm-bar {
+    background: #fffdf7 !important;
+    opacity: 1;
+  }
+  .game-shell-desk > .nation-desk,
+  .game-shell-desk > .forces-desk,
+  .game-shell-desk > .questions-desk,
+  .game-shell-desk > .suggestions-content,
+  .game-shell-desk > .desk-content,
+  .desk-content,
+  .forces-desk,
+  .questions-desk,
+  .suggestions-content,
+  .province-inspector,
+  .province-inspector-body,
+  .government-office.council-office.government-home,
+  .gov-mobile #gov-panel-dialogue .minister-thread,
+  .opening-body,
+  .world-news-panel .event-feed-list,
+  .game-shell-desk .event-feed-list {
+    padding-bottom: calc(var(--ws-footer-h) + 16px) !important;
+    scroll-padding-bottom: calc(var(--ws-footer-h) + 16px);
+  }
+  .diplomacy-chat-wrap .chat-messages {
+    padding-bottom: calc(var(--ws-footer-h) + var(--ws-composer-h) + 16px) !important;
+    scroll-padding-bottom: calc(var(--ws-footer-h) + var(--ws-composer-h) + 16px);
+  }
+  .diplomacy-chat-wrap .chats-list {
+    padding-bottom: calc(var(--ws-footer-h) + 16px) !important;
+    scroll-padding-bottom: calc(var(--ws-footer-h) + 16px);
+  }
+  .diplomacy-chat-wrap .chat-list-footer { background: #fff !important; opacity: 1; }
+  .news-flash-overlay .news-flash-body,
+  .article-overlay .newspaper-article-body,
+  .save-modal-body,
+  .llm-modal-body,
+  .preset-editor-body,
+  .simulation-event-reader,
+  .gov-sheet-body,
+  .council-room-thread,
+  .council-room-board {
+    padding-bottom: calc(var(--ws-footer-h) + 16px) !important;
+  }
+
+  /* 6. Titoli e nomi: mai una parola per riga né parole spezzate. */
+  .template-selector .template-card .template-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    max-width: 100%;
+    font-size: clamp(1.05rem, 4.8vw, 1.35rem) !important;
+    line-height: 1.18 !important;
+    text-wrap: balance;
+    overflow-wrap: normal;
+    word-break: keep-all;
+    hyphens: none;
+  }
+  .forze-card-name,
+  .forces-desk .forze-card-name,
+  .forze-weapon-card .forze-card-name {
+    overflow-wrap: normal !important;
+    word-break: keep-all !important;
+    hyphens: none !important;
+    font-size: clamp(12.5px, 3.6vw, 14px) !important;
+    line-height: 1.25 !important;
+  }
+
+  /* 6. Pulsanti Forze e Tavola: area toccabile e padding interno. */
+  .forze-organize .forze-organize-actions button,
+  .forze-actions button,
+  .forze-production-actions button,
+  .forze-card button,
+  .council-board button,
+  .decision-board button,
+  .council-meeting button,
+  .council-room-board button {
+    min-height: 44px;
+    padding-left: 12px !important;
+    padding-right: 12px !important;
+  }
 }

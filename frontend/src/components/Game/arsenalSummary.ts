@@ -10,7 +10,7 @@
  * calcola né stima nulla per conto proprio.
  */
 
-import { formatMoney, formatNumber } from '../../utils/format';
+import { formatMoney, formatNumber, formatPercentCompact } from '../../utils/format';
 import { formatDate } from './NationDock/format';
 
 export interface ProductionOrderLike {
@@ -86,7 +86,7 @@ export function arsenalLineSummary(line: ArsenalLineLike, production?: ArsenalPr
   const parts = [`×${formatNumber(line.quantity)} in servizio`];
   if (production && production.quantity > 0) {
     const eta = production.expectedDate ? `, consegna ${formatDate(production.expectedDate)}` : '';
-    parts.push(`in produzione ×${production.quantity} (${production.progress}%${eta})`);
+    parts.push(`in produzione ×${formatNumber(production.quantity)} (${formatPercentCompact(production.progress)}${eta})`);
   } else {
     parts.push('nessun ordine in corso');
   }

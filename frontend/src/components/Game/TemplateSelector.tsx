@@ -15,6 +15,26 @@ const PresetEditorModal = lazy(() => import('./PresetEditorModal').then(mod => (
 
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 
+/**
+ * Traduzione italiana delle descrizioni che il preset fornisce in inglese.
+ * I dati e gli id del server restano invariati: cambia solo il testo mostrato.
+ */
+export const ITALIAN_DESCRIPTION_BY_ID: Readonly<Record<string, string>> = Object.freeze({
+  modern_world_provinces: `Tutto ciò che precede la data di inizio è accaduto storicamente.
+
+Ogni politia dovrebbe comportarsi in modo realistico e logico.
+
+Questa partita specifica include anche una mappa della Luna in una dimensione diversa. Meccanicamente quella mappa funziona come quella terrestre, tranne per il fatto che ogni regione rappresenta una formazione del lato visibile della Luna. Poiché non esistono nomi ben stabiliti per gli altopiani del polo nord e del polo sud lunari, né per molte formazioni del lato nascosto, quelle intere sezioni della mappa lunare prendono semplicemente il nome dell'intera regione del polo nord, della regione degli altopiani del sud e del lato nascosto della Luna. Devi prestare attenzione alle regioni del lato visibile della Luna, dove le politie interagiranno qualora la partita arrivi a uno stato in cui l'interazione e l'occupazione di regioni lunari siano possibili. Le regioni lunari sono elencate separatamente da quelle della dimensione predefinita, cioè la Terra. Al primo turno tutte le regioni lunari restano senza proprietario.
+Ciò significa che nella tua simulazione devi seguire le seguenti linee guida:
+
+Le regioni «Lato nascosto della Luna», «Regione polare nord lunare» e «Altopiani del sud lunare» non dovrebbero quasi mai essere occupate o possedute da una politia, a meno che quella politia abbia effettivamente stabilito l'occupazione dell'INTERA REGIONE del lato nascosto della Luna, dell'intera regione polare nord o dell'intera regione degli altopiani del sud lunare, definita come tutta la terra compresa tra la linea degli 82 gradi sud e quella dei 60 gradi sud, ovvero tutto ciò che non è costituito dai crateri e dalle regioni chiave attorno al polo sud lunare. Quindi, se un paese interagisce semplicemente con una di queste 3 enormi regioni, rappresentalo con un evento ben formulato o un elemento della mappa. Non trasferire la proprietà dell'intera regione, a meno che, di nuovo, l'intera regione non sia stata effettivamente occupata da una politia. Tutto questo è possibile solo in uno stato di gioco in cui logicamente le politie sarebbero in grado persino di stabilire un'«occupazione» di regioni lunari, che sia tramite costruzioni o persino con un esercito. In uno stato di gioco in cui ciò non sarebbe realisticamente possibile, non c'è bisogno di trasferire la proprietà di alcuna regione. Questa regola si adatta anche alla difficoltà, naturalmente: impossibile dovrebbe avere più difficoltà in tutto quanto sopra, la modalità normale una difficoltà realistica e molto facile poter fare qualsiasi cosa in qualsiasi momento.`,
+});
+
+/** Descrizione mostrata: italiano per i preset tradotti, originale per gli altri. */
+export function localizedTemplateDescription(template: Pick<TemplateInfo, 'id' | 'description'>): string {
+  return ITALIAN_DESCRIPTION_BY_ID[template.id] ?? template.description;
+}
+
 interface TemplateSelectorProps {
   onSelect: (template: WorldTemplate) => void;
   onBack: () => void;
@@ -154,7 +174,7 @@ export const TemplateSelector: React.FC<TemplateSelectorProps> = ({ onSelect, on
   const archivedCount = templates.filter(t => t.archived).length;
   const visibleTemplates = query
     ? inView.filter(t =>
-        t.name.toLowerCase().includes(query) || t.description.toLowerCase().includes(query))
+        t.name.toLowerCase().includes(query) || localizedTemplateDescription(t).toLowerCase().includes(query))
     : inView;
 
   if (loading) {
@@ -293,7 +313,7 @@ export const TemplateSelector: React.FC<TemplateSelectorProps> = ({ onSelect, on
                 </span>
               </div>
               <div className="template-description">
-                {expandedId === template.id ? template.description : pitch(template.description)}
+                {(() => { const description = localizedTemplateDescription(template); return expandedId === template.id ? description : pitch(description); })()}
               </div>
               <div className="template-meta">
                 <span>📅 {formatDateNumeric(template.start_date, template.start_date)}</span>
@@ -309,7 +329,7 @@ export const TemplateSelector: React.FC<TemplateSelectorProps> = ({ onSelect, on
                 )}
               </div>
             </button>
-            {template.description.length > PITCH_MAX && (
+            {localizedTemplateDescription(template).length > PITCH_MAX && (
               <button
                 type="button"
                 className="template-description-toggle"

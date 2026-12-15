@@ -146,24 +146,36 @@ export function parseForceIntent(text: string, options: { lastUnit?: string } = 
       ?? body.match(new RegExp(`uomini\\s*[:=]?\\s*${NUM}`))
       ?? body.match(new RegExp(`${NUM}\\s*(?:uomini|riservisti)?\\s*(?:dalla|dalle)?\\s*riserva`));
     const nameMatch = body.match(/(?:chiamata|denominata|nome)\s+[«"']?([^»"',.;]+)[»"']?/i);
-    const leading = body.match(/\b(?:crea|creare|crei|costituisci|istituisci)\s+(?:una\s+|un\s+|la\s+|il\s+|l['’])?(?:(?:nuova|nuovo)\s+)?(.+?)(?=\s+(?:con|da|di|a|in|verso)\s+|\s+\d|\s*$)/i)?.[1]?.trim()
-      // «Crea subito…»: l'avverbio non è il nome della divisione.
+    // Nome dopo il verbo: tra «crea» e la prima clausola (quantità, armi,
+    // luogo). «Divisione di prova» resta intero, non si ferma a «di».
+    const afterVerb = body.match(/\b(?:crea|creare|crei|costituisci|istituisci)\s+([\s\S]+)$/i)?.[1] ?? '';
+    const leading = afterVerb
       .replace(/^(?:subito|ora|adesso|poi|quindi|gentilmente|per\s+favore|urgentemente|immediatamente)\s+/i, '')
-      .replace(/^(?:una|un|la|il|le|i)\s+/i, '')
-      .replace(/\s+(?:terrestre|corazzata|alpina|meccanizzata|di fanteria)$/i, '')
+      .replace(/^(?:una|un|la|il|lo|le|i|gli|l['’])\s+/i, '')
+      .replace(/^(?:nuova|nuovo)\s+/i, '')
+      .split(/\s+(?:con\s+\d|dalla\s+riserva|dal\s+deposito|\d[\d.,]*\s*(?:uomini|fucili|carri|apc|artiglieria|mlrs|missili|aerei|droni|navi)|\d[\d.,]*\s+[a-zà-ù])/i)[0]
+      .split(/\s+(?:a|in|verso|presso|per)\s+[A-ZÀ-Ù].*$/)[0]
       .replace(/[«»"']/g, '')
+      .replace(/[\s,;:.]+$/, '')
       .trim();
     const generic = !leading || /^(?:nuova\s+)?(?:divisione|brigata|reggimento|unità|formazione|corpo)$/i.test(leading)
       || /^(?:divisione|brigata|reggimento|unità|formazione|corpo)\s+(?:terrestre|corazzata|alpina|meccanizzata)$/i.test(leading)
       || /^(?:subito|ora|adesso|poi|quindi)$/i.test(leading)
       || /\b(?:uomini|fucili|carri|riserva|deposito)\b/i.test(leading);
-    const label = nameMatch?.[1]?.trim() || (generic ? undefined : leading);
+    // Nome tra virgolette o citazione esplicita: è il nome scelto e vince su
+    // ogni euristica («Crea «Divisione di prova» a Torino…»).
+    const quoted = body.match(/\b(?:crea|creare|crei|costituisci|istituisci)\s+(?:una\s+|un\s+|la\s+|il\s+|l['’])?(?:(?:nuova|nuovo)\s+)?[«"']([^»"']+)[»"']/i)?.[1]?.trim();
+    const explicit = quoted || nameMatch?.[1]?.trim();
+    const label = explicit || (generic ? undefined : leading);
+    if (label && /^(?:nuova\s+)?(?:divisione|brigata|reggimento|unità|formazione|corpo)$/i.test(label)) {
+      // «Crea una divisione…» senza nome: nessun nome inventato qui.
+    }
     return {
       kind: 'create',
       men: italianNumber(menMatch?.[1] ?? '0'),
       equipment: equipmentRequests(body),
       place: placeOf(body),
-      ...(label ? { name: label } : {}),
+      ...(label && (explicit || !generic) ? { name: label } : {}),
     };
   }
 

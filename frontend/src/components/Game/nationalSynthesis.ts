@@ -27,7 +27,7 @@ import { crisisDaysText, crisisLevelTone } from './crisisPanel';
 import type { NationalOperatingPicture } from './nationalOperatingPicture';
 import type { DriverTone } from './domainStatus';
 import type { NationAccount, Tone } from './NationDock/types';
-import { formatNumber, formatPercent } from '../../utils/format';
+import { formatDateLong, formatNumber, formatPercent } from '../../utils/format';
 
 /** Una voce della lista unica: cosa, da dove viene, quanto stringe, cosa fare. */
 export interface SynthesisItem {
@@ -133,7 +133,7 @@ function pressureItems(pressures?: readonly PeacetimePressure[] | null): Synthes
       title: pressure.title,
       source: 'sfida',
       domain: pressure.kind === 'external' ? 'Estero' : 'Interno',
-      urgency: pressureWindowText(window) || `Aperta dal ${pressure.createdDate}`,
+      urgency: pressureWindowText(window) || `Aperta dal ${formatDateLong(pressure.createdDate)}`,
       // L'azione minima è la prima opzione che il motore propone: non una
       // suggerita dal client, ma quella che il gioco mette a disposizione.
       action: first
@@ -162,7 +162,7 @@ function commitmentItems(
       source: 'impegno',
       domain: commitment.counterparty ? `Verso ${commitment.counterparty}` : 'Impegno interno',
       urgency: commitment.deadline
-        ? `${overdue ? 'Scaduto' : 'Scade'} il ${commitment.deadline}`
+        ? `${overdue ? 'Scaduto' : 'Scade'} il ${formatDateLong(commitment.deadline)}`
         : 'Senza scadenza registrata',
       action: 'Onora l\'impegno o dichiara che non lo farai: ignorarlo ha un costo.',
       tone: overdue ? 'critical' : 'warning',
@@ -194,10 +194,10 @@ function projectItems(
       source: 'progetto',
       domain: 'Progetti',
       urgency: late
-        ? `Atteso per il ${process.expected_date}: oltre la data`
+        ? `Atteso per il ${formatDateLong(process.expected_date)}: oltre la data`
         : progress !== null
-          ? `Atteso per il ${process.expected_date} · ${progress}% realizzato`
-          : `Atteso per il ${process.expected_date}`,
+          ? `Atteso per il ${formatDateLong(process.expected_date)} · ${progress}% realizzato`
+          : `Atteso per il ${formatDateLong(process.expected_date)}`,
       action: process.progress_note || 'Nessuna azione richiesta: il processo procede.',
       tone: late ? 'warning' : 'neutral',
       section: 'tesoro',

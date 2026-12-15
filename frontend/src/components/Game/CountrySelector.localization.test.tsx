@@ -128,3 +128,20 @@ describe('CountrySelector — ricerca insensibile ad accenti, apostrofi e punteg
     expect(countryMatchesQuery(country('ITA', 'Italy'), '…')).toBe(true);
   });
 });
+
+describe('CountrySelector — bandiere senza segnaposto', () => {
+  it('mostra la bandiera dell’Italia e non il cerchio colorato', () => {
+    const html = render([country('ITA', 'Italy'), country('SMR', 'San Marino')]);
+    expect(html).toContain('🇮🇹');
+    expect(html).toContain('🇸🇲');
+    expect(html).not.toContain('country-color');
+    expect(html).not.toContain('background-color:#334455');
+  });
+
+  it('per un codice sconosciuto non inventa una bandiera né un rettangolo', () => {
+    const html = render([country('ZZZ', 'Paese ignoto')]);
+    expect(html).toContain('Paese ignoto');
+    expect(html).not.toContain('country-flag');
+    expect(html).not.toContain('country-color');
+  });
+});

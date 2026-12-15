@@ -28,7 +28,7 @@
 import type { CabinetItemView, CabinetPathView, CabinetSessionView } from '../../services/api';
 import type { NationalOperatingPicture } from './nationalOperatingPicture';
 import type { NationOperatingPictureSources } from './nationOperatingPictureInput';
-import { formatMoney, formatPercent } from '../../utils/format';
+import { formatDateLong, formatFigureValue, formatMoney, formatPercent, formatPercentCompact } from '../../utils/format';
 import { MONEY_UNIT } from './NationDock/format';
 import type { CanvasTone } from './seatCanvasModel';
 
@@ -141,7 +141,7 @@ export function worksRequestFrom(session: CabinetSessionView | null): TreasuryWo
     missing,
     figures: candidate.figures.map(figure => ({
       label: figure.label,
-      display: `${figure.value} ${figure.unit}`.trim(),
+      display: formatFigureValue(figure.value, figure.unit),
       basis: figure.basis.kind === 'measured'
         ? `misurato · ${figure.basis.source}`
         : figure.basis.kind === 'estimated'
@@ -221,7 +221,7 @@ export function treasuryAct(input: TreasuryActInput): TreasuryAct {
   }
   if (debtServicePct !== null) openingBits.push(`gli interessi assorbono il ${formatPercent(debtServicePct, 1)} delle entrate`);
   if (nextMaturity) {
-    openingBits.push(`${level(nextMaturity.principal)} di titoli scadono il ${nextMaturity.maturityDate}${nextMaturity.daysToMaturity !== null ? ` (fra ${nextMaturity.daysToMaturity} giorni)` : ''}`);
+    openingBits.push(`${level(nextMaturity.principal)} di titoli scadono il ${formatDateLong(nextMaturity.maturityDate)}${nextMaturity.daysToMaturity !== null ? ` (fra ${nextMaturity.daysToMaturity} giorni)` : ''}`);
   }
   if (worksRequest) openingBits.push(`il collega dei Lavori chiede fondi per «${worksRequest.workName}»`);
   const voice = openingBits.length > 0
@@ -234,15 +234,15 @@ export function treasuryAct(input: TreasuryActInput): TreasuryAct {
   if (nextMaturity) {
     const savedInterest = Math.round(nextMaturity.principal * nextMaturity.annualRatePct) / 100;
     const repayText = [
-      `Rimborso titoli: ${level(nextMaturity.principal)} in scadenza il ${nextMaturity.maturityDate}`,
-      `— Il Tesoro impegna ${level(nextMaturity.principal)} per estinguere anziché rifinanziare il titolo «${nextMaturity.label}» (${nextMaturity.annualRatePct}% annuo).`,
+      `Rimborso titoli: ${level(nextMaturity.principal)} in scadenza il ${formatDateLong(nextMaturity.maturityDate)}`,
+      `— Il Tesoro impegna ${level(nextMaturity.principal)} per estinguere anziché rifinanziare il titolo «${nextMaturity.label}» (${formatPercentCompact(nextMaturity.annualRatePct)} annuo).`,
       `Costo immediato: ${level(nextMaturity.principal)} di cassa.`,
       `Effetto futuro misurato: ${level(savedInterest, 2)} di interessi in meno all'anno.`,
     ].join('\n');
     roads.push({
       id: 'repay',
       title: 'Ammortamento del debito',
-      voice: `Rimborsare i ${level(nextMaturity.principal)} che scadono il ${nextMaturity.maturityDate} toglie dal bilancio ${level(savedInterest, 2)} di interessi l'anno.`,
+      voice: `Rimborsare i ${level(nextMaturity.principal)} che scadono il ${formatDateLong(nextMaturity.maturityDate)} toglie dal bilancio ${level(savedInterest, 2)} di interessi l'anno.`,
       declaredCost: level(nextMaturity.principal),
       expectedGain: `${level(savedInterest, 2)} di interessi in meno all'anno`,
       recommended: (debtServicePct ?? 0) >= 10,

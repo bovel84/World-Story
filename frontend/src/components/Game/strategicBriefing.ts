@@ -13,7 +13,7 @@
 import type {
   Commitment, CrisisSnapshot, FiscalPolicyInfo, GovernmentSnapshot, PeacetimePressure, PowerAgenda,
 } from '../../services/api';
-import { formatDecimal, formatMoney, formatPercent } from '../../utils/format';
+import { formatDateLong, formatDecimal, formatMoney, formatNumber, formatPercent } from '../../utils/format';
 import type { NationAccount, NationResources } from './NationDock/types';
 import { councilPresence, resentfulFactions } from './governmentDossier';
 import { pressureWindowText, splitPressuresByAttention } from './pressureWindow';
@@ -165,7 +165,7 @@ export function deriveStrategicBriefing(input: StrategicBriefingInput): Strategi
       severity: risk.level === 'critical' ? 'critical' : 'warning',
       icon: risk.level === 'critical' ? ICON.critical : ICON.warning,
       label: riskLabel(risk.level, risk.title),
-      detail: `${risk.score}/100 · ${risk.detail}`,
+      detail: `${formatNumber(Math.round(risk.score))}/100 · ${risk.detail}`,
     });
   }
   if (input.crisis?.finished && input.crisis.ending) {
@@ -351,7 +351,7 @@ export function deriveStrategicBriefing(input: StrategicBriefingInput): Strategi
   for (const process of input.ongoingProcesses ?? []) {
     const progress = num(process.progress);
     if (progress >= 75 && progress < 100) {
-      items.push({ id: `process-${process.id}`, severity: 'opportunity', icon: ICON.opportunity, label: `Progetto prossimo al completamento: ${process.title}`, detail: `${formatPercent(progress, 0)}${process.expected_date ? ` · esito ${process.expected_date}` : ''}` });
+      items.push({ id: `process-${process.id}`, severity: 'opportunity', icon: ICON.opportunity, label: `Progetto prossimo al completamento: ${process.title}`, detail: `${formatPercent(progress, 0)}${process.expected_date ? ` · esito ${formatDateLong(process.expected_date)}` : ''}` });
     }
   }
 

@@ -74,6 +74,8 @@ export interface TurnPipelineContext {
   captureMovementIntents(actions: PendingAction[]): any[];
   /** P0 — esegue gli atti firmati che sono ordini di forza e restituisce il resto. */
   applySignedForceOrders?(actions: PendingAction[]): { remaining: PendingAction[] };
+  /** Ricevute Forze non ancora in cronaca: da riportare nel turno che si persiste. */
+  claimForceChronicle?(turn: number): Array<{ date: string; headline: string; detail: string }>;
   outcomesByActionId(...args: any[]): any;
   advanceWorldState(...args: any[]): string[];
   applyFrontierPlacements(...args: any[]): RegionState[];
@@ -792,10 +794,20 @@ export class TurnPipelineService {
       if (intervened) llmEventHeadlines.push(intervenedHeadline);
       // Stesse fonti, stesso ordine di `turnResult.events`: la riga i-esima
       // appartiene alla fonte i-esima e a nessun'altra.
+      // Una voce per ogni operazione Forze avvenuta (ricevuta del motore). Vale
+      // anche in auto-jump: i bollettini contabili si tacciono lì, un ordine
+      // eseguito no. La ricevuta viene segnata «in cronaca» dentro la stessa
+      // transazione del turno: se il turno fallisce resta da pubblicare.
+      const forceChronicle = this.ctx.claimForceChronicle?.(this.state.currentTurn) ?? [];
+      const forceEventSources: TimelineRowSource[] = forceChronicle.map(entry => ({
+        headline: entry.headline, date: entry.date, detail: entry.detail,
+      }));
+      const forceEvents = forceEventSources.map(source => source.headline);
       const timelineSources: TimelineRowSource[] = [
         ...voidedHeadlines.map((headline: string) => ({ headline })),
         ...appliedEventSources,
         ...(intervened ? [{ headline: intervenedHeadline }] : []),
+        ...forceEventSources,
         ...economyEvents.map(headline => ({ headline })),
         ...npcEvents.map(headline => ({ headline })),
         ...randomEvents.map(headline => ({ headline })),
@@ -810,7 +822,7 @@ export class TurnPipelineService {
           ? appliedEvents.map(e => e.description).join('\n\n')
           : promptResult.narration),
         countryResponse: promptResult.convertedActions.map((a: any) => a.text).join('\n'),
-        events: [...voidedHeadlines, ...llmEventHeadlines, ...economyEvents, ...npcEvents, ...randomEvents],
+        events: [...voidedHeadlines, ...llmEventHeadlines, ...forceEvents, ...economyEvents, ...npcEvents, ...randomEvents],
       };
       this.state.results.push(turnResult);
       // F03/A10: l’esito è associato all’ID alla creazione (nessun fallback

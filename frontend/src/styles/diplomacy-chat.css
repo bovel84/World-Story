@@ -464,10 +464,12 @@
   .diplomacy-chat-wrap .chat-turn-hint { font-size: 12px !important; }
   .diplomacy-chat-wrap .chat-input-row textarea { min-height: 44px !important; max-height: 96px; }
   .diplomacy-chat-wrap .chat-messages {
-    padding-bottom: calc(var(--ws-composer-h, 72px) + env(safe-area-inset-bottom, 0px) + 16px) !important;
+    padding-bottom: calc(var(--ws-footer-h, 64px) + var(--ws-composer-h, 72px) + 16px) !important;
+    scroll-padding-bottom: calc(var(--ws-footer-h, 64px) + var(--ws-composer-h, 72px) + 16px);
   }
   .diplomacy-chat-wrap .chats-list {
-    padding-bottom: calc(var(--ws-footer-h, 64px) + 12px) !important;
+    padding-bottom: calc(var(--ws-footer-h, 64px) + 16px) !important;
+    scroll-padding-bottom: calc(var(--ws-footer-h, 64px) + 16px);
   }
   .diplomacy-chat-wrap .chat-list-footer {
     padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px)) !important;

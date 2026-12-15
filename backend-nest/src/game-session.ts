@@ -818,10 +818,7 @@ export class GameSession {
       polityId => this.modifiersFor(polityId),
     );
     // Leve nazionali applicate al turno precedente, ora visibili in cronaca.
-    // Una voce di cronaca per ogni operazione Forze avvenuta (ricevuta del
-    // motore): stessa strada dei dispacci del turno, anche nel playback.
-    const forceChronicle = this.drainForceChronicle(this.state.currentTurn).map(item => item.headline);
-    const opening = [...forceChronicle, ...(this.pendingNationalNotes.length > 0 ? this.pendingNationalNotes.splice(0) : [])];
+    const opening = this.pendingNationalNotes.length > 0 ? this.pendingNationalNotes.splice(0) : [];
     // OP-OBJECTS TIME-STEP + PARTIAL-PERIOD: il salto è **tanti periodi
     // materiali** e il mondo vive gli stessi periodi. Un solo loop temporale:
     // niente «mondo una volta, poi risorse, poi ordini». Il conto nazionale del
@@ -1920,13 +1917,26 @@ export class GameSession {
     const after = Math.round(Number(this.resourceStock(this.playerPolityId).money ?? 0) * 1000) / 1000;
     const qty = Number((result as { quantity?: number }).quantity ?? quantity);
     const name = String((result as { name?: string }).name ?? equipmentId);
+    let timing = 'effetto immediato';
+    if (mode === 'build') {
+      const orderId = String((result as { order?: { id?: string } }).order?.id ?? '');
+      let expectedDate: string | null = null;
+      try {
+        expectedDate = (this.military.getProduction().orders.find(order => order.id === orderId) as { expectedDate?: string | null } | undefined)?.expectedDate ?? null;
+      } catch { expectedDate = null; }
+      timing = expectedDate
+        ? `in corso — consegna prevista ${this.italianDate(expectedDate)}`
+        : 'in corso — consegna sospesa finché l’impianto è fermo o senza materiali';
+    }
     this.recordForceReceipt({
-      source: 'forze', status: 'eseguito',
-      title: mode === 'buy' ? 'Importazione' : 'Ordine di produzione',
-      summary: `${qty.toLocaleString('it-IT')} × ${name} ${mode === 'buy' ? 'importati in deposito' : 'in produzione'}.`,
+      source: 'forze', status: mode === 'buy' ? 'eseguito' : 'in_corso',
+      title: mode === 'buy' ? 'Importazione' : 'Ordine di produzione avviato',
+      summary: mode === 'buy'
+        ? `${qty.toLocaleString('it-IT')} × ${name} importati in deposito.`
+        : `${qty.toLocaleString('it-IT')} × ${name} in produzione (${timing}).`,
       rows: [{ label: 'Tesoreria', before, after, unit: 'mld' }],
       costMld: Math.max(0, Math.round((before - after) * 1000) / 1000),
-      timing: mode === 'buy' ? 'effetto immediato' : 'dal prossimo ciclo mensile, fino alla consegna',
+      timing,
     });
     return result;
   }
@@ -2596,6 +2606,7 @@ export class GameSession {
       // PLAYBACK-ATOMIC-OVER: il `game_over` del playback esce solo a commit riuscito.
       deferGameOver: () => this.deferGameOver(),
       captureMovementIntents: actions => this.captureMovementIntents(actions),
+      claimForceChronicle: turn => this.claimForceChronicle(turn),
       outcomesByActionId: (...args: any[]) => (this.outcomesByActionId as any)(...args),
       advanceWorldState: (days, asOfDate) => this.advanceWorldState(days, asOfDate),
       // CRISIS-RESIDUAL P0.1: il playback scaglionato avanza la crisi come il salto.
@@ -2644,6 +2655,7 @@ export class GameSession {
       captureCheckpointData: () => this.captureCheckpointData(),
       captureMovementIntents: actions => this.captureMovementIntents(actions),
       applySignedForceOrders: actions => this.applySignedForceOrders(actions),
+      claimForceChronicle: turn => this.claimForceChronicle(turn),
       outcomesByActionId: (...args: any[]) => (this.outcomesByActionId as any)(...args),
       advanceWorldState: (...args: any[]) => (this.advanceWorldState as any)(...args),
       applyFrontierPlacements: (...args: any[]) => (this.applyFrontierPlacements as any)(...args),
@@ -5405,7 +5417,7 @@ export class GameSession {
     let receipts: ForceReceipt[] = [];
     try { receipts = forceReceiptRepository.list(this.id, 5); } catch { return []; }
     if (receipts.length === 0) return [];
-    const label = { eseguito: '✓ eseguito', parziale: '⚠️ parziale', respinto: '⛔ respinto' } as const;
+    const label: Record<ForceReceipt['status'], string> = { eseguito: '✓ eseguito', in_corso: '⏳ in corso', parziale: '⚠️ parziale', respinto: '⛔ respinto' };
     return [`Ultimi ordini (registro):\n${receipts.map(receipt => `• ${receipt.gameDate} — ${receipt.title}: ${label[receipt.status]}. ${receipt.summary}${receipt.costMld > 0 ? ` Costo ${receipt.costMld.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} mld.` : ''}`).join('\n')}`];
   }
 
@@ -5499,6 +5511,15 @@ export class GameSession {
     return result;
   }
 
+  /** Data in italiano: «2000-01-01» → «1 gennaio 2000». */
+  private italianDate(iso: string): string {
+    const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+    if (!match) return String(iso || '');
+    const months = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
+    const month = months[Number(match[2]) - 1] || match[2];
+    return `${Number(match[3])} ${month} ${match[1]}`;
+  }
+
   /** Costo addebitato letto dalle righe del motore: richiamo + cassa spesa (marce). */
   private forceCostOf(rows: ForceOrderRow[]): number {
     const recall = rows.filter(row => row.label === 'Costo del richiamo').reduce((sum, row) => sum + row.after, 0);
@@ -5566,8 +5587,13 @@ export class GameSession {
     }
   }
 
-  /** Voci di cronaca delle operazioni Forze avvenute e non ancora riportate. */
-  drainForceChronicle(turn: number): Array<{ headline: string; detail: string }> {
+  /**
+   * Voci di cronaca delle operazioni Forze avvenute e non ancora riportate.
+   * Si chiama DENTRO la transazione che persiste il turno: se il turno fallisce
+   * il rollback riporta le ricevute a «non ancora in cronaca» e nessuna voce
+   * va persa né viene scritta due volte.
+   */
+  claimForceChronicle(turn: number): Array<{ date: string; headline: string; detail: string }> {
     let receipts: ForceReceipt[] = [];
     try {
       receipts = forceReceiptRepository.unchronicled(this.id);
@@ -5585,8 +5611,10 @@ export class GameSession {
       const diff = changed.map(row => `${row.label} ${number(row, row.before)} → ${number(row, row.after)}`).join(' · ');
       const cost = receipt.costMld > 0 ? `costo ${receipt.costMld.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} mld` : 'costo 0';
       const origin = receipt.source === 'chat' ? 'ordine dal Ministro della Guerra' : receipt.source === 'atto' ? 'atto firmato' : 'modulo Forze';
+      const stateLabel = receipt.status === 'parziale' ? ' (parziale)' : receipt.status === 'in_corso' ? ' (in corso)' : '';
       return {
-        headline: `Forze — ${receipt.title}${receipt.status === 'parziale' ? ' (parziale)' : ''}: ${receipt.summary} Verifica: ${diff || 'nessuna variazione numerica'}. ${cost[0].toUpperCase()}${cost.slice(1)}, ${receipt.timing} (${origin}).`,
+        date: receipt.gameDate,
+        headline: `Forze — ${receipt.title}${stateLabel}: ${receipt.summary} Verifica: ${diff || 'nessuna variazione numerica'}. ${cost[0].toUpperCase()}${cost.slice(1)}, ${receipt.timing} (${origin}).`,
         detail: `${receipt.summary}\n\nVerifica del motore: ${diff || 'nessuna variazione numerica'}.\n${cost}, ${receipt.timing}. Origine: ${origin}, ${receipt.gameDate}.`,
       };
     });

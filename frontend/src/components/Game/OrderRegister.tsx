@@ -37,10 +37,11 @@
  *    messo.
  */
 
-import { formatDateNumeric, formatDecimal } from '../../utils/format';
+import { formatDateLong, formatDateNumeric, formatDecimal, formatNumber } from '../../utils/format';
 import type {
   CouncilProposalExecution,
   CouncilProposalView,
+  ForceReceiptPayload,
 } from '../../services/api';
 import { isNameUnknown } from './polityName';
 
@@ -71,6 +72,23 @@ export interface OrderRegisterProps {
    * `removeQueuedAction` (rotta del motore), non da una mutazione locale.
    */
   onWithdraw?: (id: string) => void | Promise<void>;
+  /**
+   * Gli ordini di forza firmati ed eseguiti dal motore (ricevute persistenti):
+   * lo stesso registro del modulo Forze, con data, costo e stato. Un atto
+   * eseguito non sparisce dal registro: cambia stato.
+   */
+  receipts?: readonly ForceReceiptPayload[] | null;
+}
+
+const RECEIPT_STATE: Record<ForceReceiptPayload['status'], string> = {
+  eseguito: 'Completato',
+  in_corso: 'In corso',
+  parziale: 'Parziale',
+  respinto: 'Respinto',
+};
+
+function receiptStateLabel(receipt: ForceReceiptPayload): string {
+  return RECEIPT_STATE[receipt.status] ?? receipt.status;
 }
 
 interface RegisterRow {
@@ -168,11 +186,13 @@ export function OrderRegister({
   date,
   scopeKey,
   onWithdraw,
+  receipts = null,
 }: OrderRegisterProps) {
   const nameKnown = !isNameUnknown(nationalName);
   const signedOn = formatDateNumeric(date);
   const { pending, evidence } = mergeRows(orders, treasuryActs, proposals);
-  const empty = pending.length === 0 && evidence.length === 0;
+  const executed = (receipts ?? []).filter(receipt => !!receipt && !!receipt.id);
+  const empty = pending.length === 0 && evidence.length === 0 && executed.length === 0;
 
   return (
     <section className="order-register" aria-labelledby="order-register-title" data-scope={scopeKey ?? ''}>
@@ -247,6 +267,50 @@ export function OrderRegister({
                       {executionLabel(row.execution, row.inQueue)}
                     </span>
                     {row.execution && <ReceiptMovements execution={row.execution} />}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+
+          {executed.length > 0 && (
+            <section className="order-register-executed" aria-label="Atti eseguiti">
+              <h4 className="order-register-evidence-title">Atti eseguiti</h4>
+              <ol className="order-register-list order-register-executed-list">
+                {executed.map((receipt, index) => (
+                  <li
+                    key={receipt.id}
+                    className="order-register-act order-register-act-executed"
+                    data-receipt-id={receipt.id}
+                    data-receipt-status={receipt.status}
+                    data-receipt-source={receipt.source}
+                  >
+                    <span className="order-register-number">{pending.length + index + 1}.</span>
+                    <span className="order-register-text">
+                      <strong>{receipt.title}</strong> — {receipt.summary}
+                      <span className="order-register-receipt-meta">
+                        {' '}{formatDateLong(receipt.gameDate)} · costo {receipt.costMld > 0
+                          ? `${receipt.costMld.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} mld`
+                          : '0'} · {receipt.timing}
+                      </span>
+                    </span>
+                    <span className={`order-register-state order-register-state-${receipt.status}`}>
+                      {receiptStateLabel(receipt)}
+                    </span>
+                    {receipt.rows.filter(row => row.before !== row.after).length > 0 && (
+                      <details className="order-register-receipt-details">
+                        <summary>Verifica del motore</summary>
+                        <ul>
+                          {receipt.rows.filter(row => row.before !== row.after).map(row => (
+                            <li key={row.label}>
+                              {row.label}: {row.unit === 'mld'
+                                ? `${row.before.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} → ${row.after.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} mld`
+                                : `${formatNumber(row.before)} → ${formatNumber(row.after)}`}
+                            </li>
+                          ))}
+                        </ul>
+                      </details>
+                    )}
                   </li>
                 ))}
               </ol>

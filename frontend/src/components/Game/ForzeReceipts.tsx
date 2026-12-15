@@ -7,7 +7,7 @@
  */
 import React from 'react';
 import type { ForceReceiptPayload } from '../../services/api';
-import { formatNumber } from '../../utils/format';
+import { formatDateLong, formatNumber } from '../../utils/format';
 
 const SOURCE: Record<ForceReceiptPayload['source'], string> = {
   chat: 'Ministro della Guerra',
@@ -16,6 +16,7 @@ const SOURCE: Record<ForceReceiptPayload['source'], string> = {
 };
 const STATUS: Record<ForceReceiptPayload['status'], string> = {
   eseguito: 'Eseguito',
+  in_corso: 'In corso',
   parziale: 'Parziale',
   respinto: 'Respinto',
 };
@@ -44,7 +45,7 @@ export function ForzeReceipts({ receipts }: { receipts?: ForceReceiptPayload[] |
             </div>
             <p className="forze-receipt-summary">{receipt.summary}</p>
             <p className="forze-receipt-meta">
-              {receipt.gameDate} · {SOURCE[receipt.source]} · costo {receiptCost(receipt.costMld)} · {receipt.timing}
+              {formatDateLong(receipt.gameDate)} · {SOURCE[receipt.source]} · costo {receiptCost(receipt.costMld)} · {receipt.timing}
             </p>
             {changed.length > 0 && (
               <details className="forze-receipt-diff">

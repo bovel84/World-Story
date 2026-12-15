@@ -37,7 +37,7 @@ import { CABINET_SEATS, type CabinetSeat } from './seatDecisionBoards';
 import { useGameStore } from '../../stores';
 import { useSimulationStore } from '../../stores/simulationRuntime';
 import { useGovernmentCompactLayout } from '../../hooks/useIsMobile';
-import { gameApi, ministerApi, type CabinetSessionView, type CouncilIssue, type CouncilProposalContextView, type CouncilProposalView, type GovernmentFollowUpView, type GovernmentSituationView } from '../../services/api';
+import { gameApi, ministerApi, type CabinetSessionView, type CouncilIssue, type CouncilProposalContextView, type CouncilProposalView, type ForceReceiptPayload, type GovernmentFollowUpView, type GovernmentSituationView } from '../../services/api';
 import type { WorkDeclarationInput } from './cabinetOrder';
 import './councilRoom.css';
 
@@ -99,8 +99,22 @@ export function GovernmentOffice({ open, onClose, gameId, session,
   // restituita dalla scheda, così il roster legge lo STESSO stato (niente
   // memoria locale parallela della proposta).
   const [tesoroProposal, setTesoroProposal] = useState<CouncilProposalView | null>(null);
+
   const [tesoroContext, setTesoroContext] = useState<CouncilProposalContextView | null>(null);
   const [tesoroRefresh, setTesoroRefresh] = useState(0);
+  // Ricevute degli ordini di forza: il registro atti racconta la stessa storia
+  // del registro Forze (un atto eseguito resta, con data, costo e stato).
+  const [forceReceipts, setForceReceipts] = useState<ForceReceiptPayload[] | null>(null);
+  useEffect(() => {
+    if (!open || !gameId) return;
+    let cancelled = false;
+    const load = () => gameApi.forceReceipts(gameId, 50)
+      .then(result => { if (!cancelled) setForceReceipts(result.receipts); })
+      .catch(() => { if (!cancelled) setForceReceipts(null); });
+    void load();
+    const timer = window.setInterval(load, 5000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [open, gameId, pendingActions.length, tesoroRefresh]);
   // La scheda del Tesoro cambia posto (home ↔ seduta) senza perdere la firma
   // esatta; la memoria è per scope e il padre la pota al cambio di scope.
   const tesoroMemoryRef = useRef<CouncilProposalCardMemory>({ records: new Map() });
@@ -585,7 +599,7 @@ export function GovernmentOffice({ open, onClose, gameId, session,
         <AdvisorChat gameId={gameId} chartData={advisorChartData} scopeKey={scopeKey} onOpenIssue={openIssue} currentTurn={currentTurn ?? 0} visualSnapshot={visualSnapshot} onFocusMap={onFocusMap} />
       </section>
       <OrderRegister orders={pendingActions} treasuryActs={tesoroContext?.treasuryActs} proposals={tesoroContext?.proposals}
-        nationalName={nationalName} date={currentDate} scopeKey={scopeKey} onWithdraw={withdrawOrder} />
+        receipts={forceReceipts} nationalName={nationalName} date={currentDate} scopeKey={scopeKey} onWithdraw={withdrawOrder} />
       {Object.values(rooms).filter(candidate => candidate.scopeKey === scopeKey).map(candidate => <button type="button" key={candidate.id} className="council-room-resume" onClick={() => { setTarget('council'); setActiveId(candidate.id); }}>
         Riprendi seduta · {candidate.topic || seatSpeaker(candidate.initiatorMinister)} · {candidate.participants.length} ministri
       </button>)}

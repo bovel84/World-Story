@@ -159,7 +159,7 @@ export function respondLegacyFeasibility(res: any, session: any, text: string): 
   if (!game || !polity) throw new Error('Identità politica del giocatore non disponibile');
   const blockers = canonicalOrderBlockers(text, polity, readCanonicalOrderWorld(session.id, game.world_id, session.canonicalOrderRegions?.(), polity));
   let costs: any = { timeDays: 0, inputs: [], upkeep: [], basis: 'none' };
-  let warnings = ['Partita legacy: la stima viene dal conto nazionale e sarà addebitata all\'esecuzione.'];
+  let warnings = ['La stima viene dal conto nazionale e sarà addebitata all\'esecuzione.'];
   try {
     const estimate = session.estimateOrderCost(text);
     costs = {
@@ -176,7 +176,7 @@ export function respondLegacyFeasibility(res: any, session: any, text: string): 
       category: estimate.label,
     };
   } catch (error) {
-    warnings = ['Partita legacy: stima del costo non disponibile, l\'ordine resta registrabile.'];
+    warnings = ['Stima del costo non disponibile: l\'ordine resta registrabile.'];
   }
   res.json({
     feasible: blockers.length === 0,

@@ -140,6 +140,10 @@ export interface OrganizationImpact {
   createdUnitId: string | null;
   removedUnitIds: string[];
   unit?: MilitaryUnitState | null;
+  /** Costo e durata del motore: 0 e immediati per l'organizzazione. */
+  costMld: number;
+  timeDays: number;
+  timing: string;
 }
 
 /** Dipendenze fornite da GameSession: stato che NON appartiene al dominio militare. */
@@ -187,6 +191,22 @@ export interface MilitaryContext {
   warFronts?(): WarFrontState[];
   /** Province del mondo (nome leggibile) per il teatro dei fronti. */
   worldRegions?(): Array<{ id: string; name: string }>;
+}
+
+/**
+ * Nota di costo dell'organizzazione: dice cosa fa davvero l'operazione (la
+ * fusione non tocca riserva né deposito) e che è gratuita e immediata.
+ */
+function organizationCostNote(ops: OrganizationOp[]): string {
+  const kinds = new Set(ops.map(op => op.op));
+  const zero = 'Costo 0 · Effetto immediato all’esecuzione dell’atto.';
+  if (kinds.has('mergeMany') || kinds.has('merge')) return `La fusione riorganizza i reparti esistenti: nessuna spesa, nessun nuovo arruolamento. ${zero}`;
+  if (kinds.has('dissolve')) return `Lo scioglimento riporta uomini in riserva e pezzi in deposito: nessuna spesa. ${zero}`;
+  if (kinds.has('split')) return `La divisione sposta uomini e pezzi dal reparto di partenza: nessuna spesa. ${zero}`;
+  if (kinds.has('create')) return `Si spostano uomini dalla riserva e pezzi dal deposito, nulla si compra. ${zero}`;
+  if (kinds.has('reallocate')) return `Si spostano uomini e pezzi tra reparti esistenti: nessuna spesa. ${zero}`;
+  if (kinds.has('rename') || kinds.has('establishment')) return `Cambia solo l’anagrafica del reparto: nessuna spesa. ${zero}`;
+  return `Nessuna spesa. ${zero}`;
 }
 
 /**
@@ -912,6 +932,7 @@ export class MilitaryService {
         applied: false, blocked: true, blockedReason: plan.blockers.join(' '),
         rows, note: 'Nessuna modifica applicata.', why: 'L’operazione non è stata applicata: i totali restano quelli di prima.',
         createdUnitId: null, removedUnitIds: [],
+        costMld: 0, timeDays: 0, timing: 'nessun effetto',
       };
     }
 
@@ -965,6 +986,11 @@ export class MilitaryService {
       createdUnitId: createdUnit?.id ?? null,
       removedUnitIds: plan.removedUnitIds,
       unit: createdUnit,
+      // Costo e durata del motore: l'organizzazione riusa uomini e pezzi già
+      // esistenti, non compra nulla e si applica subito.
+      costMld: 0,
+      timeDays: 0,
+      timing: 'effetto immediato',
     };
   }
 
@@ -1304,6 +1330,11 @@ export class MilitaryService {
         preview.focusUnitName = created?.name ?? null;
       }
     }
+    if (intent.kind === 'create' && preview.focusUnitId) {
+      const created = state.units.find(unit => String(unit.id) === String(preview.focusUnitId));
+      const region = this.forceRegion(intent.place);
+      if (created) preview.summary = `Nuova formazione «${created.name}» a ${region?.name ?? intent.place ?? 'provincia'}.`;
+    }
     const after = { units: state.units.length, depot: Object.values(state.depot).reduce((a, b) => a + (Number(b) || 0), 0), reserve: state.reserve };
     const rows: ForceOrderRow[] = [
       { label: 'Riserva addestrata', before: before.reserve, after: after.reserve, unit: 'numero' },
@@ -1341,7 +1372,7 @@ export class MilitaryService {
     return finish({
       operations: organizationOps as ForceOperation[],
       rows,
-      notes: [...notes, 'Costo 0: si spostano uomini della riserva e pezzi del deposito, nulla si compra. Effetto immediato all’esecuzione dell’atto.'],
+      notes: [...notes, organizationCostNote(organizationOps)],
       summary: preview.summary,
       costMld: 0, timeDays: 0,
     });

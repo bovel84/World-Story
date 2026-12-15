@@ -1,7 +1,7 @@
 import { useId, type ReactNode } from 'react';
-import { councilBoardPosition, councilOpenQuestions, councilMeasureValue, type CouncilJournalPosition, type CouncilPosition, type CouncilRoomState } from './councilRoom';
+import { councilBoardPosition, councilOpenQuestions, type CouncilJournalPosition, type CouncilPosition, type CouncilRoomState } from './councilRoom';
 import { seatSpeaker } from './councilMeeting';
-import { formatDateNumeric } from '../../utils/format';
+import { formatDateNumeric, formatMeasureAmount, formatMeasureShare, formatMeasureText } from '../../utils/format';
 import {
   activeProposal, MEASURE_SOURCE_LABEL, MEASURE_STATUS_LABEL, type DecisionMeasure,
 } from './decisionWorkspace';
@@ -40,12 +40,22 @@ export function councilBoardReason(status: CouncilPosition['status'], reason: st
   return text;
 }
 
+/** Valore della misura in formato italiano (percentuali e migliaia coerenti). */
+export function councilMeasureDisplay(measure: DecisionMeasure): string {
+  const withUnit = (value: string) => `${value}${measure.unit ? ` ${measure.unit}` : ''}`;
+  return [
+    measure.sharePct !== undefined ? formatMeasureShare(measure.sharePct) : null,
+    measure.value !== undefined ? withUnit(formatMeasureText(measure.value)) : null,
+    measure.amount !== undefined ? withUnit(formatMeasureAmount(measure.amount)) : null,
+  ].filter((value): value is string => value !== null).join(' · ');
+}
+
 function MeasureRow({ measure, onExclude, busy }: { measure: DecisionMeasure; onExclude?: (label: string) => void; busy: boolean }) {
 
   return (
     <li className="council-board-measure" data-status={measure.status} data-source={measure.source}>
       <span className="council-board-measure-label">{measure.label}</span>
-      <span className="council-board-measure-value">{councilMeasureValue(measure)}</span>
+      <span className="council-board-measure-value">{councilMeasureDisplay(measure)}</span>
       <span className="council-board-measure-status">
         {measure.status === 'accepted' ? 'confermata' : MEASURE_STATUS_LABEL[measure.status]}
       </span>

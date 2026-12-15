@@ -144,7 +144,8 @@ export function ForzeOrganize({ arsenal, regions = [], onOrganize }: ForzeOrgani
         <h4>Organizza forze</h4>
         <p className="forze-hint">
           Uomini dalla riserva, armi dal deposito, nessun numero creato dal nulla. Ogni operazione mostra
-          prima e dopo; i totali nazionali si aggiornano subito.
+          prima e dopo; i totali nazionali si aggiornano subito. Le operazioni di organizzazione hanno
+          costo 0 ed effetto immediato all’esecuzione dell’atto.
         </p>
       </header>
 
@@ -304,7 +305,11 @@ export function ForzeOrganize({ arsenal, regions = [], onOrganize }: ForzeOrgani
               ))}
             </tbody>
           </table>
-          <p className="forze-hint">{preview.why}</p>
+          <p className="forze-hint">
+            Costo: {preview.costMld ? `${formatNumber(preview.costMld)} mld` : '0'} ·{' '}
+            {(preview.timeDays ?? 0) > 0 ? `${formatNumber(preview.timeDays ?? 0)} giorni` : 'effetto immediato'}.
+            {' '}{preview.why}
+          </p>
         </div>
       )}
     </section>

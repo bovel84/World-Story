@@ -508,4 +508,69 @@ describe('P0 Consigliere di guerra — dalla chat al motore', () => {
     expect(units(session)[0].personnel).toBe(men);
     expectChronicleMatchesState(session);
   });
+
+  it('23: l’avanzamento automatico (AVANZA, senza giorni) porta la voce di cronaca una volta sola', async () => {
+    const session = ready();
+    brigades(session);
+    const count = units(session).length;
+    const men = units(session).find((unit: any) => unit.name === '1ª Brigata corazzata').personnel
+      + units(session).find((unit: any) => unit.name === '2ª Brigata corazzata').personnel;
+    const preview = (await ask(session, 'Fondi 1ª e 2ª Brigata')).forceOrder;
+    session.queueAction(`Ordine di forza: ${session.military.forceOperationsText(preview.operations)}`);
+    // AVANZA del gioco: salto adattivo (jumpDays <= 0), non una settimana fissa.
+    const originalStream = stubProvider.stream;
+    stubProvider.stream = async (mechanic: string) => mechanic === 'jump'
+      ? { content: JSON.stringify({ events: [{ headline: 'Svolta del periodo', description: 'Evento del periodo.', date: '2000-01-05', mapChanges: [] }], narration: 'Fixture', worldChanges: {}, voided: [], startChat: [], relationshipChanges: [] }) }
+      : originalStream(mechanic);
+    try {
+      await session.processAllPendingActions(0);
+    } finally {
+      stubProvider.stream = originalStream;
+    }
+    expect(units(session).length).toBe(count - 1);
+    expect(byName(session, '1ª Brigata corazzata').personnel).toBe(men);
+    const receipt = session.forceReceipts(5).find((item: any) => item.title === 'Fusione di reparti');
+    expect(receipt.status).toBe('eseguito');
+    expect(receipt.chronicledTurn).not.toBeNull();
+    const events = lastEvents(session);
+    const news = ((session as any).state.results.at(-1)?.timelineEvents ?? []).map((event: any) => event.headline);
+    expect(events.filter((line: string) => line.startsWith('Forze — Fusione di reparti')).length).toBe(1);
+    expect(news.filter((line: string) => line.includes('Fusione di reparti')).length).toBe(1);
+    // Un secondo avanzamento non ripete la voce (una sola in tutta la partita).
+    await session.processAllPendingActions(0);
+    const allForceLines = ((session as any).state.results as Array<{ events: string[] }>)
+      .flatMap(result => result.events).filter(line => line.startsWith('Forze — Fusione di reparti'));
+    expect(allForceLines).toHaveLength(1);
+  });
+
+  it('24: il nome scelto per la nuova divisione sopravvive all’atto firmato e arriva in anteprima', async () => {
+    const session = ready();
+    const named = (await ask(session, 'Crea la Divisione di prova a Torino con 2.000 uomini')).forceOrder;
+    expect(named.summary).toContain('«Divisione di prova»');
+    expect(named.operations[0]).toMatchObject({ op: 'create', name: 'Divisione di prova' });
+    await signAndAdvance(session, `Ordine di forza: ${session.military.forceOperationsText(named.operations)}`);
+    expect(byName(session, 'Divisione di prova')).toBeTruthy();
+    expect(units(session).some((unit: any) => /^Nuova divisione/.test(unit.name))).toBe(false);
+    // Anche dal testo «Crea «Divisione di prova» a Torino…» (atto già redatto).
+    const again = (await ask(session, 'Crea «Divisione Alpina» a Torino con 1.000 uomini')).forceOrder;
+    expect(again.operations[0]).toMatchObject({ name: 'Divisione Alpina' });
+    await signAndAdvance(session, `Ordine di forza: ${session.military.forceOperationsText(again.operations)}`);
+    expect(byName(session, 'Divisione Alpina')).toBeTruthy();
+  });
+
+  it('25: l’organizzazione in interfaccia dichiara costo 0 e durata immediata; la fusione non parla di riserva', async () => {
+    const session = ready();
+    brigades(session);
+    const preview = (await ask(session, 'Fondi 1ª e 2ª Brigata')).forceOrder;
+    const note = preview.notes.join(' ');
+    expect(note).toContain('Costo 0');
+    expect(note).toContain('Effetto immediato');
+    expect(note).not.toMatch(/si spostano uomini dalla riserva|pezzi dal deposito/);
+    const a = byName(session, '1ª Brigata corazzata');
+    const b = byName(session, '2ª Brigata corazzata');
+    const outcome = military(session).organizeForces({ op: 'mergeMany', unitIds: [a.id, b.id], intoUnitId: a.id });
+    expect(outcome).toMatchObject({ applied: true, costMld: 0, timeDays: 0, timing: 'effetto immediato' });
+    const created = (await ask(session, 'Crea la Divisione Nuova a Torino con 1.000 uomini')).forceOrder;
+    expect(created.notes.join(' ')).toContain('Si spostano uomini dalla riserva');
+  });
 });
