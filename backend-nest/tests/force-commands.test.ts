@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isForceStateQuestion, parseForceIntent, italianNumber, equipmentRequests } from '../src/core/simulation/ForceCommands';
+import { forceActSentences, looksLikeForceOrder, isForceStateQuestion, parseForceIntent, italianNumber, equipmentRequests } from '../src/core/simulation/ForceCommands';
 
 describe('ForceCommands — la lingua dell’ordine diventa operazione', () => {
   it('1: una domanda di stato non è un ordine e non crea proposte', () => {
@@ -67,5 +67,26 @@ describe('ForceCommands — la lingua dell’ordine diventa operazione', () => {
   it('11: «subito» non è il nome della divisione', () => {
     expect(parseForceIntent('Crea subito una divisione con 5.000 uomini a Milano')).toMatchObject({ kind: 'create', men: 5_000, place: 'Milano' });
     expect(parseForceIntent('Crea subito una divisione con 5.000 uomini a Milano')).not.toMatchObject({ name: 'subito' });
+  });
+
+  it('12: fusione con elenco e nome condiviso («1ª e 2ª Brigata»)', () => {
+    expect(parseForceIntent('Fondi 1ª e 2ª Brigata')).toEqual({ kind: 'mergeMany', units: ['1ª Brigata', '2ª Brigata'] });
+    expect(parseForceIntent('Fondi 1ª, 2ª e 3ª Brigata nella 4ª Brigata di fanteria')).toEqual({
+      kind: 'mergeMany', units: ['1ª Brigata', '2ª Brigata', '3ª Brigata'], into: '4ª Brigata di fanteria',
+    });
+    expect(parseForceIntent('Fondi la 1ª Brigata corazzata nella 2ª Brigata corazzata')).toEqual({ kind: 'merge', from: '1ª Brigata corazzata', into: '2ª Brigata corazzata' });
+    expect(parseForceIntent('Fondi tutte le brigate in una divisione')).toEqual({ kind: 'mergeAll' });
+  });
+
+  it('13: atto in prosa con testo incollato e intestazione', () => {
+    const act = 'Riorganizzazione della forza terrestre\n\nArt. 1\nFusione 1ª e 2ª Brigata corazzata inDivisione Torino.\n\nProponenti: Ministro della Guerra';
+    expect(forceActSentences(act)).toEqual(['Riorganizzazione della forza terrestre', 'Fusione 1ª e 2ª Brigata corazzata inDivisione Torino.']);
+    expect(parseForceIntent(forceActSentences(act)[1])).toEqual({ kind: 'mergeMany', units: ['1ª Brigata corazzata', '2ª Brigata corazzata'], into: 'Divisione Torino' });
+    expect(looksLikeForceOrder(act)).toBe(true);
+    expect(looksLikeForceOrder('Sciogliere il Consiglio comunale di Roma')).toBe(false);
+  });
+
+  it('14: il costo dichiarato nell’atto di richiamo è letto con i decimali', () => {
+    expect(parseForceIntent('Richiama 100.000 uomini dal bacino (costo 0,192 mld, effetto immediato).')).toEqual({ kind: 'recall', men: 100_000, costMld: 0.192 });
   });
 });

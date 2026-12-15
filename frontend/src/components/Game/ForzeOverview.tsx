@@ -13,6 +13,7 @@ import { forzeOverview, weaponGroups } from './forzeOverviewModel';
 import { ForzeOrganize } from './ForzeOrganize';
 import { ForzeProduction } from './ForzeProduction';
 import { ForzeRecall } from './ForzeRecall';
+import { ForzeReceipts } from './ForzeReceipts';
 import { useIsMobile } from '../../hooks/useIsMobile';
 import type { Region } from '../../types';
 
@@ -22,11 +23,13 @@ export interface ForzeOverviewProps {
   onOrganize?: (request: OrganizationRequest) => Promise<import('../../services/api').OrganizationImpactPayload>;
   onProcure?: (mode: 'build' | 'buy', equipmentId: string, quantity: number) => Promise<void>;
   onRecall?: (men: number, dryRun?: boolean) => Promise<ForceRecallPreview | ForceRecallResult>;
+  /** Registro degli ordini di forza (ricevute del motore). */
+  receipts?: import('../../services/api').ForceReceiptPayload[] | null;
 }
 
 const pct = (value: number) => `${formatNumber(Math.round(value * 10) / 10)}%`;
 
-export function ForzeOverview({ arsenal, regions = [], onOrganize, onProcure, onRecall }: ForzeOverviewProps) {
+export function ForzeOverview({ arsenal, regions = [], onOrganize, onProcure, onRecall, receipts = null }: ForzeOverviewProps) {
   const view = React.useMemo(() => forzeOverview(arsenal), [arsenal]);
   const [panel, setPanel] = React.useState<'organize' | 'production' | 'recall' | null>(null);
   const mobile = useIsMobile();
@@ -268,6 +271,8 @@ export function ForzeOverview({ arsenal, regions = [], onOrganize, onProcure, on
       {card('forze-armi', 'Armi', armiContent, 'forze-weapons')}
 
       {card('forze-dispiegate', 'Forze dispiegate', dispiegateContent)}
+
+      {card('forze-registro', `Registro degli ordini${receipts && receipts.length ? ` (${receipts.length})` : ''}`, <ForzeReceipts receipts={receipts} />)}
 
       {panel === 'organize' && onOrganize && (
         <ForzeOrganize arsenal={arsenal} regions={regions} onOrganize={onOrganize} />

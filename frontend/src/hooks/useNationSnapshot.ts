@@ -38,6 +38,7 @@ import {
   type OrganizationRequest,
   type ForceRecallPreview,
   type ForceRecallResult,
+  type ForceReceiptPayload,
   type WarFrontPayload,
   type WorldMapAssetsPayload,
   type WorldMapAssetsStatus,
@@ -120,6 +121,8 @@ export interface NationSnapshot {
   nationalOpeningSnapshot: NationalHistoryEntry | null;
   setNationalOpeningSnapshot: React.Dispatch<React.SetStateAction<NationalHistoryEntry | null>>;
   nationalArms: NationalArms | null;
+  /** Registro degli ordini di forza: si ricarica a ogni nuovo arsenale. */
+  forceReceipts: ForceReceiptPayload[] | null;
   setNationalArms: React.Dispatch<React.SetStateAction<NationalArms | null>>;
   nationalGovernment: GovernmentSnapshot | null;
   setNationalGovernment: React.Dispatch<React.SetStateAction<GovernmentSnapshot | null>>;
@@ -226,6 +229,17 @@ export function useNationSnapshot({
   const [nationalInitialProfile, setNationalInitialProfile] = useState<CountryInitialProfilePayload | null>(null);
   const [nationalOpeningSnapshot, setNationalOpeningSnapshot] = useState<NationalHistoryEntry | null>(null);
   const [nationalArms, setNationalArms] = useState<NationalArms | null>(null);
+  const [forceReceipts, setForceReceipts] = useState<ForceReceiptPayload[] | null>(null);
+  // Ogni nuovo arsenale (operazione Forze, chat, turno) rilegge le ricevute:
+  // il registro non resta indietro rispetto ai numeri che il giocatore vede.
+  useEffect(() => {
+    if (!gameId || !nationalArms) return;
+    let cancelled = false;
+    gameApi.forceReceipts(gameId)
+      .then(result => { if (!cancelled) setForceReceipts(result.receipts); })
+      .catch(() => { if (!cancelled) setForceReceipts(null); });
+    return () => { cancelled = true; };
+  }, [gameId, nationalArms, currentTurn]);
   const [nationalGovernment, setNationalGovernment] = useState<GovernmentSnapshot | null>(null);
   const [nationalFiscalPolicy, setNationalFiscalPolicy] = useState<FiscalPolicyInfo | null>(null);
   const [fiscalPolicyBusy, setFiscalPolicyBusy] = useState(false);
@@ -901,6 +915,7 @@ export function useNationSnapshot({
     nationalInitialProfile, setNationalInitialProfile,
     nationalOpeningSnapshot, setNationalOpeningSnapshot,
     nationalArms, setNationalArms,
+    forceReceipts,
     nationalGovernment, setNationalGovernment,
     nationalFiscalPolicy, setNationalFiscalPolicy,
     fiscalPolicyBusy,

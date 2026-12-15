@@ -597,6 +597,35 @@ export interface OrganizationImpactPayload {
   unit?: MilitaryUnitPayload | null;
 }
 
+/** Anteprima di un atto che contiene ordini di forza (stesso motore della chat). */
+export interface ForceOrderAct {
+  title: string;
+  summary: string;
+  rows: Array<{ label: string; before: number; after: number; unit: string }>;
+  blockers: string[];
+  notes: string[];
+  costMld: number | null;
+  timeDays: number | null;
+  /** Durata reale in chiaro: «effetto immediato…», «arrivo in N giorni»… */
+  timing: string;
+}
+
+/** Ricevuta persistente di un ordine di forza eseguito o respinto. */
+export interface ForceReceiptPayload {
+  id: string;
+  gameDate: string;
+  turn: number;
+  source: 'chat' | 'atto' | 'forze';
+  status: 'eseguito' | 'parziale' | 'respinto';
+  title: string;
+  summary: string;
+  rows: Array<{ label: string; before: number; after: number; unit: string }>;
+  costMld: number;
+  timing: string;
+  chronicledTurn: number | null;
+  createdAt: string;
+}
+
 /** P1 Forze — richiamo dal bacino: righe PRIMA→DOPO del motore. */
 export interface ForceRecallRow {
   label: string;
@@ -1938,6 +1967,10 @@ export const gameApi = {
       body: JSON.stringify({ order: request.order, dryRun: request.dryRun === true }),
     }),
 
+  /** Registro degli ordini di forza (ricevute con diff, costo e durata). */
+  forceReceipts: (gameId: string, limit = 30): Promise<{ receipts: ForceReceiptPayload[] }> =>
+    fetchApi(`/games/${gameId}/military/receipts?limit=${limit}`),
+
   /** P1 Forze — Arruola / Richiama: anteprima (`dryRun`) o esecuzione. */
   recallReserves: (gameId: string, men: number, dryRun = false): Promise<ForceRecallPreview | ForceRecallResult> =>
     fetchApi(`/games/${gameId}/military/recall`, {
@@ -2081,6 +2114,8 @@ export const gameApi = {
     };
     /** Guerra offensiva — il piano che il motore eseguirà alla firma. */
     warPlan?: WarPlanPreview[];
+    /** Ordini di forza — anteprima del motore Forze: costo, durata, PRIMA→DOPO. */
+    forceOrder?: ForceOrderAct;
   }> => {
     return fetchApi(`/games/${gameId}/actions/check-feasibility`, {
       method: 'POST',
