@@ -27,6 +27,7 @@ import {
 } from '../core/simulation/MilitaryIndustry';
 import { addDays } from '../core/simulation/calendar';
 import { planOrganization, type OrganizationOp } from '../core/simulation/ForceOrganization';
+import type { ForceIntent, ForceOperation, ForceOrderPreview, ForceOrderRow } from '../core/simulation/ForceCommands';
 import { movementDuration } from '../core/simulation/MilitaryMovement';
 import type { WorldStateRegion, WorldStateOptions } from '../core/simulation/WorldStateEngine';
 import {
@@ -954,6 +955,504 @@ export class MilitaryService {
       createdUnitId: createdUnit?.id ?? null,
       removedUnitIds: plan.removedUnitIds,
       unit: createdUnit,
+    };
+  }
+
+  // ── P0 Consigliere di guerra: ordini di forza dalla chat ─────────────────
+  /** Provincia per nome dichiarato dal Presidente; solo territorio controllato. */
+  private forceRegion(place?: string): { id: string; name: string } | null {
+    const regions = this.ctx.playerRegions?.() || [];
+    if (!place) {
+      const army = this.operational()?.snapshot().armies[0];
+      if (!army?.regionId) return null;
+      return { id: String(army.regionId), name: String(army.regionName || '') };
+    }
+    const needle = place.trim().toLowerCase();
+    const exact = regions.find(region => String(region.name || '').toLowerCase() === needle);
+    if (exact) return { id: String(exact.id), name: String(exact.name || '') };
+    const partial = regions.filter(region => String(region.name || '').toLowerCase().includes(needle));
+    return partial.length === 1 ? { id: String(partial[0].id), name: String(partial[0].name || '') } : null;
+  }
+
+  /** Reparto per nome (anche parziale) o id; solo reparti del giocatore. */
+  private forceUnit(ref?: string): MilitaryUnitState | null {
+    const units = this.militaryUnits().filter(unit => String(unit.polityId) === String(this.ctx.playerPolityId()));
+    if (!ref) return units.length === 1 ? units[0] : null;
+    const needle = ref.trim().toLowerCase();
+    const byId = units.find(unit => String(unit.id).toLowerCase() === needle);
+    if (byId) return byId;
+    const exact = units.find(unit => String(unit.name || '').toLowerCase() === needle);
+    if (exact) return exact;
+    const partial = units.filter(unit => String(unit.name || '').toLowerCase().includes(needle)
+      || needle.includes(String(unit.name || '').toLowerCase()));
+    return partial.length === 1 ? partial[0] : null;
+  }
+
+  /**
+   * «fucili», «carri», «aerei» → id di catalogo. Se il paese ha già quel
+   * materiale in deposito o nei reparti si usa **quello**, altrimenti la voce
+   * base della famiglia: nessun pezzo viene inventato.
+   */
+  private forceEquipmentId(name: string): string {
+    const family: Record<string, string[]> = {
+      fucili: [rifleEquipmentId()],
+      carri: ['carri_3', 'carri_4'],
+      apc: ['apc'],
+      artiglieria: ['artiglieria'],
+      mlrs: ['mlrs'],
+      missili: ['missili_corto', 'sam_corto', 'sam_lungo'],
+      aerei: ['caccia_3', 'caccia_4', 'caccia_5'],
+      droni: ['droni_ricognizione', 'droni_attacco'],
+      navi: ['pattugliatori', 'corvette', 'fregate'],
+    };
+    const ids = family[name.toLowerCase()] || [name];
+    const polityId = String(this.ctx.playerPolityId());
+    const depot = this.depotUnits(polityId);
+    const assigned = this.nationalUnits(polityId);
+    const owned = (id: string) => (Number(depot[id]) || 0) + (Number(assigned[id]) || 0);
+    const withStock = ids.filter(id => owned(id) > 0).sort((a, b) => owned(b) - owned(a));
+    if (withStock.length > 0) return withStock[0];
+    const known = ids.find(id => equipmentById(id));
+    return known || ids[0];
+  }
+
+  private forceTitle(kind: ForceIntent['kind']): string {
+    return {
+      state: 'Stato delle forze',
+      create: 'Nuova formazione',
+      mergeAll: 'Concentramento delle forze',
+      merge: 'Fusione di due reparti',
+      split: 'Divisione di un reparto',
+      dissolve: 'Scioglimento di un reparto',
+      move: 'Movimento di un reparto',
+      produce: 'Produzione o importazione',
+      reinforce: 'Rinforzo di un reparto',
+      recall: 'Richiamo dal bacino',
+    }[kind];
+  }
+
+  /** Anteprima dell'intento: nessuna scrittura, solo numeri del motore. */
+  previewForceIntent(intent: ForceIntent, options: { focusUnitId?: string | null } = {}): ForceOrderPreview {
+    const polityId = String(this.ctx.playerPolityId());
+    const epoch = this.epoch();
+    const store = this.operational();
+    const snapshot = store ? store.snapshot() : null;
+    const mine = (snapshot?.units || []).filter(unit => String(unit.polityId) === polityId);
+    const { manpower, personnel } = this.manpowerOf(polityId, epoch);
+    const depot = this.depotUnits(polityId);
+    const focus = options.focusUnitId ? mine.find(unit => String(unit.id) === String(options.focusUnitId)) : null;
+    const preview: ForceOrderPreview = {
+      kind: intent.kind, title: this.forceTitle(intent.kind), summary: '',
+      operations: [], rows: [], blockers: [], notes: [], suggested: null, costMld: null, timeDays: null,
+      focusUnitId: null, focusUnitName: null,
+    };
+    const blocked = (reason: string): ForceOrderPreview => ({ ...preview, blockers: [reason], summary: reason });
+    const finish = (patch: Partial<ForceOrderPreview>): ForceOrderPreview => ({ ...preview, ...patch });
+
+    if (intent.kind === 'state') {
+      return finish({ summary: 'Domanda di stato: nessun ordine da eseguire.' });
+    }
+
+    if (intent.kind === 'recall') {
+      const underArms = Math.round(personnel?.activePersonnel ?? manpower.activePersonnel) + Math.round(personnel?.shipCrew ?? 0);
+      const reserve = Math.round(personnel?.trainedReserve ?? manpower.reservePersonnel);
+      const pool = Math.round(manpower.totalMilitaryPool);
+      const untrained = Math.max(0, pool - underArms - reserve);
+      const headroom = Math.max(0, pool - underArms);
+      const wanted = Math.max(0, Math.round(intent.men));
+      const applied = Math.min(wanted, untrained, headroom);
+      const account = this.ctx.accounts()[polityId];
+      const costPerMan = underArms > 0
+        ? (account.defenceBurdenPct / 100) * account.gdp / 12 / underArms
+        : 0;
+      const cost = Math.round(applied * costPerMan * 1000) / 1000;
+      if (wanted <= 0) return blocked('Indica quanti uomini richiamare: nessun numero inventato.');
+      if (untrained <= 0) return blocked('Bacino esaurito: non restano uomini non addestrati da richiamare.');
+      const operations: ForceOperation[] = [{ op: 'recall', men: applied }];
+      return finish({
+        operations,
+        costMld: cost,
+        timeDays: 0,
+        summary: applied < wanted
+          ? `Richiamo richiesto ${wanted.toLocaleString('it-IT')}: il bacino ne consente ${applied.toLocaleString('it-IT')}.`
+          : `Richiamo di ${applied.toLocaleString('it-IT')} uomini dal bacino in riserva.`,
+        rows: [
+          { label: 'Riserva addestrata', before: reserve, after: reserve + applied, unit: 'numero' },
+          { label: 'Bacino non addestrato', before: untrained, after: untrained - applied, unit: 'numero' },
+          { label: 'Costo del richiamo', before: 0, after: cost, unit: 'mld' },
+        ],
+        notes: ['Un mese di spesa di difesa per uomo in armi: il costo è calcolato sui conti del paese, non inventato.', applied < wanted ? 'La correzione richiama esattamente quanto resta nel bacino.' : 'Nessun reparto nuovo: la riserva cresce e il bacino scende.'],
+        suggested: applied < wanted ? operations : null,
+      });
+    }
+
+    if (intent.kind === 'produce') {
+      const equipmentId = this.forceEquipmentId(intent.equipment);
+      const equipment = equipmentById(equipmentId);
+      if (!equipment) return blocked(`«${intent.equipment}» non è nel catalogo degli armamenti.`);
+      const capacity = this.nationCapacity(polityId);
+      const option = procurementOption(equipment, capacity);
+      const quantity = Math.max(1, Math.round(intent.quantity));
+      const unitMln = intent.mode === 'buy' ? option.buyCostMln : option.buildCostMln;
+      const cost = Math.round(unitMln * quantity) / 1000;
+      const can = intent.mode === 'buy' ? option.canBuy : option.canBuild;
+      const operations: ForceOperation[] = [{ op: 'produce', mode: intent.mode, equipmentId, quantity }];
+      if (!can) {
+        return finish({
+          operations: [],
+          costMld: cost,
+          blockers: [`${equipment.name}: ${option.reasons.join('; ') || 'capacità insufficiente'}`],
+          suggested: null,
+          summary: `Non è possibile ${intent.mode === 'buy' ? 'importare' : 'produrre'} ${quantity.toLocaleString('it-IT')} × ${equipment.name}.`,
+        });
+      }
+      return finish({
+        operations, costMld: cost, timeDays: intent.mode === 'buy' ? 0 : null,
+        summary: `${intent.mode === 'buy' ? 'Importazione immediata' : 'Ordine di produzione'} di ${quantity.toLocaleString('it-IT')} × ${equipment.name}.`,
+        rows: [
+          { label: 'Spesa', before: 0, after: cost, unit: 'mld' },
+          { label: 'Consegna', before: 0, after: intent.mode === 'buy' ? 0 : 1, unit: 'giorni' },
+        ],
+        notes: [intent.mode === 'buy'
+          ? 'L’acquisto all’estero consegna subito: entra in deposito.'
+          : 'La consegna avviene a lavori finiti: la data prevista la calcola l’ordine di produzione.'],
+        suggested: null,
+      });
+    }
+
+    if (intent.kind === 'move') {
+      const unit = this.forceUnit(intent.unit) || focus;
+      if (!unit) return blocked(`Reparto «${intent.unit || 'indicato'}» non trovato: servono il nome esatto o l’ultimo reparto toccato.`);
+      const region = this.forceRegion(intent.place);
+      if (!region) return blocked(`La provincia «${intent.place}» non è sotto il controllo del paese.`);
+      const outcome = this.unitAction({ action: 'transfer', unitId: unit.id, regionId: region.id, dryRun: true });
+      const operations: ForceOperation[] = [];
+      for (const item of intent.equipment) {
+        const equipmentId = this.forceEquipmentId(item.name);
+        operations.push({ op: 'reequip', unitId: unit.id, equipmentId, quantity: Math.max(1, Math.round(item.quantity)) });
+      }
+      operations.push({ op: 'move', unitId: unit.id, regionId: region.id });
+      return finish({
+        operations: outcome.blocked ? [] : operations,
+        rows: outcome.rows as ForceOrderRow[],
+        blockers: outcome.blocked ? [outcome.blockedReason || 'Movimento non possibile.'] : [],
+        notes: [outcome.note || ''],
+        costMld: null,
+        timeDays: 0,
+        summary: outcome.blocked ? `«${unit.name}» non può partire.` : `«${unit.name}» verso ${region.name}${intent.equipment.length > 0 ? `, con ${intent.equipment.map(item => `${item.quantity.toLocaleString('it-IT')} ${item.name}`).join(' e ')} dal deposito` : ''}: ordine di marcia.`,
+        focusUnitId: String(unit.id), focusUnitName: unit.name,
+      });
+    }
+
+    if (intent.kind === 'reinforce') {
+      const unit = this.forceUnit(intent.unit) || focus;
+      if (!unit) return blocked(`Reparto «${intent.unit || 'indicato'}» non trovato: servono il nome esatto o l’ultimo reparto toccato.`);
+      const men = Math.max(0, Math.round(intent.men || 0));
+      const outcome = this.unitAction({ action: 'reinforce', unitId: unit.id, ...(men > 0 ? { men } : {}), dryRun: true });
+      const operations: ForceOperation[] = men > 0 ? [{ op: 'reinforce', unitId: unit.id, men }] : [];
+      return finish({
+        operations: outcome.blocked ? [] : operations,
+        rows: outcome.rows as ForceOrderRow[],
+        blockers: outcome.blocked ? [outcome.blockedReason || 'Rinforzo non possibile.'] : [],
+        notes: [outcome.note || ''],
+        summary: outcome.blocked ? `«${unit.name}» non può essere rinforzato.` : `Rinforzo di «${unit.name}».`,
+        focusUnitId: String(unit.id), focusUnitName: unit.name,
+      });
+    }
+
+    // Operazioni di organizzazione: piano puro, poi (alla conferma) scrittura.
+    const organizationOps: OrganizationOp[] = [];
+    if (intent.kind === 'create') {
+      const region = this.forceRegion(intent.place);
+      if (!region) return blocked(intent.place
+        ? `La provincia «${intent.place}» non è sotto il controllo del paese.`
+        : 'Indica una provincia controllata: la nuova divisione nasce solo in territorio del paese.');
+      const equipment: Record<string, number> = {};
+      for (const item of intent.equipment) {
+        const id = this.forceEquipmentId(item.name);
+        equipment[id] = (equipment[id] || 0) + Math.max(1, Math.round(item.quantity));
+      }
+      organizationOps.push({ op: 'create', men: Math.max(0, Math.round(intent.men)), equipment, ...(intent.name ? { name: intent.name } : {}), regionId: region.id });
+      preview.summary = `Nuova formazione a ${region.name}.`;
+    } else if (intent.kind === 'mergeAll') {
+      const land = mine.filter(unit => !unit.movement && !unit.frontId);
+      if (land.length < 2) return blocked(land.length === 0 ? 'Nessun reparto terrestre disponibile.' : 'C’è un solo reparto: non c’è nulla da concentrare.');
+      const target = [...land].sort((a, b) => (b.personnel || 0) - (a.personnel || 0))[0];
+      for (const unit of land) {
+        if (String(unit.id) === String(target.id)) continue;
+        organizationOps.push({ op: 'merge', fromUnitId: unit.id, intoUnitId: target.id });
+      }
+      preview.focusUnitId = String(target.id);
+      preview.focusUnitName = target.name;
+      preview.summary = `${land.length} reparti concentrati in «${target.name}».`;
+    } else if (intent.kind === 'merge') {
+      const from = this.forceUnit(intent.from) || focus;
+      const into = this.forceUnit(intent.into);
+      if (!from || !into) return blocked('Servono due reparti esistenti: «Fondi la 2ª Brigata nella 1ª Brigata».');
+      organizationOps.push({ op: 'merge', fromUnitId: from.id, intoUnitId: into.id });
+      preview.focusUnitId = String(into.id);
+      preview.focusUnitName = into.name;
+      preview.summary = `«${from.name}» confluisce in «${into.name}».`;
+    } else if (intent.kind === 'split') {
+      const unit = this.forceUnit(intent.unit) || focus;
+      if (!unit) return blocked('Indica il reparto da dividere: «Dividi la 1ª Brigata in due».');
+      if ((intent.parts ?? 2) !== 2) return blocked('Per ora la divisione è in due parti: indica «in due».');
+      const equipment: Record<string, number> = {};
+      if (intent.equipment.length > 0) {
+        for (const item of intent.equipment) {
+          const id = this.forceEquipmentId(item.name);
+          equipment[id] = (equipment[id] || 0) + Math.max(1, Math.round(item.quantity));
+        }
+      } else {
+        for (const [id, quantity] of Object.entries(unit.equipment || {})) {
+          const half = Math.floor((Number(quantity) || 0) / 2);
+          if (half > 0) equipment[id] = half;
+        }
+      }
+      const men = intent.men !== undefined ? Math.max(0, Math.round(intent.men)) : Math.floor((unit.personnel || 0) / 2);
+      organizationOps.push({ op: 'split', unitId: unit.id, men, equipment, name: `${unit.name} (distaccamento)` });
+      preview.focusUnitId = String(unit.id);
+      preview.focusUnitName = unit.name;
+      preview.summary = `«${unit.name}» divisa in due: ${men.toLocaleString('it-IT')} uomini al distaccamento.`;
+    } else if (intent.kind === 'dissolve') {
+      const unit = this.forceUnit(intent.unit) || focus;
+      if (!unit) return blocked('Indica il reparto da sciogliere: «Sciogli la 2ª Brigata».');
+      organizationOps.push({ op: 'dissolve', unitId: unit.id });
+      preview.focusUnitId = String(unit.id);
+      preview.focusUnitName = unit.name;
+      preview.summary = `«${unit.name}» sciolta: uomini in riserva, pezzi in deposito.`;
+    }
+
+    if (organizationOps.length === 0) return blocked('Ordine non riconosciuto: indica reparto, uomini e provincia.');
+
+    // Folding puro: ogni passo parte dal risultato del precedente.
+    let state = { units: mine, depot, reserve: manpower.availableReserve };
+    const before = { units: mine.length, depot: Object.values(depot).reduce((a, b) => a + (Number(b) || 0), 0), reserve: manpower.availableReserve };
+    const notes: string[] = [];
+    const blockers: string[] = [];
+    for (const op of organizationOps) {
+      const plan = planOrganization(state, op, {
+        date: this.ctx.currentDate(),
+        newUnitId: () => `pax-org-${crypto.randomUUID()}`,
+        shell: this.forceShell(polityId),
+      });
+      if (!plan.ok) { blockers.push(...plan.blockers); break; }
+      state = { units: plan.units, depot: plan.depot, reserve: plan.reserve };
+      notes.push(...plan.notes);
+      if (plan.createdUnitId) {
+        const created = plan.units.find(unit => unit.id === plan.createdUnitId);
+        preview.focusUnitId = String(plan.createdUnitId);
+        preview.focusUnitName = created?.name ?? null;
+      }
+    }
+    const after = { units: state.units.length, depot: Object.values(state.depot).reduce((a, b) => a + (Number(b) || 0), 0), reserve: state.reserve };
+    const rows: ForceOrderRow[] = [
+      { label: 'Riserva addestrata', before: before.reserve, after: after.reserve, unit: 'numero' },
+      { label: 'Pezzi in deposito', before: before.depot, after: after.depot, unit: 'numero' },
+      { label: 'Reparti', before: before.units, after: after.units, unit: 'numero' },
+    ];
+
+    if (blockers.length > 0) {
+      const create = organizationOps[0].op === 'create' ? organizationOps[0] : null;
+      let suggested: ForceOperation[] | null = null;
+      if (create) {
+        const men = Math.min(create.men, before.reserve);
+        const corrected: Record<string, number> = {};
+        for (const [id, quantity] of Object.entries(create.equipment || {})) {
+          const available = Math.min(quantity, Number(depot[id]) || 0);
+          if (available > 0) corrected[id] = available;
+        }
+        if (men > 0 || Object.keys(corrected).length > 0) {
+          suggested = [{ ...create, men, equipment: corrected }];
+        } else if (men === 0) {
+          suggested = [{ ...create, men, equipment: {} }];
+        }
+      }
+      return finish({ rows, blockers, notes, suggested, summary: blockers.join(' '), operations: [] });
+    }
+
+    return finish({
+      operations: organizationOps as ForceOperation[],
+      rows, notes,
+      summary: preview.summary,
+      costMld: null, timeDays: 0,
+    });
+  }
+
+  /** Testo italiano dell'ordine confermato: è ciò che il Presidente firma. */
+  forceOperationsText(operations: ForceOperation[]): string {
+    const label = (id: string) => equipmentById(id)?.name || id;
+    const regionName = (id: string) => (this.ctx.playerRegions?.() || []).find(region => String(region.id) === String(id))?.name || id;
+    const unitName = (id: string) => this.forceUnit(id)?.name || id;
+    const lines: string[] = [];
+    for (const operation of operations) {
+      if (operation.op === 'create') {
+        const pieces = Object.entries(operation.equipment)
+          .map(([id, quantity]) => `${Math.round(quantity).toLocaleString('it-IT')} ${label(id)}`)
+          .join(' e ');
+        lines.push(operation.name ? `Crea «${operation.name}» a ${regionName(operation.regionId)} con ${Math.round(operation.men).toLocaleString('it-IT')} uomini${pieces ? ` e ${pieces}` : ''}.` : `Crea una formazione a ${regionName(operation.regionId)} con ${Math.round(operation.men).toLocaleString('it-IT')} uomini${pieces ? ` e ${pieces}` : ''}.`);
+      } else if (operation.op === 'merge') {
+        lines.push(`Fondi «${unitName(operation.fromUnitId)}» nella «${unitName(operation.intoUnitId)}».`);
+      } else if (operation.op === 'split') {
+        lines.push(`Dividi «${unitName(operation.unitId)}» in due con ${Math.round(operation.men).toLocaleString('it-IT')} uomini.`);
+      } else if (operation.op === 'dissolve') {
+        lines.push(`Sciogli «${unitName(operation.unitId)}».`);
+      } else if (operation.op === 'move') {
+        lines.push(`Sposta «${unitName(operation.unitId)}» a ${regionName(operation.regionId)}.`);
+      } else if (operation.op === 'reinforce') {
+        lines.push(`Rinforza «${unitName(operation.unitId)}» con ${Math.round(operation.men).toLocaleString('it-IT')} uomini.`);
+      } else if (operation.op === 'reequip') {
+        lines.push(`Assegna ${Math.round(operation.quantity).toLocaleString('it-IT')} ${label(operation.equipmentId)} a «${unitName(operation.unitId)}».`);
+      } else if (operation.op === 'produce') {
+        lines.push(`${operation.mode === 'buy' ? 'Importa' : 'Produci'} ${Math.round(operation.quantity).toLocaleString('it-IT')} ${label(operation.equipmentId)}.`);
+      } else if (operation.op === 'recall') {
+        lines.push(`Richiama ${Math.round(operation.men).toLocaleString('it-IT')} uomini dal bacino.`);
+      }
+    }
+    return lines.join(' ');
+  }
+
+  /** Il guscio di un reparto nuovo: armata e provincia reali, nessun numero. */
+  private forceShell(polityId: string): MilitaryUnitState {
+    const snapshot = this.operational()?.snapshot();
+    const army = snapshot?.armies[0] || null;
+    return {
+      id: '', polityId, armyId: army?.id || '', name: 'Nuova divisione', personnel: 0,
+      establishmentPersonnel: 0, equipment: {}, monthlyNeeds: { fuel: 0, weapons: 0, food: 0 },
+      readiness: 0, status: 'forming', regionId: army?.regionId ?? null, regionName: army?.regionName ?? null,
+      updatedDate: this.ctx.currentDate(), legacyDerived: false, order: UNIT_ORDER_DEFAULT, frontId: null,
+    };
+  }
+
+  /** Esegue il payload confermato: una ricevuta per operazione, mai a metà silenziosa. */
+  executeForceOperations(operations: ForceOperation[]): {
+    applied: boolean; blocked: boolean; blockedReason: string | null;
+    rows: ForceOrderRow[]; notes: string[]; receipts: string[];
+    focusUnitId: string | null; focusUnitName: string | null;
+  } {
+    const rows: ForceOrderRow[] = [];
+    const notes: string[] = [];
+    const receipts: string[] = [];
+    let focusUnitId: string | null = null;
+    let focusUnitName: string | null = null;
+    for (const operation of operations) {
+      if (operation.op === 'recall') {
+        const outcome = this.recallReserves(operation.men);
+        rows.push(...outcome.rows as ForceOrderRow[]);
+        notes.push(...outcome.notes);
+        if (outcome.blocked) return { applied: receipts.length > 0, blocked: true, blockedReason: outcome.blockedReason ?? 'Richiamo non applicato.', rows, notes, receipts, focusUnitId, focusUnitName };
+        receipts.push(outcome.note);
+        continue;
+      }
+      if (operation.op === 'move') {
+        const outcome = this.unitAction({ action: 'transfer', unitId: operation.unitId, regionId: operation.regionId });
+        rows.push(...outcome.rows as ForceOrderRow[]);
+        if (outcome.blocked) return { applied: receipts.length > 0, blocked: true, blockedReason: outcome.blockedReason ?? 'Movimento non applicato.', rows, notes, receipts, focusUnitId, focusUnitName };
+        focusUnitId = operation.unitId;
+        receipts.push(outcome.note);
+        continue;
+      }
+      if (operation.op === 'reinforce') {
+        const outcome = this.unitAction({ action: 'reinforce', unitId: operation.unitId, men: operation.men });
+        rows.push(...outcome.rows as ForceOrderRow[]);
+        if (outcome.blocked) return { applied: receipts.length > 0, blocked: true, blockedReason: outcome.blockedReason ?? 'Rinforzo non applicato.', rows, notes, receipts, focusUnitId, focusUnitName };
+        focusUnitId = operation.unitId;
+        receipts.push(outcome.note);
+        continue;
+      }
+      if (operation.op === 'reequip') {
+        const outcome = this.unitAction({ action: 'reequip', unitId: operation.unitId, equipmentId: operation.equipmentId, quantity: operation.quantity });
+        rows.push(...outcome.rows as ForceOrderRow[]);
+        if (outcome.blocked) return { applied: receipts.length > 0, blocked: true, blockedReason: outcome.blockedReason ?? 'Assegnazione non applicata.', rows, notes, receipts, focusUnitId, focusUnitName };
+        focusUnitId = operation.unitId;
+        receipts.push(outcome.note);
+        continue;
+      }
+      if (operation.op === 'produce') {
+        const result = this.procureEquipment(operation.mode, operation.equipmentId, operation.quantity);
+        notes.push(`${result.name}: ${result.quantity.toLocaleString('it-IT')} ${result.mode === 'buy' ? 'importati' : 'in lavorazione'}.`);
+        receipts.push(`${result.quantity.toLocaleString('it-IT')} × ${result.name}`);
+        continue;
+      }
+      const outcome = this.organizeForces(operation as OrganizationOp);
+      rows.push(...(outcome.rows as ForceOrderRow[]));
+      notes.push(outcome.note);
+      if (outcome.blocked) return { applied: receipts.length > 0, blocked: true, blockedReason: outcome.blockedReason ?? 'Organizzazione non applicata.', rows, notes, receipts, focusUnitId, focusUnitName };
+      if (outcome.createdUnitId) {
+        focusUnitId = outcome.createdUnitId;
+        focusUnitName = outcome.unit?.name ?? null;
+      } else if ('intoUnitId' in operation) {
+        focusUnitId = operation.intoUnitId;
+        focusUnitName = this.forceUnit(operation.intoUnitId)?.name ?? null;
+      }
+      receipts.push(outcome.note);
+    }
+    return { applied: true, blocked: false, blockedReason: null, rows, notes, receipts, focusUnitId, focusUnitName };
+  }
+
+  /**
+   * Richiamo dal bacino in riserva: cresce la riserva addestrata, scende il
+   * bacino non addestrato. Costo: **un mese** di spesa di difesa per uomo in
+   * armi (conti del paese), nessun prezzo inventato. Scrittura unica.
+   */
+  recallReserves(men: number) {
+    const polityId = String(this.ctx.playerPolityId());
+    const epoch = this.epoch();
+    const store = this.operational();
+    if (!store) throw new Error('unit_unknown: stato degli oggetti non disponibile');
+    const { manpower, personnel } = this.manpowerOf(polityId, epoch);
+    const underArms = Math.round(personnel?.activePersonnel ?? manpower.activePersonnel) + Math.round(personnel?.shipCrew ?? 0);
+    const reserve = Math.round(personnel?.trainedReserve ?? manpower.reservePersonnel);
+    const pool = Math.round(manpower.totalMilitaryPool);
+    const untrained = Math.max(0, pool - underArms - reserve);
+    const headroom = Math.max(0, pool - underArms);
+    const wanted = Math.max(0, Math.round(men));
+    const applied = Math.min(wanted, untrained, headroom);
+    const rows: ForceOrderRow[] = [
+      { label: 'Riserva addestrata', before: reserve, after: reserve + applied, unit: 'numero' },
+      { label: 'Bacino non addestrato', before: untrained, after: untrained - applied, unit: 'numero' },
+    ];
+    if (wanted <= 0 || applied <= 0) {
+      return {
+        applied: false, blocked: true, blockedReason: untrained <= 0 ? 'Bacino esaurito: non restano uomini da richiamare.' : 'Nessun uomo richiamato.',
+        rows, notes: ['Il richiamo non crea uomini: prende solo chi è già nel bacino.'], note: '',
+      };
+    }
+    const account = this.ctx.accounts()[polityId];
+    const costPerMan = underArms > 0 ? (account.defenceBurdenPct / 100) * account.gdp / 12 / underArms : 0;
+    const cost = Math.round(applied * costPerMan * 1000) / 1000;
+    const financing = financePurchase(this.ctx.resourceStock(polityId), account, cost);
+    if (!financing.ok) {
+      return { applied: false, blocked: true, blockedReason: 'Cassa e credito insufficienti per il richiamo: nessun uomo è stato aggiunto.', rows, notes: [], note: '' };
+    }
+    const nextPersonnel = {
+      ...(personnel || { activePersonnel: 0, trainedReserve: 0, mobilizedPersonnel: 0, shipCrew: 0, updatedDate: this.ctx.currentDate() }),
+      trainedReserve: reserve + applied,
+      updatedDate: this.ctx.currentDate(),
+    };
+    try {
+      militaryPersistenceRepository.reconstitute({
+        gameId: this.ctx.gameId,
+        polityId,
+        personnel: nextPersonnel as unknown as Record<string, unknown>,
+        units: this.militaryUnits().map(unit => ({ id: unit.id, data: unit as unknown as Record<string, unknown> })),
+        arsenal: this.arsenalUnits(polityId),
+        turn: this.ctx.currentTurn(),
+        date: this.ctx.currentDate(),
+      });
+      store.adoptPersisted({ personnel: nextPersonnel, units: this.militaryUnits() });
+      this.ctx.saveResourceStock(polityId, { ...this.ctx.resourceStock(polityId), money: Math.round((this.ctx.resourceStock(polityId).money - cost) * 1000) / 1000 });
+      this.arsenals.delete(polityId);
+    } catch (error) {
+      store.invalidate();
+      this.arsenals.delete(polityId);
+      throw error;
+    }
+    rows.push({ label: 'Costo del richiamo', before: 0, after: cost, unit: 'mld' });
+    return {
+      applied: true, blocked: false, blockedReason: null, rows,
+      notes: [`Richiamati ${applied.toLocaleString('it-IT')} uomini: riserva ${reserve.toLocaleString('it-IT')} → ${(reserve + applied).toLocaleString('it-IT')}.`, 'Un mese di spesa di difesa per uomo in armi; nessun reparto creato.'],
+      note: `Richiamati ${applied.toLocaleString('it-IT')} uomini dal bacino in riserva.`,
     };
   }
 

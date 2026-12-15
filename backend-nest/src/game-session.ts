@@ -131,6 +131,7 @@ import { normalizeName, RegionResolver, PolityResolver } from './utils/name-reso
 import { resolveWorldNaming, worldPolityDisplayName, type WorldPolityNaming } from './scenario/world-naming';
 import { MovementIntent, analyzeMovementOrder, parseMovementOrder } from './utils/movement-orders';
 import { extractWarTargets, planOffensive } from './core/simulation/WarOrders';
+import { isForceActText, isForceStateQuestion, parseForceIntent, type ForceOperation, type ForceOrderPreview } from './core/simulation/ForceCommands';
 import { buildMovementNotices } from './game/movementNotices';
 import { colorForPolity, normalizeHexColor } from './utils/color';
 import path from 'path';
@@ -490,6 +491,8 @@ export class GameSession {
   private geometry: RegionGeometryService<RegionState>;
   /** Arsenale e produzione militare (Fase 1: estratto da GameSession). */
   private military: MilitaryService;
+  /** Ultimo reparto toccato dal consigliere di guerra: «dividila in due». */
+  private readonly ministerForceFocus = new Map<string, string>();
   /** OP-OBJECTS PERSISTENT: stato proprio degli oggetti, creato pigramente. */
   private operationalStore: OperationalStateStore | null = null;
   /** Revisione delle regioni: avanza a ogni mutazione persistita (`syncRegionsToDB`). */
@@ -5256,8 +5259,22 @@ export class GameSession {
     message: string,
     history: any[] = [],
     signal?: AbortSignal,
-  ): Promise<{ reply: string; seat: string; issues: CouncilIssue[] }> {
+  ): Promise<{ reply: string; seat: string; issues: CouncilIssue[]; forceOrder?: ForceOrderPreview }> {
     if (this.hasActiveRun()) throw new SimulationInProgressError();
+    // P0 Consigliere di guerra — ordini e domande sulle forze passano dal
+    // motore: nessun atto narrativo, nessun numero inventato, nessuna proposta
+    // in Tavola quando il Presidente ha solo chiesto «quanti uomini ho».
+    if (seat === 'guerra') {
+      if (isForceStateQuestion(message)) {
+        return { reply: this.ministerForceStateReply(), issues: [], seat };
+      }
+      const intent = parseForceIntent(message);
+      if (intent) {
+        const preview = this.military.previewForceIntent(intent, { focusUnitId: this.ministerForceFocus.get(seat) || null });
+        if (preview.focusUnitId) this.ministerForceFocus.set(seat, preview.focusUnitId);
+        return { reply: this.renderForceOrderReply(preview), issues: [], seat, forceOrder: preview };
+      }
+    }
     const fence = this.fenceContext();
     const cabinet = readCabinetSession({
       gameId: this.id,
@@ -5284,6 +5301,90 @@ export class GameSession {
     this.assertFenceValid(fence);
     const parsed = parseAdvisorResponse(this.getVerifiedWorldSnapshot(), this.guardVerifiedProse(this.publicMinisterText(text, seat)), 'minister', { includeDeterministicSituations: false });
     return { reply: parsed.reply, issues: parsed.issues, seat };
+  }
+
+  /**
+   * Risposta deterministica alla domanda di stato: uomini (terra, marina, aria),
+   * riserva, massimo richiamabile, tetto, deposito e posizioni. Nessuna proposta
+   * in Tavola: il Presidente ha chiesto, non ordinato.
+   */
+  private ministerForceStateReply(): string {
+    const arsenal = this.military.getArsenal();
+    const manpower = arsenal.manpower as unknown as {
+      activePersonnel: number; reservePersonnel: number; availableReserve: number;
+      totalMilitaryPool: number; mobilizationCap: number; mobilizationHeadroom: number;
+      formations: number; menPerFormation: number;
+    };
+    const personnel = arsenal.personnel as unknown as { land: number; navy: number; air: number };
+    const units = (arsenal.unitDetails || []) as Array<{ id: string; name: string; personnel: number; regionName?: string | null; status?: string; order?: string }>;
+    const names = new Map((arsenal.catalog || []).map((item: { id: string; name: string }) => [item.id, item.name]));
+    const fmt = (value: number) => Math.round(value).toLocaleString('it-IT');
+    const totalUnderArms = Math.round(personnel.land + personnel.navy + personnel.air);
+    const depot = Object.entries(arsenal.stockpile || {})
+      .map(([id, quantity]) => ({ label: names.get(id) || id, quantity: Math.round(Number(quantity) || 0) }))
+      .filter(item => item.quantity > 0)
+      .sort((a, b) => b.quantity - a.quantity);
+    const assigned = Object.entries(arsenal.assigned || {})
+      .map(([id, quantity]) => ({ label: names.get(id) || id, quantity: Math.round(Number(quantity) || 0) }))
+      .filter(item => item.quantity > 0)
+      .sort((a, b) => b.quantity - a.quantity);
+    const land = units.filter(unit => !/marina|navale|flotta/i.test(unit.name));
+    const navy = units.filter(unit => /marina|navale|flotta/i.test(unit.name));
+    const positions = units.slice(0, 24).map(unit =>
+      `«${unit.name}» — ${fmt(unit.personnel)} uomini — ${unit.regionName || 'provincia non registrata'}${unit.status === 'destroyed' ? ' (distrutto)' : ''}`);
+    return [
+      `Uomini sotto le armi: ${fmt(totalUnderArms)} (terra ${fmt(personnel.land)}, marina ${fmt(personnel.navy)}, aria ${fmt(personnel.air)}).`,
+      `Riserva addestrata disponibile: ${fmt(manpower.availableReserve)}; massimo richiamabile (bacino): ${fmt(manpower.totalMilitaryPool)}; tetto di richiamo simultaneo: ${fmt(manpower.mobilizationCap)} (ancora ${fmt(manpower.mobilizationHeadroom)}).`,
+      `Reparti: ${units.length} (terra ${land.length}, marina ${navy.length}); organico d’epoca ${fmt(manpower.menPerFormation)} uomini per formazione.`,
+      depot.length > 0
+        ? `Deposito: ${depot.map(item => `${fmt(item.quantity)} × ${item.label}`).join(', ')}.`
+        : 'Deposito: nessun pezzo in magazzino.',
+      assigned.length > 0
+        ? `Assegnato ai reparti: ${assigned.map(item => `${fmt(item.quantity)} × ${item.label}`).join(', ')}.`
+        : 'Assegnato ai reparti: nessun pezzo registrato.',
+      positions.length > 0 ? `Posizioni:\n${positions.join('\n')}` : 'Posizioni: nessun reparto registrato.',
+      'Se vuoi un ordine, dimmi cosa creare, fondere, spostare o richiamare: il motore lo valida su riserva, deposito e province prima di applicarlo.',
+    ].join('\n\n');
+  }
+
+  /** Risposta dell'ordine: sintesi del piano e blocco esplicito, mai silenzioso. */
+  private renderForceOrderReply(preview: ForceOrderPreview): string {
+    const fmt = (value: number) => Math.round(value).toLocaleString('it-IT');
+    const lines: string[] = [preview.summary];
+    if (preview.blockers.length > 0) {
+      lines.push(`Non posso eseguirlo così:\n${preview.blockers.map(item => `• ${item}`).join('\n')}`);
+      if (preview.suggested && preview.suggested.length > 0) {
+        lines.push('Posso applicare la correzione ai limiti reali: controlla l’anteprima e conferma.');
+      }
+    } else {
+      lines.push('Anteprima PRIMA → DOPO:\n' + preview.rows
+        .map(row => `• ${row.label}: ${fmt(row.before)} → ${fmt(row.after)}${row.unit === 'mld' ? ' mld' : ''}`)
+        .join('\n'));
+      if (preview.costMld && preview.costMld > 0) lines.push(`Costo: ${preview.costMld.toLocaleString('it-IT')} mld.`);
+      if (preview.notes.filter(Boolean).length > 0) lines.push(preview.notes.filter(Boolean).join('\n'));
+    }
+    const executable = preview.operations.length > 0 ? preview.operations : (preview.suggested ?? []);
+    const text = this.military.forceOperationsText(executable);
+    if (text) {
+      lines.push(`Ordine da firmare: «${text}»`);
+      const decision = {
+        op: 'update-proposal',
+        objective: `Ordine di forza: ${preview.title}`,
+        changes: [{ label: 'Ordine di forza', value: text, kind: 'other', source: 'minister', status: 'proposed' }],
+      };
+      lines.push('```decision\n' + JSON.stringify(decision) + '\n```');
+    }
+    if (preview.blockers.length === 0) lines.push('Nessuna modifica è ancora avvenuta: firma l’ordine e avanza il tempo per applicarlo.');
+    return lines.join('\n\n');
+  }
+
+  /** Esegue le operazioni confermate dalla chat: stessa transazione del motore. */
+  executeForceOperations(operations: ForceOperation[]) {
+    const result = this.military.executeForceOperations(operations);
+    if (result.applied && result.focusUnitId) {
+      this.ministerForceFocus.set('guerra', result.focusUnitId);
+    }
+    return result;
   }
 
   /**
@@ -5573,13 +5674,47 @@ export class GameSession {
    *
    * This private method assumes that the caller owns `withLock`.
    */
+  /**
+   * P0 Consigliere di guerra — un atto firmato che ordina uomini, reparti o
+   * pezzi non è prosa: si applica **qui**, prima del run narrativo, con le
+   * stesse operazioni della UI «Organizza forze». Gli atti così eseguiti non
+   * ricevono il costo generico (47,42 mld / 120 giorni): il motore sa quanto
+   * costa e quanto muove, e ogni blocco resta scritto in italiano.
+   */
+  private applySignedForceOrders(actions: PendingAction[]): { remaining: PendingAction[]; notes: string[] } {
+    const remaining: PendingAction[] = [];
+    const notes: string[] = [];
+    for (const action of actions) {
+      if (!isForceActText(action.text)) { remaining.push(action); continue; }
+      const intent = parseForceIntent(action.text);
+      if (!intent || intent.kind === 'state') { remaining.push(action); continue; }
+      const preview = this.military.previewForceIntent(intent, { focusUnitId: this.ministerForceFocus.get('guerra') || null });
+      if (preview.operations.length === 0) {
+        this.orders.removePendingAction(action.id);
+        notes.push(`⛔ Ordine non eseguito — «${action.text}»: ${preview.blockers.join(' ') || 'nessuna operazione applicabile.'}`);
+        continue;
+      }
+      const result = this.military.executeForceOperations(preview.operations);
+      this.orders.removePendingAction(action.id);
+      if (result.blocked) {
+        notes.push(`⚠️ Ordine parzialmente eseguito — «${action.text}»: ${result.blockedReason || 'operazione interrotta.'}${result.receipts.length > 0 ? ` Già applicato: ${result.receipts.join(' ')}` : ''}`);
+      } else {
+        notes.push(`⚑ Ordine eseguito — ${result.receipts.filter(Boolean).join(' ')}`);
+      }
+      if (result.focusUnitId) this.ministerForceFocus.set('guerra', result.focusUnitId);
+    }
+    return { remaining, notes };
+  }
+
   /** Lotto di ordini: orchestrazione (implementazione in TurnPipelineService). */
   private async _processActionBatchUnlocked(
     jumpDays: number,
     actions: PendingAction[],
     idempotencyKey?: string,
   ): Promise<PendingAction[] | PausedBatchResult | CompletedBatchResult> {
-    return this.turnPipeline.processActionBatchUnlocked(jumpDays, actions, idempotencyKey);
+    const applied = this.applySignedForceOrders(actions);
+    if (applied.notes.length > 0) this.pendingNationalNotes.push(...applied.notes);
+    return this.turnPipeline.processActionBatchUnlocked(jumpDays, applied.remaining, idempotencyKey);
   }
 
   async advanceDate(jumpDays: number = 30): Promise<{ newDate: string; newTurn: number }> {

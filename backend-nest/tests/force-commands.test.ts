@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import { isForceStateQuestion, parseForceIntent, italianNumber, equipmentRequests } from '../src/core/simulation/ForceCommands';
+
+describe('ForceCommands — la lingua dell’ordine diventa operazione', () => {
+  it('1: una domanda di stato non è un ordine e non crea proposte', () => {
+    expect(isForceStateQuestion('Quanti uomini ho in armi, quanta riserva e quanti carri in deposito?')).toBe(true);
+    expect(parseForceIntent('Quanti uomini ho in armi?')).toBeNull();
+    expect(isForceStateQuestion('Dove sono i reparti e quanti aeromobili ho?')).toBe(true);
+    expect(parseForceIntent('Rinforza la 1ª Brigata con 2.000 uomini')).not.toBeNull();
+  });
+
+  it('2: nuova divisione con uomini, pezzi e provincia', () => {
+    const intent = parseForceIntent('Crea una nuova divisione con 18.000 uomini, 12.000 fucili e 60 carri a Milano');
+    expect(intent).toEqual({
+      kind: 'create', men: 18_000, place: 'Milano',
+      equipment: [{ name: 'fucili', quantity: 12_000 }, { name: 'carri', quantity: 60 }],
+    });
+  });
+
+  it('3: divisione senza nome resta senza nome; il nome si legge se c’è', () => {
+    expect(parseForceIntent('Costituisci una divisione con 5.000 uomini dalla riserva')).toMatchObject({ kind: 'create', men: 5_000 });
+    expect(parseForceIntent('Crea una divisione chiamata «Alpina» con 5.000 uomini')).toMatchObject({ kind: 'create', name: 'Alpina' });
+  });
+
+  it('4: concentra tutte le forze in una divisione', () => {
+    expect(parseForceIntent('Concentra tutte le forze terrestri in un’unica divisione')).toEqual({ kind: 'mergeAll' });
+    expect(parseForceIntent('Unifica tutti i reparti')).toEqual({ kind: 'mergeAll' });
+  });
+
+  it('5: dividila in due, con o senza quantità', () => {
+    expect(parseForceIntent('Dividila in due parti uguali', { lastUnit: 'Divisione Milano' }))
+      .toMatchObject({ kind: 'split', unit: 'Divisione Milano', parts: 2 });
+    expect(parseForceIntent('Dividi la 1ª Brigata in due con 4.000 uomini')).toMatchObject({ kind: 'split', unit: '1ª Brigata', parts: 2, men: 4_000 });
+  });
+
+  it('6: sciogli, sposta, fondi', () => {
+    expect(parseForceIntent('Sciogli la 2ª Brigata')).toMatchObject({ kind: 'dissolve', unit: '2ª Brigata' });
+    expect(parseForceIntent('Scioglila', { lastUnit: '2ª Brigata' })).toMatchObject({ kind: 'dissolve', unit: '2ª Brigata' });
+    expect(parseForceIntent('Sposta la 1ª Brigata a Milano')).toMatchObject({ kind: 'move', unit: '1ª Brigata', place: 'Milano', equipment: [] });
+    expect(parseForceIntent('Sposta la 1ª Brigata a Milano e 100 fucili dal deposito')).toMatchObject({ kind: 'move', unit: '1ª Brigata', place: 'Milano', equipment: [{ name: 'fucili', quantity: 100 }] });
+    expect(parseForceIntent('Fondi la 2ª Brigata nella 1ª Brigata')).toMatchObject({ kind: 'merge', from: '2ª Brigata', into: '1ª Brigata' });
+  });
+
+  it('7: produci/importa con quantità', () => {
+    expect(parseForceIntent('Produci 100 fucili')).toEqual({ kind: 'produce', mode: 'build', equipment: 'fucili', quantity: 100 });
+    expect(parseForceIntent('Importa 24 carri')).toEqual({ kind: 'produce', mode: 'buy', equipment: 'carri', quantity: 24 });
+  });
+
+  it('8: richiama e rinforza con uomini', () => {
+    expect(parseForceIntent('Richiama 100.000 uomini dal bacino')).toEqual({ kind: 'recall', men: 100_000 });
+    expect(parseForceIntent('Rinforza la 1ª Brigata con 2.000 uomini')).toMatchObject({ kind: 'reinforce', unit: '1ª Brigata', men: 2_000 });
+  });
+
+  it('9: numeri italiani e unità di misura', () => {
+    expect(italianNumber('45.000')).toBe(45_000);
+    expect(italianNumber('1.234,5')).toBe(1_235);
+    expect(equipmentRequests('5.000 fucili e 30 carri')).toEqual([
+      { name: 'fucili', quantity: 5_000 }, { name: 'carri', quantity: 30 },
+    ]);
+  });
+
+  it('10: una frase senza verbo operativo non è un ordine', () => {
+    expect(parseForceIntent('La situazione al confine è tesa')).toBeNull();
+    expect(parseForceIntent('Il ministro riferisce che mancano fucili')).toBeNull();
+  });
+});
