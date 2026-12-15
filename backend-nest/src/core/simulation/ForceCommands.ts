@@ -125,9 +125,12 @@ export function parseForceIntent(text: string, options: { lastUnit?: string } = 
     const men = body.match(new RegExp(`${NUM}\\s*(?:uomini|riservisti|reclute|soldati)`));
     const bare = body.match(new RegExp(`(?:richiama|recluta|arruola)\\s+(?:altri\\s+)?${NUM}`));
     const declared = body.match(/costo\s+(?:di\s+)?(\d[\d.,]*)\s*mld/i);
+    const count = italianNumber(men?.[1] ?? bare?.[1] ?? '0');
+    // «L'atto richiama la legge…»: senza un numero di uomini non è un richiamo.
+    if (count <= 0) return null;
     return {
       kind: 'recall',
-      men: italianNumber(men?.[1] ?? bare?.[1] ?? '0'),
+      men: count,
       ...(declared ? { costMld: italianDecimal(declared[1]) } : {}),
     };
   }
@@ -286,10 +289,14 @@ export function forceActSentences(text: string): string[] {
  * creare, richiamare) anche se il parser non riesce a risolverlo: in quel caso
  * il motore lo **rifiuta** invece di lasciarlo alla cronaca.
  */
+const MILITARY_NOUN = /\b(divisione|divisioni|brigata|brigate|reggimento|reggimenti|reparto|reparti|armata)\b/i;
+
 export function looksLikeForceOrder(text: string): boolean {
   const lower = String(text || '').toLowerCase();
-  const verb = /\b(fondi|fondere|fonda|fusione|accorpa|accorpare|unisci|unire|concentra|sciogli|sciogliere|scioglimento|dividi|dividere|crea|costituisci|richiama|richiamo|arruola)\b/.test(lower);
-  return verb && UNIT_NOUN.test(lower);
+  const verb = /\b(fondi|fondere|fonda|fusione|accorpa|accorpare|unisci|unire|concentra|sciogli|sciogliere|scioglimento|dividi|dividere)\b/.test(lower);
+  // Solo lessico militare: «una nuova formazione politica» o «un'unità
+  // operativa» non sono reparti e restano al run narrativo.
+  return verb && MILITARY_NOUN.test(lower);
 }
 
 /** Operazione risolta su id reali: è ciò che il motore esegue davvero. */

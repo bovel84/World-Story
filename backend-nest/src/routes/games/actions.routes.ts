@@ -136,7 +136,12 @@ router.post('/:id/actions/check-feasibility', async (req, res) => {
 
     // Ordini di forza: costo, durata e blocchi sono quelli del motore Forze —
     // gli stessi della chat e dell'addebito. Nessuna stima generica legacy.
-    const force = session.previewForceAct?.(text) ?? null;
+    let force: ReturnType<typeof session.previewForceAct> | null = null;
+    try {
+      force = session.previewForceAct?.(text) ?? null;
+    } catch (error) {
+      console.warn('[Feasibility] Anteprima Forze non disponibile:', error);
+    }
     if (force) {
       const feasible = force.blockers.length === 0 && force.operations.length > 0;
       const cost = Number(force.costMld ?? 0);

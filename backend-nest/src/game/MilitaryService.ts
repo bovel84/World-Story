@@ -189,6 +189,15 @@ export interface MilitaryContext {
   worldRegions?(): Array<{ id: string; name: string }>;
 }
 
+/**
+ * Il costo scritto nell'atto firmato vale solo se coincide con quello del
+ * motore entro l'arrotondamento: un testo modificato a mano non abbassa il conto.
+ */
+function declaredCostOk(declared: number | undefined, computed: number): boolean {
+  if (declared === undefined || !Number.isFinite(declared) || declared < 0) return false;
+  return Math.abs(declared - computed) <= Math.max(0.002, computed * 0.01);
+}
+
 export class MilitaryService {
   /** Arsenale militare per polity (quantità per voce di catalogo). */
   private readonly arsenals = new Map<string, Record<string, number>>();
@@ -1092,7 +1101,7 @@ export class MilitaryService {
       // Il costo dichiarato nell'atto firmato è quello addebitato: chat, Tavola
       // e tesoreria leggono lo stesso numero (vale solo se la quantità è quella).
       const computed = Math.round(applied * costPerMan * 1000) / 1000;
-      const cost = intent.costMld !== undefined && applied === wanted ? Math.round(intent.costMld * 1000) / 1000 : computed;
+      const cost = declaredCostOk(intent.costMld, computed) && applied === wanted ? Math.round(intent.costMld! * 1000) / 1000 : computed;
       if (wanted <= 0) return blocked('Indica quanti uomini richiamare: nessun numero inventato.');
       if (untrained <= 0) return blocked('Bacino esaurito: non restano uomini non addestrati da richiamare.');
       const treasury = Math.round(Number(this.ctx.resourceStock(polityId).money || 0) * 1000) / 1000;
@@ -1224,7 +1233,7 @@ export class MilitaryService {
           if (!unit) missing.push(ref || 'reparto non indicato');
           else if (!members.some(item => String(item.id) === String(unit.id))) members.push(unit);
         }
-        const intoRef = intent.kind === 'merge' ? intent.into : intent.into;
+        const intoRef = intent.into;
         if (intoRef) {
           target = this.forceUnit(intoRef);
           if (!target) missing.push(intoRef);
@@ -1495,9 +1504,10 @@ export class MilitaryService {
     }
     const account = this.ctx.accounts()[polityId];
     const costPerMan = underArms > 0 ? (account.defenceBurdenPct / 100) * account.gdp / 12 / underArms : 0;
-    const cost = declaredCostMld !== undefined && Number.isFinite(declaredCostMld) && applied === wanted
-      ? Math.max(0, Math.round(declaredCostMld * 1000) / 1000)
-      : Math.round(applied * costPerMan * 1000) / 1000;
+    const computedCost = Math.round(applied * costPerMan * 1000) / 1000;
+    const cost = declaredCostOk(declaredCostMld, computedCost) && applied === wanted
+      ? Math.max(0, Math.round(declaredCostMld! * 1000) / 1000)
+      : computedCost;
     const treasuryBefore = Math.round(Number(this.ctx.resourceStock(polityId).money || 0) * 1000) / 1000;
     const financing = financePurchase(this.ctx.resourceStock(polityId), account, cost);
     if (!financing.ok) {

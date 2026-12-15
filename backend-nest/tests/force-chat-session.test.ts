@@ -451,7 +451,9 @@ describe('P0 Consigliere di guerra — dalla chat al motore', () => {
     expect(reply.forceOrder.blockers.join(' ')).toContain('Reparto non trovato');
     await signAndAdvance(session, 'Fusione della 7ª e 9ª Brigata nella Divisione Marte.');
     expect(units(session).length).toBe(before.count);
-    expect(lastEvents(session).some(line => /fus|fond/i.test(line))).toBe(false);
+    // Nessuna riga dichiara la fusione compiuta: c'è solo il rifiuto con la causa.
+    expect(lastEvents(session).filter(line => /fus|fond/i.test(line)).every(line => line.startsWith('⛔ Ordine non eseguito'))).toBe(true);
+    expect(lastEvents(session).some(line => line.startsWith('⛔ Ordine non eseguito'))).toBe(true);
     expect(lastEvents(session).some(line => line.startsWith('Forze —'))).toBe(false);
     const rejected = session.forceReceipts(50).find((receipt: any) => receipt.status === 'respinto');
     expect(rejected?.summary).toMatch(/Reparto non trovato|non sa eseguire/);

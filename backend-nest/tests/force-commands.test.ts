@@ -89,4 +89,10 @@ describe('ForceCommands — la lingua dell’ordine diventa operazione', () => {
   it('14: il costo dichiarato nell’atto di richiamo è letto con i decimali', () => {
     expect(parseForceIntent('Richiama 100.000 uomini dal bacino (costo 0,192 mld, effetto immediato).')).toEqual({ kind: 'recall', men: 100_000, costMld: 0.192 });
   });
+
+  it('15: niente falsi ordini — atti politici e citazioni restano narrativi', () => {
+    expect(looksLikeForceOrder('Fusione delle aziende di Stato in una nuova formazione societaria')).toBe(false);
+    expect(looksLikeForceOrder('Si crea un’unità operativa per la protezione civile')).toBe(false);
+    expect(parseForceIntent('L’atto richiama la legge 5/1990 e l’unità competente')).toBeNull();
+  });
 });

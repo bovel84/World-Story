@@ -5485,7 +5485,7 @@ export class GameSession {
       this.ministerForceFocus.set('guerra', result.focusUnitId);
     }
     if (result.applied || result.blocked) {
-      const cost = result.rows.filter(row => row.label === 'Costo del richiamo').reduce((sum, row) => sum + row.after, 0);
+      const cost = this.forceCostOf(result.rows);
       this.recordForceReceipt({
         source,
         status: result.blocked ? (result.receipts.length > 0 ? 'parziale' : 'respinto') : 'eseguito',
@@ -5497,6 +5497,13 @@ export class GameSession {
       });
     }
     return result;
+  }
+
+  /** Costo addebitato letto dalle righe del motore: richiamo + cassa spesa (marce). */
+  private forceCostOf(rows: ForceOrderRow[]): number {
+    const recall = rows.filter(row => row.label === 'Costo del richiamo').reduce((sum, row) => sum + row.after, 0);
+    const cash = rows.filter(row => row.label === 'Cassa').reduce((sum, row) => sum + Math.max(0, row.before - row.after), 0);
+    return Math.round((recall + cash) * 1000) / 1000;
   }
 
   /** Registro degli ordini di forza: ricevute persistenti, più recenti prima. */
@@ -5916,21 +5923,28 @@ export class GameSession {
       const operations: ForceOperation[] = [];
       let failure: string | null = null;
       for (const { intent } of orders) {
-        const preview = this.military.previewForceIntent(intent as ForceIntent, { focusUnitId: this.ministerForceFocus.get('guerra') || null });
-        if (preview.operations.length === 0) { failure = preview.blockers.join(' ') || 'nessuna operazione applicabile.'; break; }
-        const result = this.military.executeForceOperations(preview.operations);
-        rows.push(...result.rows);
-        receipts.push(...result.receipts.filter(Boolean));
-        operations.push(...preview.operations);
-        if (result.focusUnitId) this.ministerForceFocus.set('guerra', result.focusUnitId);
-        if (result.blocked) { failure = result.blockedReason || 'operazione interrotta.'; break; }
+        try {
+          const preview = this.military.previewForceIntent(intent as ForceIntent, { focusUnitId: this.ministerForceFocus.get('guerra') || null });
+          if (preview.operations.length === 0) { failure = preview.blockers.join(' ') || 'nessuna operazione applicabile.'; break; }
+          const result = this.military.executeForceOperations(preview.operations);
+          rows.push(...result.rows);
+          receipts.push(...result.receipts.filter(Boolean));
+          operations.push(...preview.operations);
+          if (result.focusUnitId) this.ministerForceFocus.set('guerra', result.focusUnitId);
+          if (result.blocked) { failure = result.blockedReason || 'operazione interrotta.'; break; }
+        } catch (error) {
+          // Un errore del motore non fa sparire l'atto in silenzio: resta la
+          // ricevuta con la causa e quanto era già stato applicato.
+          failure = `errore del motore Forze: ${error instanceof Error ? error.message : String(error)}`;
+          break;
+        }
       }
       if (failure && receipts.length === 0) { reject(failure); continue; }
       // La ricevuta è il diff letto dal motore, non la promessa dell'anteprima.
       const diff = rows.filter(row => row.before !== row.after).slice(0, 6)
         .map(row => `${row.label} ${fmtRow(row, row.before)} → ${fmtRow(row, row.after)}`)
         .join(' · ');
-      const cost = rows.filter(row => row.label === 'Costo del richiamo').reduce((sum, row) => sum + row.after, 0);
+      const cost = this.forceCostOf(rows);
       this.recordForceReceipt({
         source: 'atto', status: failure ? 'parziale' : 'eseguito', title: this.forceReceiptTitle(operations),
         summary: failure ? `${receipts.join(' ')} Interrotto: ${failure}` : receipts.join(' '),
@@ -5940,6 +5954,11 @@ export class GameSession {
         ? `⚠️ Ordine parzialmente eseguito — «${action.text}»: ${failure} Già applicato: ${receipts.join(' ')}${diff ? ` Verifica: ${diff}.` : ''}`
         : `⚑ Ordine eseguito — ${receipts.join(' ')}${diff ? ` Verifica: ${diff}.` : ''}`);
     }
+    // Respinti e parziali restano nel riepilogo del turno (righe contabili, non
+    // notizie): il Presidente legge la causa, la cronaca non narra l'operazione.
+    // Gli eseguiti arrivano in cronaca dalla ricevuta, una volta sola.
+    const unresolvedNotes = notes.filter(note => !note.startsWith('⚑'));
+    if (unresolvedNotes.length > 0) this.pendingNationalNotes.push(...unresolvedNotes);
     return { remaining, notes };
   }
 
