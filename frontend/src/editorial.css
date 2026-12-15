@@ -3203,3 +3203,9 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .forze-production h4 { margin: 0 0 4px; }
 .forze-production-actions { display: flex; gap: 6px; }
 .forze-production input[type="number"] { width: 72px; padding: 5px; border: 1px solid #cfc7b8; border-radius: 6px; font: inherit; }
+
+/* P2 — Fusione multipla: elenco leggibile, caselle grandi al tocco. */
+.forze-merge-list { display: flex; flex-direction: column; gap: 2px; max-height: 260px; overflow-y: auto; }
+.forze-merge-list .forze-field { margin-bottom: 0; }
+.forze-merge-list input[type="checkbox"] { width: 18px; height: 18px; margin-right: 8px; accent-color: #7a5c2e; }
+.forze-merge-list .forze-field > span { align-items: center; }

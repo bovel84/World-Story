@@ -47,6 +47,8 @@ interface DeskContentProps {
   onUnitOrder?: (request: import('../../services/api').UnitOrderRequest) => Promise<import('../../services/api').UnitOrderImpactPayload>;
   /** P1 Forze — organizzazione libera delle divisioni. */
   onOrganizeForces?: (request: import('../../services/api').OrganizationRequest) => Promise<import('../../services/api').OrganizationImpactPayload>;
+  /** P1 Forze — Arruola / Richiama dal bacino. */
+  onRecallReserves?: (men: number, dryRun?: boolean) => Promise<import('../../services/api').ForceRecallPreview | import('../../services/api').ForceRecallResult>;
   /** MAP P4.1 — identità dello snapshot canonico: un cambio invalida le preview aperte. */
   snapshotKey?: string;
   tradeResource?: (mode: 'sell' | 'buy', resourceId: string, quantity: number) => Promise<void>;
@@ -123,6 +125,7 @@ export function DeskContent({
   onUnitAction,
   onUnitOrder,
   onOrganizeForces,
+  onRecallReserves,
   snapshotKey,
   tradeResource,
   nationalHistory = [],
@@ -213,6 +216,7 @@ export function DeskContent({
           onUnitAction={onUnitAction}
           onUnitOrder={onUnitOrder}
           onOrganize={onOrganizeForces}
+          onRecall={onRecallReserves}
           onProcure={procureEquipment}
           regions={currentWorld?.regions ? Object.values(currentWorld.regions).filter(region => region.owner === playerPolityId) as Region[] : []}
         />

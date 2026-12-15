@@ -127,11 +127,16 @@ export function parseForceIntent(text: string, options: { lastUnit?: string } = 
       ?? body.match(new RegExp(`${NUM}\\s*(?:uomini|riservisti)?\\s*(?:dalla|dalle)?\\s*riserva`));
     const nameMatch = body.match(/(?:chiamata|denominata|nome)\s+[«"']?([^»"',.;]+)[»"']?/i);
     const leading = body.match(/\b(?:crea|creare|crei|costituisci|istituisci)\s+(?:una\s+|un\s+|la\s+|il\s+|l['’])?(?:(?:nuova|nuovo)\s+)?(.+?)(?=\s+(?:con|da|di|a|in|verso)\s+|\s+\d|\s*$)/i)?.[1]?.trim()
+      // «Crea subito…»: l'avverbio non è il nome della divisione.
+      .replace(/^(?:subito|ora|adesso|poi|quindi|gentilmente|per\s+favore|urgentemente|immediatamente)\s+/i, '')
+      .replace(/^(?:una|un|la|il|le|i)\s+/i, '')
       .replace(/\s+(?:terrestre|corazzata|alpina|meccanizzata|di fanteria)$/i, '')
       .replace(/[«»"']/g, '')
       .trim();
     const generic = !leading || /^(?:nuova\s+)?(?:divisione|brigata|reggimento|unità|formazione|corpo)$/i.test(leading)
-      || /^(?:divisione|brigata|reggimento|unità|formazione|corpo)\s+(?:terrestre|corazzata|alpina|meccanizzata)$/i.test(leading);
+      || /^(?:divisione|brigata|reggimento|unità|formazione|corpo)\s+(?:terrestre|corazzata|alpina|meccanizzata)$/i.test(leading)
+      || /^(?:subito|ora|adesso|poi|quindi)$/i.test(leading)
+      || /\b(?:uomini|fucili|carri|riserva|deposito)\b/i.test(leading);
     const label = nameMatch?.[1]?.trim() || (generic ? undefined : leading);
     return {
       kind: 'create',

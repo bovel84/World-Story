@@ -21,7 +21,12 @@ let createGame: () => { gameId: string; session: any };
 const stubProvider: any = {
   consolidation: { startRound: 25, chunkSize: 5, keepRawTail: 10 },
   async generate() { return { content: '{"message":"Riferisco."}' }; },
-  async stream() { return { content: '{"message":"Riferisco."}' }; },
+  async stream(mechanic: string) {
+    if (mechanic === 'jump') {
+      return { content: JSON.stringify({ events: [], narration: 'Nessun evento.', worldChanges: {}, voided: [], startChat: [], relationshipChanges: [] }) };
+    }
+    return { content: '{"message":"Riferisco."}' };
+  },
   clearCache() {},
 };
 
@@ -48,6 +53,7 @@ beforeAll(async () => {
       },
       { id: `${WORLD_ID}_MIL`, name: 'Milano', color: '#FF8888', owner: 'ITA', population: 3_000_000, gdp: 200, militaryPower: 10, flag: 'ITA', objects: [] },
       { id: `${WORLD_ID}_ROM`, name: 'Roma', color: '#AA0000', owner: 'ITA', population: 2_500_000, gdp: 180, militaryPower: 10, flag: 'ITA', objects: [] },
+      { id: `${WORLD_ID}_TUR`, name: 'Torino', color: '#990000', owner: 'ITA', population: 1_500_000, gdp: 120, militaryPower: 8, flag: 'ITA', objects: [] },
     ],
   );
   createGame = () => registry.createSession(WORLD_ID, 'Player', `${WORLD_ID}_ITA`, '#FF0000');
@@ -217,6 +223,8 @@ describe('P0 Consigliere di guerra — dalla chat al motore', () => {
     const applied = (session as any).applySignedForceOrders([action]);
     expect(applied.remaining).toEqual([]);
     expect(applied.notes.join(' ')).toContain('Ordine eseguito');
+    expect(applied.notes.join(' ')).toContain('Verifica:');
+    expect(applied.notes.join(' ')).toContain('Riserva addestrata');
     expect(personnel(session).trainedReserve).toBe(before + 10_000);
     expect(session.orders.getPendingActions().some((item: any) => item.id === action.id)).toBe(false);
   });
@@ -246,5 +254,100 @@ describe('P0 Consigliere di guerra — dalla chat al motore', () => {
     const applied = (session as any).applySignedForceOrders([action]);
     expect(applied.notes.join(' ')).toContain('Ordine eseguito');
     expect(personnel(session).trainedReserve).toBe(before - 45_000);
+  });
+
+  it('11: l’avanzamento vero (job) esegue l’atto firmato, non solo la cronaca', async () => {
+    const session = ready();
+    military(session).saveArsenal(PID, { ...military(session).arsenalUnits(PID), carri_3: 20 });
+    const preview = (await ask(session, 'Crea la Divisione Torino a Torino con 10.000 uomini dalla riserva, 5.000 fucili e 5 carri dal deposito')).forceOrder;
+    expect(preview.blockers).toEqual([]);
+    const before = {
+      reserve: personnel(session).trainedReserve,
+      units: units(session).length,
+      rifles: military(session).depotUnits(PID).fucili,
+      date: session.state.currentDate,
+    };
+    session.queueAction(`Ordine di forza: ${session.military.forceOperationsText(preview.operations)}`);
+    const result = await session.processAllPendingActions(7);
+    expect(Array.isArray(result)).toBe(true);
+    expect(personnel(session).trainedReserve).toBe(before.reserve - 10_000);
+    expect(units(session).length).toBe(before.units + 1);
+    const torino = units(session).find((unit: any) => unit.name === 'Divisione Torino');
+    expect(torino).toBeTruthy();
+    expect(torino.personnel).toBe(10_000);
+    expect(torino.equipment.fucili).toBe(5_000);
+    expect(military(session).depotUnits(PID).fucili).toBe(before.rifles - 5_000);
+    expect(session.orders.getPendingActions().some((item: any) => item.status === 'pending')).toBe(false);
+    // L'avanzamento non si ferma: il turno chiude e la data va avanti.
+    expect(session.state.currentDate > before.date).toBe(true);
+  });
+
+  it('12: il tetto di richiamo vale anche in chat, non solo in Forze', async () => {
+    const session = ready();
+    const cap = (session as any).military.manpowerOf(PID, 'moderno').manpower;
+    const reply = await ask(session, 'Richiama 5.000.000 uomini dal bacino in riserva');
+    const preview = reply.forceOrder;
+    const applied = preview.operations[0].men;
+    expect(applied).toBeLessThanOrEqual(cap.mobilizationHeadroom);
+    expect(applied).toBeLessThanOrEqual(cap.totalMilitaryPool - cap.activePersonnel - 45_000);
+    expect(reply.reply).toContain('il bacino ne consente');
+    expect(reply.reply).not.toContain('5.065.000');
+    expect(preview.rows.find((row: any) => row.label === 'Uomini in armi')).toMatchObject({ before: preview.rows[0].before, after: preview.rows[0].before });
+    expect(preview.costMld).toBeGreaterThan(0);
+    expect(preview.timeDays).toBe(0);
+  });
+
+  it('13: i nomi italiani/inglesi sono la stessa provincia anche in chat', async () => {
+    const session = ready();
+    const preview = (await ask(session, 'Crea subito una divisione con 3.000 uomini a Turin')).forceOrder;
+    expect(preview.blockers).toEqual([]);
+    expect(preview.operations[0]).toMatchObject({ op: 'create', men: 3_000, regionId: `${WORLD_ID}_TUR` });
+    expect(preview.operations[0].name).not.toBe('subito');
+    expect(preview.summary).toContain('Torino');
+    expect(session.military.forceOperationsText(preview.operations)).toContain('Torino');
+    expect(session.military.forceOperationsText(preview.operations)).not.toContain('Turin');
+  });
+
+  it('14: la fusione multipla è un solo piano e conserva i totali', async () => {
+    const session = ready();
+    for (const [name, place, men] of [['1ª', 'Milano', 3_000], ['2ª', 'Roma', 2_000], ['3ª', 'Torino', 1_000]] as const) {
+      execute(session, (await ask(session, `Crea la ${name} Brigata con ${men.toLocaleString('it-IT')} uomini a ${place}`)).forceOrder);
+    }
+    const all = units(session);
+    const target = all.find((unit: any) => unit.name === '1ª Brigata');
+    const sources = all.filter((unit: any) => unit.name === '2ª Brigata' || unit.name === '3ª Brigata');
+    const menBefore = all.reduce((sum: number, unit: any) => sum + unit.personnel, 0);
+    const request = { op: 'mergeMany' as const, unitIds: [target.id, ...sources.map((unit: any) => unit.id)], intoUnitId: target.id };
+    const preview = await military(session).organizeForces({ ...request, dryRun: true });
+    expect(preview.blocked).toBe(false);
+    expect(preview.rows.find((row: any) => row.label === 'Reparti')).toMatchObject({ before: all.length, after: all.length - 2 });
+    const applied = military(session).organizeForces(request);
+    expect(applied.blocked).toBe(false);
+    expect(units(session).length).toBe(all.length - 2);
+    expect(units(session).reduce((sum: number, unit: any) => sum + unit.personnel, 0)).toBe(menBefore);
+  });
+
+  it('15: la marcia firmata parte con l’avanzamento, senza teletrasporto', async () => {
+    const session = ready();
+    execute(session, (await ask(session, 'Crea la Divisione Marcia con 5.000 uomini a Milano')).forceOrder);
+    const created = units(session).find((unit: any) => unit.name === 'Divisione Marcia');
+    expect(created).toBeTruthy();
+    const move = (await ask(session, 'Sposta la Divisione Marcia a Torino')).forceOrder;
+    expect(move.blockers).toEqual([]);
+    execute(session, move);
+    const marching = units(session).find((unit: any) => unit.id === created.id);
+    expect(marching.movement?.targetRegionId).toBe(`${WORLD_ID}_TUR`);
+    const before = {
+      regionId: marching.regionId,
+      pathIndex: marching.movement?.pathIndex ?? 0,
+      remaining: marching.movement?.remainingDaysToNextHop ?? 0,
+    };
+    await session.processAllPendingActions(30);
+    const after = units(session).find((unit: any) => unit.id === created.id);
+    expect(after).toBeTruthy();
+    const arrived = after.regionId === `${WORLD_ID}_TUR`;
+    const advanced = Boolean(after.movement)
+      && (after.movement.pathIndex > before.pathIndex || after.movement.remainingDaysToNextHop < before.remaining);
+    expect(arrived || advanced).toBe(true);
   });
 });

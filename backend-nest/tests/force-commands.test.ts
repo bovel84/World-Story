@@ -63,4 +63,9 @@ describe('ForceCommands — la lingua dell’ordine diventa operazione', () => {
     expect(parseForceIntent('La situazione al confine è tesa')).toBeNull();
     expect(parseForceIntent('Il ministro riferisce che mancano fucili')).toBeNull();
   });
+
+  it('11: «subito» non è il nome della divisione', () => {
+    expect(parseForceIntent('Crea subito una divisione con 5.000 uomini a Milano')).toMatchObject({ kind: 'create', men: 5_000, place: 'Milano' });
+    expect(parseForceIntent('Crea subito una divisione con 5.000 uomini a Milano')).not.toMatchObject({ name: 'subito' });
+  });
 });

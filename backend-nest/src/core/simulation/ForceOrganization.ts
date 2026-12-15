@@ -24,6 +24,7 @@ export type OrganizationOp =
   | { op: 'rename'; unitId: string; name: string }
   | { op: 'split'; unitId: string; men: number; equipment?: Record<string, number>; name?: string }
   | { op: 'merge'; fromUnitId: string; intoUnitId: string }
+  | { op: 'mergeMany'; unitIds: string[]; intoUnitId: string }
   | { op: 'dissolve'; unitId: string }
   | { op: 'reallocate'; fromUnitId: string; toUnitId: string; men?: number; equipment?: Record<string, number> }
   | { op: 'establishment'; unitId: string; men: number };
@@ -106,6 +107,25 @@ export function planOrganization(
 ): OrganizationPlan {
   const find = (id: string) => state.units.find(unit => String(unit.id) === String(id)) || null;
   const shell = (): MilitaryUnitState => ({ ...ctx.shell, updatedDate: ctx.date, readiness: 0 });
+
+  // P2 — Fusione multipla: un solo atto, un solo piano. Ogni passo è la stessa
+  // fusione a due già verificata; i totali restano la somma delle parti.
+  if (op.op === 'mergeMany') {
+    const ids = Array.isArray(op.unitIds) ? op.unitIds : [];
+    const sources = [...new Set(ids.map(String))].filter(id => id !== String(op.intoUnitId));
+    if (sources.length < 1) return blocked(state, ['Seleziona almeno due reparti da fondere.']);
+    let current: OrganizationState = state;
+    const notes: string[] = [];
+    const removedUnitIds: string[] = [];
+    for (const unitId of sources) {
+      const step = planOrganization(current, { op: 'merge', fromUnitId: unitId, intoUnitId: op.intoUnitId }, ctx);
+      if (!step.ok) return blocked(current, step.blockers);
+      current = { ...current, units: step.units, depot: step.depot, reserve: step.reserve };
+      notes.push(...step.notes);
+      removedUnitIds.push(...step.removedUnitIds);
+    }
+    return { ok: true, blockers: [], units: [...current.units], depot: current.depot, reserve: current.reserve, removedUnitIds, notes };
+  }
 
   if (op.op === 'create') {
     const men = integer(op.men);

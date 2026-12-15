@@ -86,11 +86,18 @@ export function ForzeOrganize({ arsenal, regions = [], onOrganize }: ForzeOrgani
   const [action, setAction] = React.useState<Action>('rename');
   const [form, setForm] = React.useState({ name: '', men: '', target: '', equipment: ZERO as Record<string, number> });
   const [preview, setPreview] = React.useState<OrganizationImpactPayload | null>(null);
+  const [mergeUnits, setMergeUnits] = React.useState<string[]>([]);
+  const [mergeInto, setMergeInto] = React.useState('');
   const [busy, setBusy] = React.useState(false);
   const [message, setMessage] = React.useState<string | null>(null);
 
   const regionId = create.regionId || own[0]?.id || '';
   const unit = units.find(item => item.id === selected) ?? null;
+  const mergeSelection = units.filter(item => mergeUnits.includes(item.id));
+  const mergeTarget = mergeInto || mergeSelection[0]?.id || '';
+  const mergePayload = (): OrganizationRequest | null => mergeSelection.length >= 2 && mergeTarget
+    ? { op: 'mergeMany', unitIds: mergeSelection.map(item => item.id), intoUnitId: mergeTarget }
+    : null;
 
   const run = async (request: OrganizationRequest, confirm: boolean) => {
     setBusy(true);
@@ -234,6 +241,46 @@ export function ForzeOrganize({ arsenal, regions = [], onOrganize }: ForzeOrgani
               </div>
             </>
           )}
+        </article>
+
+        <article className="forze-card">
+          <h5>Fondi più reparti</h5>
+          <p className="forze-hint">
+            Una sola operazione, un solo piano: i reparti scelti confluiscono in quello di destinazione
+            e uomini e armi restano la loro somma esatta.
+          </p>
+          <div className="forze-merge-list" role="group" aria-label="Reparti da fondere">
+            {units.map(item => (
+              <label key={item.id} className="forze-field">
+                <span>
+                  <input
+                    type="checkbox"
+                    checked={mergeUnits.includes(item.id)}
+                    onChange={event => {
+                      setMergeUnits(current => event.target.checked
+                        ? [...current, item.id]
+                        : current.filter(id => id !== item.id));
+                      setPreview(null);
+                    }}
+                  />
+                  {item.name}
+                </span>
+                <small>{formatNumber(item.personnel)} uomini · {item.regionName ?? 'senza provincia'}</small>
+              </label>
+            ))}
+          </div>
+          {mergeSelection.length >= 2 && (
+            <label className="forze-field">
+              <span>Confluiscono in</span>
+              <select value={mergeTarget} onChange={event => { setMergeInto(event.target.value); setPreview(null); }}>
+                {mergeSelection.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+              </select>
+            </label>
+          )}
+          <div className="forze-organize-actions">
+            <button type="button" disabled={busy || !mergePayload()} onClick={() => { const payload = mergePayload(); if (payload) void run(payload, false); }}>Anteprima</button>
+            <button type="button" className="forze-primary" disabled={busy || !mergePayload()} onClick={() => { const payload = mergePayload(); if (payload) void run(payload, true); }}>Fondi selezionati</button>
+          </div>
         </article>
       </div>
 

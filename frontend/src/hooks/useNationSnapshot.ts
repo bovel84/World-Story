@@ -36,6 +36,8 @@ import {
   type MilitaryUnitPayload,
   type OrganizationImpactPayload,
   type OrganizationRequest,
+  type ForceRecallPreview,
+  type ForceRecallResult,
   type WarFrontPayload,
   type WorldMapAssetsPayload,
   type WorldMapAssetsStatus,
@@ -192,6 +194,8 @@ export interface NationSnapshot {
    * altrimenti il motore applica e i dati pubblicati vengono ricaricati.
    */
   unitAction: (request: UnitActionRequest) => Promise<UnitActionImpactPayload>;
+  /** P1 Forze — Arruola / Richiama dal bacino: anteprima o esecuzione. */
+  recallReserves: (men: number, dryRun?: boolean) => Promise<ForceRecallPreview | ForceRecallResult>;
   /** P1 Forze — organizzazione libera delle divisioni. */
   organizeForces: (request: OrganizationRequest) => Promise<OrganizationImpactPayload>;
   /**
@@ -707,6 +711,32 @@ export function useNationSnapshot({
   }, [gameId, notify, refreshMilitaryState]);
 
 
+  /**
+   * P1 — Arruola / Richiama: `dryRun` è l'anteprima (costo, tetto, delta),
+   * altrimenti il motore richiama davvero e le cifre si ricaricano subito.
+   */
+  const recallReserves = useCallback(async (men: number, dryRun = false): Promise<ForceRecallPreview | ForceRecallResult> => {
+    if (!gameId) throw new Error('unit_unknown: nessuna partita attiva');
+    const epoch = snapshotEpoch.current;
+    const result = await gameApi.recallReserves(gameId, men, dryRun);
+    if (dryRun || epoch !== snapshotEpoch.current) return result;
+    if ('blocked' in result && result.blocked) {
+      notify(result.blockedReason || 'Richiamo non applicato.', 'info');
+      return result;
+    }
+    notify((result as ForceRecallResult).note || 'Richiamo eseguito.', 'success');
+    const [arms, national] = await Promise.all([gameApi.arsenal(gameId), gameApi.nationalState(gameId), refreshMilitaryState()]);
+    if (epoch === snapshotEpoch.current) {
+      setNationalArms(arms);
+      setNationalResources(normalizeResources(national.resources));
+      setNationalInitialProfile(national.initialProfile ?? null);
+      setNationalOpeningSnapshot(national.openingSnapshot ?? null);
+      setNationalAccounts(national.accounts || {});
+      setNationalGovernment(national.government ?? null);
+    }
+    return result;
+  }, [gameId, notify, refreshMilitaryState]);
+
   const organizeForces = useCallback(async (request: OrganizationRequest) => {
     if (!gameId) throw new Error('unit_unknown: nessuna partita attiva');
     const epoch = snapshotEpoch.current;
@@ -909,6 +939,7 @@ export function useNationSnapshot({
     raiseFormation,
     unitAction,
     organizeForces,
+  recallReserves,
     unitOrder,
     tradeNaturalResource,
     borrowSovereignDebt,
