@@ -1876,6 +1876,11 @@ export class GameSession {
     return this.military.getArsenal();
   }
 
+  /** P1 Forze — organizzazione libera delle divisioni (piano puro + scrittura atomica). */
+  organizeForces(input: Parameters<MilitaryService['organizeForces']>[0]) {
+    return this.military.organizeForces(input);
+  }
+
   /** Ordini di produzione del giocatore, per API e dossier. */
   getProduction() {
     return this.military.getProduction();

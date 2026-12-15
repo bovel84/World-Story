@@ -166,6 +166,8 @@ export interface OperatingPicture {
   counts: Record<OperatingKind, number>;
   /** Convenzioni di attribuzione applicate, leggibili nel Dossier. */
   conventions: string[];
+  /** Province del paese (destinazioni possibili), nomi da mostrare. */
+  regions: Array<{ id: string; name: string; owner: string | null }>;
   /**
    * Riconciliazione di **lettura** fra contenitori e figli: uomini, spesa,
    * prontezza osservabile, conteggi reali, linee e manutenzione. Non modifica
@@ -1712,7 +1714,16 @@ export function operatingPicture(input: OperationalInput): OperatingPicture {
   if (reconciliation.naval.maintenanceLines > 0) {
     conventions.push('La manutenzione chiede linee di capacità ai cantieri: la domanda concorre alle linee usate (senza garanzia di quota se l’industria è satura) e non è un numero di navi. La scheda Marina tiene separati «scafi in manutenzione» (solo se pubblicati) e «linee di manutenzione».');
   }
-  return { objects, chains, counts, conventions, reconciliation };
+  return {
+    objects, chains, counts, conventions, reconciliation,
+    // Destinazioni dei trasferimenti: tutte le province controllate, non solo
+    // quelle che hanno già un oggetto sopra (Milano deve esserci).
+    regions: (input.regions || []).map(region => ({
+      id: String(region.id),
+      name: displayPlaceName(region.name) || String(region.name),
+      owner: region.owner ?? null,
+    })),
+  };
 }
 
 /**

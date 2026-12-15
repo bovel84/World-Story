@@ -616,6 +616,24 @@ router.post('/:id/military/units/:unitId/:action(reinforce|reequip|transfer|reas
   }
 });
 
+// P1 Forze — organizzazione libera: nuova divisione, rinomina, dividi, fondi,
+// sciogli, riassegna uomini/armi, organico. `dryRun` è l'anteprima PRIMA→DOPO.
+router.post('/:id/military/organization', (req, res) => {
+  try {
+    const session = getSessionRegistry().getSessionOrThrow(req.params.id);
+    const body = req.body || {};
+    const op = String(body.op || '');
+    const allowed = ['create', 'rename', 'split', 'merge', 'dissolve', 'reallocate', 'establishment'];
+    if (!allowed.includes(op)) {
+      res.status(400).json({ error: 'operazione di organizzazione non riconosciuta' });
+      return;
+    }
+    res.json(session.organizeForces({ ...body, op, dryRun: body.dryRun === true } as any));
+  } catch (e: any) {
+    respondDomainError(res, e, UNIT_ERROR_CODES, 'Failed to organize forces');
+  }
+});
+
 /**
  * MAP P6 — geografia economica canonica mondiale (read-only).
  *

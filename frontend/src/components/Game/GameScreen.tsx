@@ -822,6 +822,7 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
             onRaiseFormation={nation.raiseFormation}
             onUnitAction={nation.unitAction}
             onUnitOrder={nation.unitOrder}
+            onOrganizeForces={nation.organizeForces}
             snapshotKey={snapshotKey}
             tradeResource={nation.tradeNaturalResource}
             nationalHistory={nation.nationalHistory}

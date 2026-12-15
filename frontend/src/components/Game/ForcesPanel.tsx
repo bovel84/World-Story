@@ -20,7 +20,9 @@
  * (`trade`) — restano raggiungibili: da qui. Le altre (azioni di reparto e
  * ordini) sono anche nel `ProvinceInspector` sulla mappa.
  */
-import type { ArsenalResponse, FormationImpactPayload, UnitActionImpactPayload, UnitActionRequest, UnitOrderImpactPayload, UnitOrderRequest } from '../../services/api';
+import type { ArsenalResponse, FormationImpactPayload, OrganizationImpactPayload, OrganizationRequest, UnitActionImpactPayload, UnitActionRequest, UnitOrderImpactPayload, UnitOrderRequest } from '../../services/api';
+import type { Region } from '../../types';
+import { ForzeOverview } from './ForzeOverview';
 import { ForzeClosure } from './ForzeClosure';
 import { ObjectsBoard } from './ObjectsBoard';
 import { EmptyState } from './NationDock/widgets';
@@ -34,6 +36,12 @@ export interface ForcesPanelProps {
   onRaiseFormation?: (options: { formations?: number; armyId?: string | null; name?: string }) => Promise<unknown>;
   onUnitAction?: (request: UnitActionRequest) => Promise<UnitActionImpactPayload>;
   onUnitOrder?: (request: UnitOrderRequest) => Promise<UnitOrderImpactPayload>;
+  /** P1 Forze — organizzazione libera delle divisioni. */
+  onOrganize?: (request: OrganizationRequest) => Promise<OrganizationImpactPayload>;
+  /** Produzione/importazione dal modulo Forze, con quantità. */
+  onProcure?: (mode: 'build' | 'buy', equipmentId: string, quantity: number) => Promise<void>;
+  /** Province del paese per lo schieramento delle nuove divisioni. */
+  regions?: Region[];
 }
 
 export function ForcesPanel({
@@ -43,6 +51,9 @@ export function ForcesPanel({
   onRaiseFormation,
   onUnitAction,
   onUnitOrder,
+  onOrganize,
+  onProcure,
+  regions = [],
 }: ForcesPanelProps) {
   const objects = arsenal?.objects ?? null;
   const troubled = countTroubledUnits(objects);
@@ -61,10 +72,13 @@ export function ForcesPanel({
           </div>
         </div>
         <p className="forces-panel-note">
-          La sala operativa del paese: crea reparti, compra equipaggiamento, impartisce ordini.
-          Ogni cifra e ogni azione sono del motore; qui si legge e si decide.
+          La sala operativa del paese: uomini e armi in testa, poi le divisioni che crei,
+          dividi, fondi o sciogli e l’equipaggiamento che produci. Ogni cifra e ogni azione
+          sono del motore; qui si legge e si decide.
         </p>
       </header>
+
+      <ForzeOverview arsenal={arsenal} regions={regions} onOrganize={onOrganize} onProcure={onProcure} />
 
       <ForzeClosure picture={objects} />
 
