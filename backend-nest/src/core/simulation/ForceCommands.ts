@@ -1,0 +1,250 @@
+/**
+ * World Story — ordini di forza in lingua (P0 Consigliere di guerra)
+ * =================================================================
+ * Il ministro non è una narrazione parallela: quando il Presidente ordina
+ * un'operazione sulle forze, il testo viene letto qui e trasformato in una
+ * **operazione del motore** (la stessa che la UI «Organizza forze» esegue).
+ *
+ * Il parser è deterministico di proposito: i numeri e i nomi dell'ordine sono
+ * quelli del Presidente, il motore li valida contro riserva, deposito, unità e
+ * province reali. Il modello linguistico non può inventare quantità.
+ */
+export interface EquipmentRequest {
+  name: string;
+  quantity: number;
+}
+
+export type ForceIntent =
+  | { kind: 'state' }
+  | { kind: 'create'; name?: string; men: number; equipment: EquipmentRequest[]; place?: string }
+  | { kind: 'mergeAll' }
+  | { kind: 'merge'; from?: string; into?: string }
+  | { kind: 'split'; unit?: string; men?: number; parts?: number; equipment: EquipmentRequest[] }
+  | { kind: 'dissolve'; unit?: string }
+  | { kind: 'move'; unit: string; place: string; equipment: EquipmentRequest[] }
+  | { kind: 'produce'; mode: 'build' | 'buy'; equipment: string; quantity: number }
+  | { kind: 'reinforce'; unit?: string; men?: number }
+  | { kind: 'recall'; men: number };
+
+const IMPERATIVE = /\b(crea|creare|crei|creiamo|costituisci|costituire|istituisci|fondi|fondere|fonda|unifica|unificare|sciogli|sciogliere|scioglila|dissolvi|dissolvere|sposta|spostare|spostala|trasferisci|trasferire|muovi|muovere|richiama|richiamare|recluta|arruola|produci|produrre|costruisci|importa|importare|compra|comprare|rinforza|rinforzare|dividi|dividere|dividila|spezza|suddividi)\b/;
+
+const STATE = /\b(quanti uomini|quante unità|quanti reparti|quanta riserva|riserva|massimo richiamabile|bacino|deposito|quali armi|che armi|dove sono|dove si trovano|stato delle forze|stato della forze|consistenza|organico|situazione delle forze)\b/;
+
+/** Numero italiano: «45.000» = 45000, «1.234,5» = 1234.5. */
+export function italianNumber(raw: string): number {
+  const text = raw.trim().replace(/\s/g, '');
+  if (!text) return 0;
+  const normalized = /,\d{1,2}$/.test(text)
+    ? text.replace(/\./g, '').replace(',', '.')
+    : text.replace(/[.,]/g, '');
+  const value = Number(normalized);
+  return Number.isFinite(value) ? Math.round(value) : 0;
+}
+
+const NUM = String.raw`(\d[\d.,]*)`;
+
+/** Unità di misura richieste nell'ordine («5.000 fucili», «10 carri»). */
+export function equipmentRequests(text: string): EquipmentRequest[] {
+  const out: EquipmentRequest[] = [];
+  const patterns: Array<[RegExp, string]> = [
+    [new RegExp(`${NUM}\\s*(?:fucili|fucile|armi individuali)`, 'gi'), 'fucili'],
+    [new RegExp(`${NUM}\\s*(?:carri armati|carri|corazzati)`, 'gi'), 'carri'],
+    [new RegExp(`${NUM}\\s*(?:apc|veicoli corazzati|blindati)`, 'gi'), 'apc'],
+    [new RegExp(`${NUM}\\s*(?:artiglierie|artiglieria|obici)`, 'gi'), 'artiglieria'],
+    [new RegExp(`${NUM}\\s*(?:mlrs|lanciarazzi)`, 'gi'), 'mlrs'],
+    [new RegExp(`${NUM}\\s*(?:missili|missile)`, 'gi'), 'missili'],
+    [new RegExp(`${NUM}\\s*(?:aerei|aereo|aeromobili|aeromobile|caccia)`, 'gi'), 'aerei'],
+    [new RegExp(`${NUM}\\s*(?:droni|drone)`, 'gi'), 'droni'],
+    [new RegExp(`${NUM}\\s*(?:navi|nave|scafi)`, 'gi'), 'navi'],
+  ];
+  for (const [pattern, name] of patterns) {
+    for (const match of text.matchAll(pattern)) {
+      const quantity = italianNumber(match[1]);
+      if (quantity > 0) out.push({ name, quantity });
+    }
+  }
+  return out;
+}
+
+/** Luogo dopo «a/in/verso/per» — solo nomi propri, non «riserva» o «deposito». */
+function placeOf(text: string): string | undefined {
+  const match = text.match(/\b(?:a|in|verso|per|presso)\s+([A-ZÀ-Ù][\wà-ù'’-]+(?:\s+[A-ZÀ-Ù][\wà-ù'’-]+)?)/);
+  const place = match?.[1]?.trim();
+  if (!place) return undefined;
+  if (/^(riserva|deposito|guerra|servizio|milioni|miliardi|uomini|fucili|carri)$/i.test(place)) return undefined;
+  return place;
+}
+
+/** Nome dell'unità citata dopo il verbo, prima di «a/in/verso» o della fine. */
+function unitOf(text: string, verbs: string): string | undefined {
+  const pattern = new RegExp(`\\b(?:${verbs})\\b\\s+(?:la\\s+|il\\s+|l['’]|le\\s+|i\\s+)?([^,;]+?)(?=\\s+(?:a|in|verso|presso)\\s+|$)`, 'i');
+  const match = text.match(pattern);
+  const name = match?.[1]?.trim()
+    .replace(/^(?:nuova|nuovo|intera|intero|tutte|tutti)\s+/i, '')
+    .replace(/\s+(?:dalla|dal|con|di)\s+.*$/i, '')
+    .trim();
+  if (!name || name.length < 2) return undefined;
+  if (/^(tutte|tutti|forze|divisione|brigata|reggimento|unità|uomini)$/i.test(name)) return undefined;
+  return name;
+}
+
+/** «Dividila», «scioglila», «spostala»: il soggetto è l'ultimo reparto toccato. */
+function pronounUnit(text: string, options: { lastUnit?: string }): string | undefined {
+  return /\b(dividila|scioglila|spostala|fondila|rinforzala|trasferiscila)\b/i.test(text) ? options.lastUnit : undefined;
+}
+
+/** Domanda di stato: nessun ordine, nessuna proposta in Tavola. */
+export function isForceStateQuestion(text: string): boolean {
+  const body = text.toLowerCase();
+  if (IMPERATIVE.test(body)) return false;
+  return STATE.test(body) || /^(come sono messe|dimmi|riepiloga)/.test(body);
+}
+
+/**
+ * Interpreta il messaggio del Presidente. `null` = non è un ordine sulle forze.
+ * `lastUnit` è l'unità toccata dall'ultimo ordine («dividila in due»).
+ */
+export function parseForceIntent(text: string, options: { lastUnit?: string } = {}): ForceIntent | null {
+  const body = text.trim();
+  const lower = body.toLowerCase();
+  if (!body || isForceStateQuestion(body)) return null;
+
+  if (/\b(richiama|richiamare|recluta|reclutare|arruola|arruolare)\b/.test(lower)) {
+    const men = body.match(new RegExp(`${NUM}\\s*(?:uomini|riservisti|reclute|soldati)`));
+    const bare = body.match(new RegExp(`(?:richiama|recluta|arruola)\\s+(?:altri\\s+)?${NUM}`));
+    return { kind: 'recall', men: italianNumber(men?.[1] ?? bare?.[1] ?? '0') };
+  }
+
+  if (/\b(concentra|concentrare|unifica|unificare|accorpa)\b/.test(lower)
+    && /\b(tutte|tutti|forze|reparti|unità)\b/.test(lower)) {
+    return { kind: 'mergeAll' };
+  }
+
+  if (/\b(crea|creare|crei|costituisci|istituisci)\b/.test(lower)
+    && /\b(divisione|brigata|reggimento|unità|formazione|corpo)\b/.test(lower)) {
+    const menMatch = body.match(new RegExp(`${NUM}\\s*uomini`))
+      ?? body.match(new RegExp(`uomini\\s*[:=]?\\s*${NUM}`))
+      ?? body.match(new RegExp(`${NUM}\\s*(?:uomini|riservisti)?\\s*(?:dalla|dalle)?\\s*riserva`));
+    const nameMatch = body.match(/(?:chiamata|denominata|nome)\s+[«"']?([^»"',.;]+)[»"']?/i);
+    const leading = body.match(/\b(?:crea|creare|crei|costituisci|istituisci)\s+(?:una\s+|un\s+|la\s+|il\s+|l['’])?(?:(?:nuova|nuovo)\s+)?(.+?)(?=\s+(?:con|da|di|a|in|verso)\s+|\s+\d|\s*$)/i)?.[1]?.trim()
+      .replace(/\s+(?:terrestre|corazzata|alpina|meccanizzata|di fanteria)$/i, '')
+      .replace(/[«»"']/g, '')
+      .trim();
+    const generic = !leading || /^(?:nuova\s+)?(?:divisione|brigata|reggimento|unità|formazione|corpo)$/i.test(leading)
+      || /^(?:divisione|brigata|reggimento|unità|formazione|corpo)\s+(?:terrestre|corazzata|alpina|meccanizzata)$/i.test(leading);
+    const label = nameMatch?.[1]?.trim() || (generic ? undefined : leading);
+    return {
+      kind: 'create',
+      men: italianNumber(menMatch?.[1] ?? '0'),
+      equipment: equipmentRequests(body),
+      place: placeOf(body),
+      ...(label ? { name: label } : {}),
+    };
+  }
+
+  if (/\b(dividi|dividere|dividila|spezza|suddividi)\b/.test(lower)) {
+    const partsMatch = body.match(/\bin\s+(due|tre|quattro|\d+)\b/);
+    const partsWord: Record<string, number> = { due: 2, tre: 3, quattro: 4 };
+    const parts = partsMatch ? (partsWord[partsMatch[1]] ?? italianNumber(partsMatch[1])) : undefined;
+    const menMatch = body.match(new RegExp(`${NUM}\\s*uomini`));
+    return {
+      kind: 'split',
+      unit: pronounUnit(body, options) ?? unitOf(body, 'dividi|dividere|spezza|suddividi') ?? options.lastUnit,
+      parts,
+      ...(menMatch ? { men: italianNumber(menMatch[1]) } : {}),
+      equipment: equipmentRequests(body),
+    };
+  }
+
+  if (/\b(sciogli|sciogliere|scioglila|dissolvi|dissolvere|smantella)\b/.test(lower)) {
+    return { kind: 'dissolve', unit: pronounUnit(body, options) ?? unitOf(body, 'sciogli|sciogliere|dissolvi|dissolvere|smantella') ?? options.lastUnit };
+  }
+
+  if (/\b(sposta|spostare|spostala|trasferisci|trasferire|trasferiscila|muovi|muovere|marciare|marcia)\b/.test(lower)) {
+    const place = placeOf(body);
+    const unit = pronounUnit(body, options) ?? unitOf(body, 'sposta|spostare|trasferisci|trasferire|muovi|muovere');
+    if (!place) return null;
+    return { kind: 'move', unit: unit ?? options.lastUnit ?? '', place, equipment: equipmentRequests(body) };
+  }
+
+  if (/\b(produci|produrre|costruisci|costruire|importa|importare|compra|comprare|acquista|acquistare)\b/.test(lower)) {
+    const equipment = equipmentRequests(body)[0];
+    const name = equipment?.name ?? body.match(/\b(fucili|carri|apc|artiglieria|mlrs|missili|aerei|droni|navi)\b/)?.[1];
+    if (!name) return null;
+    return {
+      kind: 'produce',
+      mode: /\b(importa|importare|compra|comprare|acquista|acquistare)\b/.test(lower) ? 'buy' : 'build',
+      equipment: name,
+      quantity: equipment?.quantity ?? 1,
+    };
+  }
+
+  if (/\b(rinforza|rinforzare|riequipaggia|riequipaggiare)\b/.test(lower)) {
+    const menMatch = body.match(new RegExp(`${NUM}\\s*uomini`));
+    return {
+      kind: 'reinforce',
+      unit: unitOf(body, 'rinforza|rinforzare|riequipaggia|riequipaggiare') ?? options.lastUnit,
+      ...(menMatch ? { men: italianNumber(menMatch[1]) } : {}),
+    };
+  }
+
+  const merge = body.match(/\b(?:fondi|fondere|unisci|unire)\b\s+(?:la\s+|il\s+|l['’])?([^,;]+?)\s+(?:con|in|dentro|nella|nel|nello|nelle|negli)\s+(?:la\s+|il\s+|l['’])?([^,;]+)$/i);
+  if (merge) {
+    return { kind: 'merge', from: merge[1].replace(/[«»"']/g, '').trim(), into: merge[2].replace(/[«»"']/g, '').trim() };
+  }
+
+  return null;
+}
+
+/** Operazione risolta su id reali: è ciò che il motore esegue davvero. */
+export type ForceOperation =
+  | { op: 'create'; men: number; equipment: Record<string, number>; name?: string; regionId: string }
+  | { op: 'merge'; fromUnitId: string; intoUnitId: string }
+  | { op: 'split'; unitId: string; men: number; equipment: Record<string, number>; name?: string }
+  | { op: 'dissolve'; unitId: string }
+  | { op: 'reallocate'; fromUnitId: string; toUnitId: string; men: number; equipment: Record<string, number> }
+  | { op: 'establishment'; unitId: string; men: number }
+  | { op: 'move'; unitId: string; regionId: string }
+  | { op: 'reinforce'; unitId: string; men: number }
+  | { op: 'reequip'; unitId: string; equipmentId: string; quantity: number }
+  | { op: 'produce'; mode: 'build' | 'buy'; equipmentId: string; quantity: number }
+  | { op: 'recall'; men: number };
+
+export interface ForceOrderRow {
+  label: string;
+  before: number;
+  after: number;
+  unit: 'numero' | 'mld' | 'giorni' | 'pct';
+}
+
+/**
+ * Anteprima PRIMA → DOPO dell'ordine impartito in chat. `operations` è il
+ * payload eseguibile: la conferma non rimanda testo al modello, applica questi
+ * id già validati dal motore.
+ */
+export interface ForceOrderPreview {
+  kind: ForceIntent['kind'];
+  title: string;
+  summary: string;
+  operations: ForceOperation[];
+  rows: ForceOrderRow[];
+  blockers: string[];
+  notes: string[];
+  /** Correzione calcolata sui limiti reali (riserva, deposito, tetto). */
+  suggested: ForceOperation[] | null;
+  costMld: number | null;
+  timeDays: number | null;
+  /** Unità toccata: la chat la ricorda per «dividila in due». */
+  focusUnitId?: string | null;
+  focusUnitName?: string | null;
+}
+
+/**
+ * Un atto firmato è un ordine di forza solo se porta una cifra, un reparto
+ * nominato o una citazione: così «sciogliere il Consiglio» non diventa mai
+ * «sciogliere una brigata».
+ */
+export function isForceActText(text: string): boolean {
+  if (!parseForceIntent(text)) return false;
+  return /\d/.test(text) || /[«»]/.test(text) || /\b(divisione|brigata|reggimento|unità|formazione|reparto|armata)\b/i.test(text);
+}

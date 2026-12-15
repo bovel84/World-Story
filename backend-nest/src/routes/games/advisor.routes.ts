@@ -10,6 +10,7 @@ import { countryRepository } from '../../repositories/country.repository';
 import { CABINET_SEATS, type CabinetSeat } from '../../core/government/Cabinet';
 import { mandateFor, normalizeMinisterMemory } from '../../core/government/MinisterMemory';
 import { parseSituationBrief } from '../../core/government/MinisterOpening';
+import { isForceStateQuestion, parseForceIntent, type ForceOperation } from '../../core/simulation/ForceCommands';
 import { ingestJevMemory, ministerExchangeInput, playerDecisionInput } from '../../core/government/jev/jev-memory.service';
 import { getSessionRegistry } from '../../session-registry';
 import { SimulationInProgressError, SimulationPausedError, SimulationStaleCheckpointError, GameOverError, type TurnResultRecord, type PausedBatchResult } from '../../game-session';
@@ -313,6 +314,36 @@ router.post('/:id/government/minister/:seat', async (req, res) => {
   }
 });
 
+/**
+ * P0 Consigliere di guerra — conferma dell'ordine mostrato in chat.
+ * Il body porta **solo** le operazioni già risolte e validate dal motore; il
+ * testo del Presidente non viene rieseguito e il modello non decide i numeri.
+ */
+router.post('/:id/government/minister/:seat/force-order', async (req, res) => {
+  const gameId = req.params.id;
+  const seat = req.params.seat;
+  if (seat !== 'guerra') {
+    res.status(400).json({ error: 'not_a_war_minister', code: 'invalid_seat' });
+    return;
+  }
+  const operations = req.body?.operations;
+  if (!Array.isArray(operations) || operations.length === 0 || operations.length > 12) {
+    res.status(400).json({ error: 'Nessuna operazione confermata.', code: 'invalid_operations' });
+    return;
+  }
+  try {
+    const session = getSessionRegistry().getSessionOrThrow(gameId);
+    const result = session.executeForceOperations(operations as ForceOperation[]);
+    if (result.blocked) {
+      res.status(409).json({ error: result.blockedReason || 'Operazione non applicata.', code: 'force_order_blocked', ...result });
+      return;
+    }
+    res.json(result);
+  } catch (e) {
+    respondRouteError(res, e, 'Failed to execute force order');
+  }
+});
+
 /** Saluto automatico read-only: brief server-side, il body non fornisce fatti o memoria. */
 router.post('/:id/government/minister/:seat/opening', async (req, res) => {
   if (!validateBody(res, ministerOpeningSchema, req.body)) return;
@@ -420,8 +451,13 @@ router.post('/:id/government/minister/:seat/stream', async (req, res) => {
     // Buffer all prose/proposals until the completed speech is validated.
     const onToken = (_chunk: unknown) => {};
     const streamFn = (session as any).getMinisterStream;
+    // P0 Consigliere di guerra — una domanda o un ordine sulle forze ha una
+    // risposta deterministica del motore: niente stream narrativo che possa
+    // contraddire i numeri, niente direttive di spesa generiche.
+    const forceTurn = seat === 'guerra' && (isForceStateQuestion(message) || parseForceIntent(message) !== null);
     const reply: string = await withMinisterDialogueRequest(gameId, seat, req.body?.currentDecision, async () => {
       persistMinisterMemory(session, gameId, seat, req.body?.memory);
+      if (forceTurn) return (await session.getMinisterReply(seat, message, history, controller.signal)).reply;
       return typeof streamFn === 'function'
         ? await streamFn.call(session, seat, message, history, onToken, controller.signal)
         : serializeCouncilIssues(await session.getMinisterReply(seat, message, history, controller.signal));
