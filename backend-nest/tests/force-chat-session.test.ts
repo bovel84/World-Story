@@ -295,6 +295,7 @@ describe('P0 Consigliere di guerra — dalla chat al motore', () => {
     expect(preview.rows.find((row: any) => row.label === 'Uomini in armi')).toMatchObject({ before: preview.rows[0].before, after: preview.rows[0].before });
     expect(preview.costMld).toBeGreaterThan(0);
     expect(preview.timeDays).toBe(0);
+    expect(reply.reply).not.toContain('Costo del richiamo: 0 → 0');
   });
 
   it('13: i nomi italiani/inglesi sono la stessa provincia anche in chat', async () => {

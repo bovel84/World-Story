@@ -5351,6 +5351,9 @@ export class GameSession {
   /** Risposta dell'ordine: sintesi del piano e blocco esplicito, mai silenzioso. */
   private renderForceOrderReply(preview: ForceOrderPreview): string {
     const fmt = (value: number) => Math.round(value).toLocaleString('it-IT');
+    const fmtRow = (row: ForceOrderPreview['rows'][number], value: number) => row.unit === 'mld'
+      ? value.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 3 })
+      : fmt(value);
     const lines: string[] = [preview.summary];
     if (preview.blockers.length > 0) {
       lines.push(`Non posso eseguirlo così:\n${preview.blockers.map(item => `• ${item}`).join('\n')}`);
@@ -5359,7 +5362,7 @@ export class GameSession {
       }
     } else {
       lines.push('Anteprima PRIMA → DOPO:\n' + preview.rows
-        .map(row => `• ${row.label}: ${fmt(row.before)} → ${fmt(row.after)}${row.unit === 'mld' ? ' mld' : ''}`)
+        .map(row => `• ${row.label}: ${fmtRow(row, row.before)} → ${fmtRow(row, row.after)}${row.unit === 'mld' ? ' mld' : ''}`)
         .join('\n'));
       if (preview.costMld && preview.costMld > 0) lines.push(`Costo: ${preview.costMld.toLocaleString('it-IT')} mld.`);
       if (preview.notes.filter(Boolean).length > 0) lines.push(preview.notes.filter(Boolean).join('\n'));
@@ -5708,7 +5711,7 @@ export class GameSession {
       this.orders.removePendingAction(action.id);
       // La ricevuta è il diff letto dal motore, non la promessa dell'anteprima.
       const diff = result.rows.slice(0, 5)
-        .map(row => `${row.label} ${Math.round(row.before).toLocaleString('it-IT')} → ${Math.round(row.after).toLocaleString('it-IT')}`)
+        .map(row => `${row.label} ${row.unit === 'mld' ? row.before.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 3 }) : Math.round(row.before).toLocaleString('it-IT')} → ${row.unit === 'mld' ? row.after.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 3 }) : Math.round(row.after).toLocaleString('it-IT')}`)
         .join(' · ');
       if (result.blocked) {
         notes.push(`⚠️ Ordine parzialmente eseguito — «${action.text}»: ${result.blockedReason || 'operazione interrotta.'}${result.receipts.length > 0 ? ` Già applicato: ${result.receipts.join(' ')}` : ''}${diff ? ` Verifica: ${diff}.` : ''}`);

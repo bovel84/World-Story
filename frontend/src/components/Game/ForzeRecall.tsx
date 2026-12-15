@@ -88,15 +88,15 @@ export function ForzeRecall({ arsenal, onRecall }: ForzeRecallProps) {
                 {preview.rows.map(row => (
                   <tr key={row.label}>
                     <th scope="row">{row.label}</th>
-                    <td className="num">{row.unit === 'mld' ? formatNumber(row.before) : formatNumber(row.before)}</td>
-                    <td className="num">{formatNumber(row.after)}</td>
+                    <td className="num">{row.unit === 'mld' ? row.before.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 3 }) : formatNumber(row.before)}</td>
+                    <td className="num">{row.unit === 'mld' ? row.after.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 3 }) : formatNumber(row.after)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
           <p className="forze-hint">
-            Costo: {preview.costMld === null ? '—' : `${formatNumber(preview.costMld)} mld`} ·
+            Costo: {preview.costMld === null ? '—' : `${preview.costMld.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} mld`} ·
             Tempo: {(preview.timeDays ?? 0) <= 0 ? ' immediato (nessuna attesa di addestramento)' : ` ${formatNumber(preview.timeDays ?? 0)} giorni`}.
           </p>
           {preview.notes.map(note => <p key={note} className="forze-hint">{note}</p>)}
