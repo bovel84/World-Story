@@ -27,6 +27,19 @@ const POSITION_LABEL: Record<CouncilPosition['status'], string> = {
   pending: 'In attesa',
 };
 
+/** Evita di ripetere l'etichetta dello stato dentro il motivo («Favorevole — Favorevole…»). */
+export function councilBoardReason(status: CouncilPosition['status'], reason: string | null | undefined): string | null {
+  const text = String(reason ?? '').trim();
+  if (!text) return null;
+  const label = POSITION_LABEL[status];
+  if (text.toLocaleLowerCase('it').startsWith(label.toLocaleLowerCase('it'))) {
+    const rest = text.slice(label.length).replace(/^\s*[—–:-]\s*/, '').trim();
+    if (!rest) return null;
+    return `${rest.charAt(0).toLocaleUpperCase('it')}${rest.slice(1)}`;
+  }
+  return text;
+}
+
 function MeasureRow({ measure, onExclude, busy }: { measure: DecisionMeasure; onExclude?: (label: string) => void; busy: boolean }) {
 
   return (
@@ -285,7 +298,7 @@ export function CouncilRoomBoard({
                 data-source={position.source} data-revision={revision} data-stale={stale}>
                 <span className="council-board-position-speaker">{seatSpeaker(seat)}</span>
                 <span className="council-board-position-status">{POSITION_LABEL[status]}</span>
-                <p className="council-board-position-reason">{position.reason || 'Non ha ancora dichiarato una posizione.'}</p>
+                <p className="council-board-position-reason">{councilBoardReason(status, position.reason) || 'Non ha ancora dichiarato una posizione.'}</p>
                 {stale ? (
                   <p className="council-board-position-stale">
                     Da aggiornare: posizione riferita alla revisione {revision}; proposta alla revisione {room.sharedBoard.revision}.

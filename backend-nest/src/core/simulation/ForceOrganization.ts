@@ -124,7 +124,14 @@ export function planOrganization(
       notes.push(...step.notes);
       removedUnitIds.push(...step.removedUnitIds);
     }
-    return { ok: true, blockers: [], units: [...current.units], depot: current.depot, reserve: current.reserve, removedUnitIds, notes };
+    // Una sola nota per l'operazione: nomi reali e totale sommato.
+    const merged = current.units.find(unit => String(unit.id) === String(op.intoUnitId));
+    const names = sources.map(id => state.units.find(unit => String(unit.id) === id)?.name).filter(Boolean) as string[];
+    const shown = names.length > 4 ? `${names.slice(0, 4).map(name => `«${name}»`).join(', ')} e altri ${names.length - 4}` : names.map(name => `«${name}»`).join(', ');
+    return {
+      ok: true, blockers: [], units: [...current.units], depot: current.depot, reserve: current.reserve, removedUnitIds,
+      notes: names.length === 1 ? notes : [`${names.length + 1} reparti fusi in «${merged?.name ?? op.intoUnitId}» (${shown}): ${fmt(integer(merged?.personnel))} uomini e dotazione sommati.`],
+    };
   }
 
   if (op.op === 'create') {

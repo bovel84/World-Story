@@ -250,7 +250,7 @@ export function AdvisorChat({ gameId, chartData, scopeKey = gameId, onOpenIssue,
       </details>}
     </div>
     <div className="chat-input-row">
-      <textarea value={input} onChange={event => setInput(event.target.value)} placeholder="Interroga il consulente…" rows={2}
+      <textarea value={input} onChange={event => setInput(event.target.value)} placeholder="Interroga il consulente…" rows={1}
         disabled={advisorStreaming} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); void sendText(); } }} />
       <button type="button" className="btn-chat-send" onClick={() => void sendText()} disabled={!input.trim() || advisorStreaming}>Invia</button>
     </div>

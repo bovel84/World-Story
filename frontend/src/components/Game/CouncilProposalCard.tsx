@@ -46,7 +46,7 @@ import {
   proposalReasoning,
   quoteAllowsAmount,
 } from './councilDebtRetirement';
-import { formatDateOr } from '../../utils/format';
+import { formatDateOr, formatMoney } from '../../utils/format';
 import { formatItalianDate, parseIsoDate } from './simulationCalendar';
 import './councilProposalCard.css';
 
@@ -351,10 +351,11 @@ function executionProof(
   if (!execution) return queueProof(proposal);
   if (execution.state === 'applied' && execution.receipt) {
     const receipt = execution.receipt;
+    const mld = (value: number) => formatMoney(value, { currency: 'mld', decimals: 2 });
     return `Applicato il ${formatItalianDate(receipt.appliedDate) || receipt.appliedDate}: `
-      + `cassa da ${receipt.cashBeforeMld.toFixed(2).replace('.', ',')} a ${receipt.cashAfterMld.toFixed(2).replace('.', ',')} mld, `
-      + `debito lordo da ${receipt.grossDebtBeforeMld.toFixed(2).replace('.', ',')} a ${receipt.grossDebtAfterMld.toFixed(2).replace('.', ',')} mld, `
-      + `debito netto invariato a ${receipt.netDebtAfterMld.toFixed(2).replace('.', ',')} mld.`;
+      + `cassa da ${mld(receipt.cashBeforeMld)} a ${mld(receipt.cashAfterMld)}, `
+      + `debito lordo da ${mld(receipt.grossDebtBeforeMld)} a ${mld(receipt.grossDebtAfterMld)}, `
+      + `debito netto invariato a ${mld(receipt.netDebtAfterMld)}.`;
   }
   if (execution.state === 'applied') {
     return 'Risulta applicato, ma la ricevuta non è leggibile: nessun numero viene inventato.';

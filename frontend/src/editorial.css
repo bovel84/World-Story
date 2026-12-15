@@ -3128,16 +3128,17 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .world-news-panel .event-feed-item::before { left: 9px !important; }
 .world-news-panel .event-feed-item .feed-item-text { margin-left: 0; }
 
-/* P2 leggibilità — «Salta il briefing» non è testo decorativo. */
+/* P2 leggibilità — «Salta il briefing» non è testo decorativo.
+   Audit 15/12: inchiostro scuro sulla carta beige (≥ 4,5:1), mai bianco su beige. */
 .opening-skip {
-  color: #c7d2e2;
+  color: #3a463f;
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
   opacity: 1;
 }
 .opening-skip:hover,
-.opening-skip:focus-visible { color: #ffffff; }
+.opening-skip:focus-visible { color: #24352d; }
 
 /* P2 — date dell'articolo mai troncate, anche con il pulsante Chiudi. */
 .article-overlay .newspaper-article-meta { flex-wrap: wrap; row-gap: 5px; }
@@ -3209,3 +3210,20 @@ button:disabled { cursor: not-allowed; opacity: .5; }
 .forze-merge-list .forze-field { margin-bottom: 0; }
 .forze-merge-list input[type="checkbox"] { width: 18px; height: 18px; margin-right: 8px; accent-color: #7a5c2e; }
 .forze-merge-list .forze-field > span { align-items: center; }
+
+/* Registro degli ordini di forza: ricevute leggibili anche a 390 px. */
+.forze-receipts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.forze-receipt { border: 1px solid #d6ccb8; border-left: 4px solid #2f6b47; border-radius: 8px; padding: 10px 12px; background: #fffdf7; color: #26382f; }
+.forze-receipt.status-parziale { border-left-color: #8a5a12; }
+.forze-receipt.status-respinto { border-left-color: #9f3028; }
+.forze-receipt-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.forze-receipt-head strong { font-size: 15px; }
+.forze-receipt-status { display: inline-flex; align-items: center; min-height: 22px; padding: 0 8px; border-radius: 999px; font: 700 12px/1 system-ui, sans-serif; color: #fff; background: #2f6b47; }
+.forze-receipt-status.status-parziale { background: #7a4f0e; }
+.forze-receipt-status.status-respinto { background: #9f3028; }
+.forze-receipt-summary { margin: 6px 0 4px; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.forze-receipt-meta { margin: 0; font-size: 13px; color: #44564c; overflow-wrap: anywhere; }
+.forze-receipt-diff summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: 13px; color: #2f4f3d; }
+.forze-receipt-diff ul { list-style: none; margin: 0; padding: 0; }
+.forze-receipt-diff li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-top: 1px dotted #d6ccb8; font-size: 13px; }
+.forze-receipt-diff .num { font-variant-numeric: tabular-nums; letter-spacing: 0; text-align: right; white-space: nowrap; }

@@ -12,6 +12,8 @@
  */
 
 /** Stato sintetico di un dominio: dal migliore al peggiore. */
+import { formatDecimal } from '../../utils/format';
+
 export type DomainStatusLevel = 'healthy' | 'stable' | 'pressure' | 'fragile' | 'critical';
 
 /** Tono di un singolo driver: serve al colore, non a nuovi calcoli. */
@@ -159,7 +161,7 @@ export function autonomyMonths(stock: number | null, netPerMonth: number | null,
     return { months: 0, selfSustaining: false, text: 'esaurita' };
   }
   if (months >= capMonths) return { months, selfSustaining: false, text: `>${capMonths} mesi` };
-  return { months, selfSustaining: false, text: `${months.toFixed(1).replace('.', ',')} mesi` };
+  return { months, selfSustaining: false, text: `${formatDecimal(months, 1)} mesi` };
 }
 
 /** Autonomia già formattata, per le schede che non hanno bisogno dei mesi. */

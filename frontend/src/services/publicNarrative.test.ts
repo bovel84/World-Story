@@ -13,3 +13,11 @@ describe('publicNarrativeText', () => {
     expect(result).not.toMatch(/Player|giocatore|\[ISR\]|rejected/i);
   });
 });
+
+describe('publicNarrativeText — parole inglesi residue del modello', () => {
+  it('traduce conditions in condizioni senza toccare il resto', () => {
+    const result = publicNarrativeText('Il trattato prevede conditions chiare per la tregua.', 'Italia');
+    expect(result).toContain('condizioni');
+    expect(result).not.toMatch(/\bconditions\b/i);
+  });
+});

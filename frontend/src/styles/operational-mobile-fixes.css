@@ -254,3 +254,537 @@
 }
 .simulation-reader-actions .btn-skip-destination small { font: 500 11px/1.2 system-ui, sans-serif; color: #c7d1e4; }
 .simulation-reader-actions .btn-skip-destination:disabled { opacity: .55; cursor: default; }
+
+/* Liste a carte solo mobile: su desktop resta la tabella. */
+.forze-mobile-only { display: none; }
+
+/* ==========================================================================
+   Audit 15/12 — leggibilità mobile (~390 px) e contrasto dell'edizione chiara.
+   Le regole desktop restano invariate; qui si concentrano i ritocchi mobile.
+   ========================================================================== */
+
+/* 2. Contrasto: stato operativo e conti delle forze sulla carta chiara. */
+.game-shell-desk .op-status {
+  border-color: #9ab3a0;
+  background: #fffdf7;
+  color: #34463c;
+  -webkit-text-fill-color: #34463c;
+}
+.game-shell-desk .op-status.tone-positive {
+  border-color: #2f7a52;
+  background: #eef7f0;
+  color: #1f5f3a;
+  -webkit-text-fill-color: #1f5f3a;
+}
+.game-shell-desk .op-status.tone-warning {
+  border-color: #9a742f;
+  background: #fff7e6;
+  color: #6b4a12;
+  -webkit-text-fill-color: #6b4a12;
+}
+.game-shell-desk .op-status.tone-negative {
+  border-color: #b45a50;
+  background: #fff1ee;
+  color: #8d2f27;
+  -webkit-text-fill-color: #8d2f27;
+}
+.game-shell-desk .forces-panel .forze-closure {
+  background: #fffdf7 !important;
+  border-color: #cdd6c9 !important;
+  color: #26382f !important;
+}
+.game-shell-desk .forces-panel .forze-closure-header h3 { color: #1f2b26 !important; -webkit-text-fill-color: #1f2b26 !important; }
+.game-shell-desk .forces-panel .forze-closure-header p { color: #4f5d55 !important; -webkit-text-fill-color: #4f5d55 !important; }
+.game-shell-desk .forces-panel .forze-closure-card {
+  background: #fffdf7 !important;
+  border-color: #d5ddd3 !important;
+  color: #26382f !important;
+}
+.game-shell-desk .forces-panel .forze-closure-card h4 { color: #44564c !important; -webkit-text-fill-color: #44564c !important; }
+.game-shell-desk .forces-panel .forze-closure-headline { color: #1f2b26 !important; -webkit-text-fill-color: #1f2b26 !important; }
+.game-shell-desk .forces-panel .forze-closure-note { color: #4f5d55 !important; -webkit-text-fill-color: #4f5d55 !important; }
+.game-shell-desk .forces-panel .forze-closure-card .obj-facts dt { color: #52675a !important; -webkit-text-fill-color: #52675a !important; }
+.game-shell-desk .forces-panel .forze-closure-card .obj-facts dd { color: #26382f !important; -webkit-text-fill-color: #26382f !important; }
+.game-shell-desk .forces-panel .forze-closure-card .obj-facts .tone-positive dd { color: #256944 !important; -webkit-text-fill-color: #256944 !important; }
+.game-shell-desk .forces-panel .forze-closure-card .obj-facts .tone-warning dd { color: #805e20 !important; -webkit-text-fill-color: #805e20 !important; }
+.game-shell-desk .forces-panel .forze-closure-card .obj-facts .tone-critical dd { color: #a3413a !important; -webkit-text-fill-color: #a3413a !important; }
+.game-shell-desk .op-domain,
+.game-shell-desk .op-answer,
+.game-shell-desk .op-detail-block {
+  background: #fffdf7;
+  border-color: #cdd6c9;
+  color: #26382f;
+}
+.game-shell-desk .op-domain-name,
+.game-shell-desk .op-verdict b,
+.game-shell-desk .op-answer b { color: #1f2b26; }
+.game-shell-desk .op-domain-headline,
+.game-shell-desk .op-verdict em,
+.game-shell-desk .op-answer em,
+.game-shell-desk .op-facts dt,
+.game-shell-desk .op-answer small { color: #4f5d55; }
+.game-shell-desk .op-facts dd { color: #26382f; }
+.game-shell-desk .op-facts .tone-positive dd { color: #1f5f3a; }
+.game-shell-desk .op-facts .tone-warning dd { color: #6b4a12; }
+.game-shell-desk .op-facts .tone-negative dd { color: #8d2f27; }
+
+/* 3. Badge numerici: cifra bianca, ≥ 20 px, sempre interi e sopra il footer. */
+.game-shell-rail .rail-badge,
+.game-shell-rail .rail-btn .rail-badge {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  background: #9f3028 !important;
+  min-width: 20px;
+  height: 20px;
+  line-height: 20px;
+  border-radius: 10px;
+  opacity: 1;
+}
+.diplomacy-chat-wrap .chat-unread-badge {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  background: #9f3028 !important;
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+  font-weight: 700;
+}
+.hud-dispatch-count,
+.fab-badge {
+  color: #ffffff !important;
+  -webkit-text-fill-color: #ffffff !important;
+}
+
+/* 8. Numeri: niente spaziatura fra le cifre, tabulari e allineati nelle tabelle. */
+:is(.forze-figures dd, .forze-table .num, .forze-unit-numbers b, .forze-weapon-figures dd,
+  .forze-readiness-value, .nation-metric b, .nation-metric dd, .nation-synthesis-evidence b,
+  .nation-ledger b, .nation-ledger-cell b, .seat-canvas-metric dd, .treasury-act-figure dd,
+  .obj-facts dd, .op-facts dd, .cabinet-figure dd, .material-balance-figures dd,
+  .council-proposal-facts dd, .hud-date-display) {
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+  font-variant-numeric: tabular-nums;
+}
+.forze-table .num,
+.forze-table th.num,
+.forze-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 767px) {
+  /* 5. Footer fisso e composer: una sola variabile per lo spazio da riservare. */
+  :root {
+    --ws-footer-h: calc(var(--ws-rail-h, 64px) + env(safe-area-inset-bottom, 0px));
+    --ws-composer-h: 72px;
+  }
+  .game-shell-rail {
+    background: var(--ws-surface-command, #fffdf7) !important;
+    opacity: 1;
+  }
+  .game-shell-desk > .nation-desk,
+  .forces-desk,
+  .questions-desk,
+  .suggestions-content,
+  .desk-content,
+  .province-inspector-body {
+    padding-bottom: calc(var(--ws-footer-h) + 16px);
+    -webkit-overflow-scrolling: touch;
+  }
+  .opening-body {
+    min-height: 0;
+    padding-bottom: calc(var(--ws-footer-h) + 20px);
+  }
+  .opening-panel { overflow: hidden; }
+
+  /* 1. Forze: tabelle desktop → carte mobile, senza scroll orizzontale. */
+  .forze-desktop-only { display: none !important; }
+  .forze-mobile-only { display: flex; }
+  .forze-weapons .forze-mobile-only,
+  .forze-unit-cards { flex-direction: column; gap: 8px; }
+  .forze-weapon-groups { display: flex; flex-direction: column; gap: 12px; }
+  .forze-weapon-group-title {
+    margin: 0 0 6px;
+    color: #4b4338;
+    font: 700 11px/1.2 system-ui, sans-serif;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+  .forze-weapon-cards,
+  .forze-unit-cards {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .forze-weapon-cards { display: flex; flex-direction: column; gap: 8px; }
+  .forze-weapon-card,
+  .forze-unit-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 12px;
+    border: 1px solid #e2dacb;
+    border-radius: 9px;
+    background: #fffdf8;
+  }
+  .forze-card-kicker {
+    color: #6b6153;
+    font: 700 10.5px/1.2 system-ui, sans-serif;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+  }
+  .forze-card-name { color: #26211a; font: 700 14px/1.3 system-ui, sans-serif; overflow-wrap: anywhere; }
+  .forze-weapon-figures {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    margin: 0;
+  }
+  .forze-weapon-figures div { display: flex; flex-direction: column; gap: 1px; }
+  .forze-weapon-figures dt { color: #6b6153; font: 600 10px/1.2 system-ui, sans-serif; text-transform: uppercase; }
+  .forze-weapon-figures dd { margin: 0; color: #26211a; font: 700 14px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; text-align: right; }
+  .forze-unit-line { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .forze-unit-name { color: #26211a; font: 700 14px/1.3 system-ui, sans-serif; }
+  .forze-unit-place { color: #5f5647; font-size: 12.5px; }
+  .forze-unit-numbers { justify-content: flex-start; gap: 6px 12px; color: #5f5647; font-size: 12.5px; }
+  .forze-unit-numbers b { color: #26211a; font-weight: 700; }
+  .forze-unit-details { border-top: 1px solid #ece5d6; padding-top: 4px; }
+  .forze-unit-details > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: #4b4338; font: 600 12.5px/1.3 system-ui, sans-serif; }
+  .forze-unit-meta { display: grid; gap: 6px; margin: 0 0 4px; }
+  .forze-unit-meta div { display: flex; flex-direction: column; gap: 1px; }
+  .forze-unit-meta dt { color: #6b6153; font-size: 10.5px; text-transform: uppercase; }
+  .forze-unit-meta dd { margin: 0; color: #26211a; font-size: 12.5px; overflow-wrap: anywhere; }
+
+  /* 6. Organizza forze: etichetta/chip/campo e riga fusione toccabile. */
+  .forze-field { gap: 6px; }
+  .forze-field-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+  .forze-field-label { min-width: 0; overflow-wrap: anywhere; }
+  .forze-chip {
+    flex: 0 0 auto;
+    padding: 2px 7px;
+    border: 1px solid #d8cdb9;
+    border-radius: 999px;
+    background: #f3ede0;
+    color: #5a4d3c;
+    font: 600 11px/1.4 system-ui, sans-serif;
+    white-space: nowrap;
+  }
+  .forze-number-field {
+    display: flex;
+    align-items: stretch;
+    border: 1px solid #cfc7b8;
+    border-radius: 8px;
+    background: #fff;
+    overflow: hidden;
+  }
+  .forze-number-field input {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 44px;
+    padding: 7px 8px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .forze-input-unit {
+    display: grid;
+    place-items: center;
+    padding: 0 9px;
+    border-left: 1px solid #e2dacb;
+    background: #f7f2e7;
+    color: #5a4d3c;
+    font: 600 11px/1 system-ui, sans-serif;
+  }
+  .forze-organize :is(input, select, button) { min-height: 44px; font-size: 16px; }
+  .forze-organize .forze-organize-actions button { min-height: 44px; }
+  .forze-merge-list { max-height: none; gap: 6px; }
+  .forze-merge-list .forze-field { margin: 0; }
+  .forze-merge-item {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 8px 10px;
+    border: 1px solid #e2dacb;
+    border-radius: 9px;
+    background: #fffdf8;
+    cursor: pointer;
+  }
+  .forze-merge-item > input[type="checkbox"] { width: 20px; height: 20px; margin: 0; flex: 0 0 auto; accent-color: #7a5c2e; }
+  .forze-merge-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .forze-merge-main b { color: #26211a; font: 700 13px/1.3 system-ui, sans-serif; overflow-wrap: anywhere; }
+  .forze-merge-main small { color: #6b6153; font-size: 11.5px; }
+
+  /* 11. Accordion Forze mobile: una carta alla volta, intestazione sticky. */
+  .forze-accordion {
+    padding: 0;
+    overflow: visible;
+  }
+  .forze-accordion > summary {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 48px;
+    padding: 10px 14px;
+    border-bottom: 1px solid #e2dacb;
+    background: #fffdf8;
+    color: #3f372d;
+    font: 700 12px/1.3 system-ui, sans-serif;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    cursor: pointer;
+    list-style: none;
+  }
+  .forze-accordion > summary::-webkit-details-marker { display: none; }
+  .forze-accordion > summary::after { content: '▸'; color: #7a5c2e; font-size: 14px; }
+  .forze-accordion[open] > summary::after { content: '▾'; }
+  .forze-accordion-body { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px 14px; }
+
+  /* 11. Checkbox: area toccabile ampia in tutti i picker. */
+  .map-legend-filters label,
+  .polity-pick-item,
+  .preset-variant-toggle {
+    min-height: 44px;
+  }
+  .map-legend-filters input[type='checkbox'],
+  .map-asset-options input[type='checkbox'],
+  .polity-pick-item input[type='checkbox'],
+  .preset-variant-toggle input[type='checkbox'] {
+    width: 20px;
+    height: 20px;
+  }
+  .preset-variant-toggle { align-items: center !important; }
+
+  /* 9. Mappa mobile: etichette leggibili con alone, mai tagliate; controlli pieni. */
+  .openpax-map-label,
+  .openpax-country-label,
+  .openpax-object-label {
+    font-size: 13px !important;
+    line-height: 1.2 !important;
+    letter-spacing: 0 !important;
+    text-shadow: -1px -1px 0 #08100e, 1px -1px 0 #08100e, -1px 1px 0 #08100e, 1px 1px 0 #08100e, 0 2px 5px #000 !important;
+  }
+  .map-attribution {
+    bottom: max(2px, env(safe-area-inset-bottom, 0px));
+    right: 4px;
+    max-width: calc(100% - 8px);
+    padding: 3px 8px;
+    border-top-left-radius: 6px;
+    background: #fffdf7;
+    color: #284235;
+    font-size: 10px;
+    line-height: 1.3;
+    z-index: 6;
+  }
+}
+
+
+/* Attribuzione mappa: superficie piena e inchiostro ad alto contrasto. */
+.map-attribution {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 6;
+  max-width: 100%;
+  padding: 3px 8px;
+  border-top-left-radius: 6px;
+  background: #fffdf7;
+  color: #284235;
+  font: 500 10px/1.3 system-ui, sans-serif;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* HUD mobile definitiva: carico dopo editorial/light-palette, due righe a ≤480 px. */
+@media (max-width: 480px) {
+  :root { --ws-hud-h: 104px; }
+  .game-shell-hud .hud-bar {
+    grid-template-columns: minmax(0, 1fr) auto !important;
+    grid-template-areas: "left center" "right right" !important;
+    height: auto !important;
+    min-height: var(--ws-hud-h, 104px) !important;
+    padding: max(4px, env(safe-area-inset-top, 0px)) 8px 4px !important;
+    gap: 4px 8px !important;
+  }
+  .game-shell-hud .hud-left { grid-area: left !important; }
+  .game-shell-hud .hud-center { grid-area: center !important; display: flex !important; justify-content: flex-end; }
+  .game-shell-hud .hud-right { grid-area: right !important; gap: 8px !important; }
+  .game-shell-hud .hud-icon-btn { width: 44px !important; height: 44px !important; min-width: 44px !important; }
+  .game-shell-hud .hud-dispatch-toggle { width: auto !important; height: 44px !important; min-width: 44px !important; padding: 0 8px !important; }
+  .game-shell-hud .hud-dispatch-label { display: inline !important; font-size: 11px !important; }
+  .game-shell-hud .hud-turn-badge { height: 44px !important; min-width: 52px !important; }
+  .game-shell-hud .hud-advance-btn { min-height: 44px !important; min-width: 68px !important; max-width: 96px !important; }
+  .game-shell-hud .hud-date-pill { flex: 1 1 auto !important; max-width: none !important; height: 44px !important; }
+  .game-shell-hud .hud-date-nav { width: 44px !important; min-width: 44px !important; height: 44px !important; }
+  .game-shell-hud .hud-date-display {
+    font-size: 12px !important;
+    letter-spacing: 0 !important;
+    padding: 0 4px !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+  }
+  .game-shell-hud .hud-date-long { display: none !important; }
+  .game-shell-hud .hud-date-compact { display: inline !important; }
+}
+@media (max-width: 370px) {
+  .game-shell-hud .hud-dispatch-toggle { display: none !important; }
+  .game-shell-hud .hud-advance-btn { min-width: 68px !important; }
+}
+
+@media (max-width: 767px) {
+  /* Composer delle chat del Governo/Consulente: parte da una riga e cresce. */
+  .advisor-chat .chat-input-row,
+  .government-advisor .chat-input-row {
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  .advisor-chat .chat-input-row textarea,
+  .government-advisor .chat-input-row textarea,
+  .minister-compose textarea {
+    min-height: 44px;
+    max-height: 112px;
+    field-sizing: content;
+    resize: none;
+  }
+  .minister-compose { padding: 8px 10px calc(8px + env(safe-area-inset-bottom, 0px)); }
+}
+
+@media (max-width: 767px) {
+  /* 2. Testi secondari delle Forze e delle schede operative mai sotto 13 px. */
+  .forces-desk .forze-figures dt,
+  .forces-desk .forze-card h4,
+  .forces-desk .forze-card-kicker,
+  .forces-desk .forze-weapon-figures dt,
+  .forces-desk .forze-weapon-group-title,
+  .forces-desk .forze-unit-meta dt,
+  .forces-desk .forze-chip,
+  .forces-desk .forze-input-unit,
+  .forces-desk .forze-field small,
+  .forces-desk .forze-field samp,
+  .forces-desk .forze-merge-main small,
+  .forces-desk .forze-hint,
+  .forces-desk .forces-panel-note,
+  .forces-desk .obj-intro,
+  .forces-desk .obj-facts dt,
+  .forces-desk .obj-note,
+  .forces-desk .obj-object-kind,
+  .forces-desk .obj-object-sub,
+  .forces-desk .obj-why summary,
+  .forces-desk .obj-why p,
+  .forces-desk .obj-conventions li,
+  .forces-desk .obj-empty {
+    font-size: 13px !important;
+    line-height: 1.4;
+  }
+  .forces-desk .forze-card-name,
+  .forces-desk .forze-unit-name,
+  .forces-desk .forze-merge-main b { font-size: 15px; }
+  .forces-desk .forze-unit-place,
+  .forces-desk .forze-unit-numbers,
+  .forces-desk .forze-unit-details > summary,
+  .forces-desk .forze-unit-meta dd { font-size: 13px; }
+  .forces-desk .forze-figures dd,
+  .forces-desk .forze-weapon-figures dd { font-size: 14px; }
+  .game-shell-desk .op-domain-headline,
+  .game-shell-desk .op-facts dt,
+  .game-shell-desk .op-detail-note,
+  .game-shell-desk .op-detail-list li > small,
+  .game-shell-desk .op-detail-list li > span,
+  .game-shell-desk .op-answer small,
+  .game-shell-desk .op-answer em,
+  .game-shell-desk .op-drivers em { font-size: 13px; }
+
+  /* 3. Badge: nessuna trasformazione che lo tagli fuori dalla rail. */
+  .game-shell-rail .rail-badge {
+    transform: none !important;
+    top: 1px;
+    right: 2px;
+    font-size: 12px;
+  }
+  .diplomacy-chat-wrap .chat-unread-badge { font-size: 12px; }
+
+  /* 4. HUD: la data resta dentro il suo spazio anche su due righe. */
+  .game-shell-hud .hud-date-display {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+  }
+}
+
+@media (max-width: 767px) {
+  .forze-production-cards {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .forze-production-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px 12px;
+    border: 1px solid #e2dacb;
+    border-radius: 9px;
+    background: #fffdf8;
+  }
+  .forze-production-figures {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    margin: 0;
+  }
+  .forze-production-figures div { display: flex; flex-direction: column; gap: 1px; }
+  .forze-production-figures dt { color: #6b6153; font-size: 13px; }
+  .forze-production-figures dd { margin: 0; color: #26211a; font-size: 14px; text-align: right; font-variant-numeric: tabular-nums; }
+  .forze-production-controls { display: flex; align-items: stretch; gap: 8px; flex-wrap: wrap; }
+  .forze-production-controls .forze-number-field { flex: 1 1 110px; }
+  .forze-production-controls .forze-number-field input { min-height: 44px; }
+  .forze-production-actions { display: flex; gap: 6px; flex: 1 1 auto; }
+  .forze-production-actions button { flex: 1 1 0; min-height: 44px; padding: 8px 10px; border: 1px solid #cfc7b8; border-radius: 8px; background: #fff; color: #26211a; font: 600 13px/1.2 system-ui, sans-serif; }
+}
+
+@media (max-width: 767px) {
+  /* 3/4. Etichette della bottom bar e dei comandi HUD leggibili (≥ 13 px). */
+  .game-shell-rail .rail-label { font-size: 13px !important; line-height: 1.15 !important; }
+  .game-shell-hud .hud-dispatch-label { font-size: 13px !important; }
+  .game-shell-hud .hud-date-display { font-size: 13px !important; }
+
+  /* 5. Anche la cronaca riserva lo spazio del footer fisso. */
+  .world-news-panel .event-feed-list {
+    padding-bottom: calc(var(--ws-footer-h) + 16px) !important;
+  }
+
+  /* 2. Testi secondari del Dossier e della Diplomazia su mobile ≥ 13 px. */
+  .game-shell-desk :is(
+    .nation-metric small, .nation-metric em, .nation-footnote, .nation-block-desc,
+    .nation-synthesis-evidence small, .nation-synthesis-source, .nation-synthesis-domain,
+    .nation-equipment-head em, .nation-equipment-head span, .strategic-briefing-context,
+    .strategic-briefing-text small, .diplomacy-summary, .diplomacy-section-title,
+    .op-facts dt, .op-answer small, .op-answer em, .op-detail-note,
+    .obj-facts dt, .obj-note, .event-feed-readonly
+  ) { font-size: 13px !important; line-height: 1.4; }
+  .diplomacy-chat-wrap .chat-item-time { font-size: 13px !important; }
+  .diplomacy-chat-wrap .chat-typing { font-size: 13px; }
+  .world-news-panel .event-feed-item .feed-item-date { font-size: 13px !important; }
+}
+
+/* Audit 15/12 — il riepilogo «4 alleati» non finisce sotto la ✕ di chiusura. */
+.diplomacy-panel .diplomacy-header { padding-right: 60px; }
+
+/* Audit 15/12 — la riga d'attenzione non si taglia a metà parola: su mobile va
+   a capo (massimo due righe) invece di sparire oltre il bordo. */
+@media (max-width: 767px) {
+  .compact-briefing .compact-briefing-label {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .compact-briefing .compact-briefing-list li { min-width: 0; }
+}

@@ -134,6 +134,42 @@ router.post('/:id/actions/check-feasibility', async (req, res) => {
 
     const session = getSessionRegistry().getSessionOrThrow(req.params.id);
 
+    // Ordini di forza: costo, durata e blocchi sono quelli del motore Forze —
+    // gli stessi della chat e dell'addebito. Nessuna stima generica legacy.
+    let force: ReturnType<typeof session.previewForceAct> | null = null;
+    try {
+      force = session.previewForceAct?.(text) ?? null;
+    } catch (error) {
+      console.warn('[Feasibility] Anteprima Forze non disponibile:', error);
+    }
+    if (force) {
+      const feasible = force.blockers.length === 0 && force.operations.length > 0;
+      const cost = Number(force.costMld ?? 0);
+      res.json({
+        feasible,
+        costs: {
+          timeDays: force.timeDays ?? 0,
+          inputs: [{
+            resourceId: 'money',
+            name: 'Tesoreria',
+            quantity: cost.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 3 }),
+            unit: 'mld',
+          }],
+          upkeep: [],
+          basis: 'recipe',
+          note: `${cost > 0 ? `Costo ${cost.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} mld` : 'Costo 0'}, ${force.timing}.`,
+          category: 'Forze',
+        },
+        prerequisites: [],
+        risks: force.blockers,
+        warnings: [],
+        summary: feasible ? `Ordine di forza eseguibile: ${force.summary}` : 'Ordine di forza bloccato dal motore',
+        rawAssessment: { actionId: 'force-order', status: feasible ? 'feasible' : 'blocked', blockers: [], warnings: [], alternatives: [] },
+        forceOrder: force,
+      });
+      return;
+    }
+
     // G4-B — L'economy_mode è la fonte della distinzione, non la presenza di
     // `simulation/`: preset legacy come millennium_dawn espongono comunque un
     // catalogo parziale, e instradarli nello strict faceva fallire la verifica

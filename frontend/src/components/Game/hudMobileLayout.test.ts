@@ -45,9 +45,11 @@ describe('Hotfix HUD mobile — struttura', () => {
     expect(center).not.toContain('{menu}');
   });
 
-  it('a ≤480px la colonna sinistra si dimensiona sul contenuto', () => {
+  it('a ≤480px la barra usa due righe: comandi+turno sopra, data sotto', () => {
     const block = mobile480Block();
-    expect(block).toMatch(/\.hud-bar\s*{[^}]*grid-template-columns:\s*auto auto minmax\(0,\s*1fr\)/);
+    // Audit 15/12: con una riga sola la data si tagliava a destra; ora la
+    // griglia riserva due righe e la data ha tutto lo spazio utile.
+    expect(block).toMatch(/\.hud-bar\s*{[^}]*grid-template-areas:\s*"left center" "right right"/);
     expect(block).not.toContain('76px 62px');
     expect(block).toMatch(/\.hud-turn-badge\s*{[^}]*min-width:\s*52px/);
   });

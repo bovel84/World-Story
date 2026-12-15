@@ -210,7 +210,10 @@ describe('P0 Consigliere di guerra — dalla chat al motore', () => {
       count: units(session).length,
     };
     const preview = (await ask(session, 'Concentra tutte le forze terrestri in un’unica divisione')).forceOrder;
-    expect(preview.operations.length).toBe(before.count - 1);
+    // Una sola operazione: la stessa «Fondi selezionati» dell'interfaccia.
+    expect(preview.operations).toHaveLength(1);
+    expect(preview.operations[0].op).toBe('mergeMany');
+    expect(preview.operations[0].unitIds).toHaveLength(before.count);
     execute(session, preview);
     expect(units(session).length).toBe(1);
     expect(units(session)[0].personnel).toBe(before.men);
@@ -361,5 +364,148 @@ describe('P0 Consigliere di guerra — dalla chat al motore', () => {
     expect(after.mobilizationHeadroom).toBe(before.mobilizationHeadroom - 10_000);
     expect(after.reservePersonnel).toBe(before.reservePersonnel + 10_000);
     expect(after.activePersonnel).toBe(before.activePersonnel);
+  });
+
+  // ── Fusione in chat, costi unici e cronaca fedele (15/12 pomeriggio) ──────
+  const brigades = (session: any) => {
+    const mil = military(session);
+    // Come l'Italia 2000: numerazione unica dei reparti (nessun omonimo).
+    for (const unit of units(session)) {
+      expect(mil.organizeForces({ op: 'dissolve', unitId: unit.id }).blocked).toBe(false);
+    }
+    for (const [name, men, region] of [
+      ['1ª Brigata corazzata', 15_000, `${WORLD_ID}_MIL`],
+      ['2ª Brigata corazzata', 12_000, `${WORLD_ID}_ROM`],
+      ['11ª Brigata alpina', 8_000, `${WORLD_ID}_TUR`],
+    ] as const) {
+      const outcome = mil.organizeForces({ op: 'create', men, equipment: {}, name, regionId: region });
+      expect(outcome.blocked).toBe(false);
+    }
+  };
+  const byName = (session: any, name: string) => units(session).find((unit: any) => unit.name === name);
+  const lastEvents = (session: any): string[] => (session as any).state.results.at(-1)?.events ?? [];
+  const treasury = (session: any) => Number((session as any).resourceStock(PID).money);
+  const signAndAdvance = async (session: any, text: string) => {
+    session.queueAction(text);
+    return session.processAllPendingActions(7);
+  };
+  /** Cronaca ↔ stato: ogni voce «Forze —» ha una ricevuta eseguita, e viceversa. */
+  const expectChronicleMatchesState = (session: any) => {
+    const headlines = lastEvents(session).filter(line => line.startsWith('Forze —'));
+    const executed = session.forceReceipts(200).filter((receipt: any) => receipt.status !== 'respinto' && receipt.chronicledTurn !== null);
+    for (const line of headlines) expect(executed.some((receipt: any) => line.includes(receipt.title))).toBe(true);
+    return headlines;
+  };
+
+  it('17: «Fondi 1ª e 2ª Brigata» in chat → anteprima numerica → firma → reparti −1, uomini sommati, cronaca coerente', async () => {
+    const session = ready();
+    brigades(session);
+    const before = { count: units(session).length, money: treasury(session) };
+    const reply = await ask(session, 'Fondi 1ª e 2ª Brigata');
+    const preview = reply.forceOrder;
+    expect(preview.blockers).toEqual([]);
+    expect(preview.operations).toEqual([expect.objectContaining({ op: 'mergeMany' })]);
+    expect(preview.summary).toContain('«1ª Brigata corazzata» 15.000');
+    expect(preview.summary).toContain('«2ª Brigata corazzata» 12.000');
+    expect(preview.summary).toContain('27.000 uomini');
+    expect(preview.summary).not.toContain('11ª');
+    expect(preview.rows.find((row: any) => row.label === 'Reparti')).toMatchObject({ before: before.count, after: before.count - 1 });
+    expect(reply.reply).toContain('Costo: 0 · Effetto immediato');
+    // La Tavola legge lo stesso costo e la stessa durata dal motore.
+    const text = `Ordine di forza: ${session.military.forceOperationsText(preview.operations)}`;
+    const tavola = session.previewForceAct(text);
+    expect(tavola.costMld).toBe(0);
+    expect(tavola.timing).toBe('effetto immediato all’esecuzione dell’atto');
+    await signAndAdvance(session, text);
+    expect(units(session).length).toBe(before.count - 1);
+    expect(byName(session, '1ª Brigata corazzata').personnel).toBe(27_000);
+    expect(byName(session, '2ª Brigata corazzata')).toBeUndefined();
+    expect(byName(session, '11ª Brigata alpina').personnel).toBe(8_000);
+    const headlines = expectChronicleMatchesState(session);
+    expect(headlines.some(line => line.includes('Fusione di reparti'))).toBe(true);
+    // In Notizie la ricevuta è un dispaccio vero, non una riga contabile nascosta.
+    const news = ((session as any).state.results.at(-1)?.timelineEvents ?? []).map((event: any) => event.headline);
+    expect(news.some((headline: string) => headline.startsWith('Fusione di reparti — ') || headline.startsWith('Forze — Fusione di reparti'))).toBe(true);
+    // Nessun costo generico: la cassa non perde i 47 mld legacy.
+    expect(before.money - treasury(session)).toBeLessThan(5);
+  });
+
+  it('18: l’atto in prosa «Fusione 1ª e 2ª Brigata corazzata inDivisione Torino» esegue il motore', async () => {
+    const session = ready();
+    brigades(session);
+    const torino = military(session).organizeForces({ op: 'create', men: 10_000, equipment: {}, name: 'Divisione Torino', regionId: `${WORLD_ID}_TUR` });
+    expect(torino.blocked).toBe(false);
+    const count = units(session).length;
+    await signAndAdvance(session, 'Riorganizzazione della forza terrestre\n\nArt. 1\nFusione 1ª e 2ª Brigata corazzata inDivisione Torino.\n\nProponenti: Ministro della Guerra');
+    expect(units(session).length).toBe(count - 2);
+    expect(byName(session, 'Divisione Torino').personnel).toBe(37_000);
+    expectChronicleMatchesState(session);
+    expect(session.orders.getPendingActions().some((item: any) => item.status === 'pending')).toBe(false);
+  });
+
+  it('19: fusione impossibile → respinta con causa, stato intatto, nessuna voce di cronaca né costo generico', async () => {
+    const session = ready();
+    brigades(session);
+    const before = { count: units(session).length, money: treasury(session) };
+    const reply = await ask(session, 'Fondi la 7ª Brigata e la 9ª Brigata');
+    expect(reply.forceOrder.blockers.join(' ')).toContain('Reparto non trovato');
+    await signAndAdvance(session, 'Fusione della 7ª e 9ª Brigata nella Divisione Marte.');
+    expect(units(session).length).toBe(before.count);
+    // Nessuna riga dichiara la fusione compiuta: c'è solo il rifiuto con la causa.
+    expect(lastEvents(session).filter(line => /fus|fond/i.test(line)).every(line => line.startsWith('⛔ Ordine non eseguito'))).toBe(true);
+    expect(lastEvents(session).some(line => line.startsWith('⛔ Ordine non eseguito'))).toBe(true);
+    expect(lastEvents(session).some(line => line.startsWith('Forze —'))).toBe(false);
+    const rejected = session.forceReceipts(50).find((receipt: any) => receipt.status === 'respinto');
+    expect(rejected?.summary).toMatch(/Reparto non trovato|non sa eseguire/);
+    expect(before.money - treasury(session)).toBeLessThan(5);
+    const state = await ask(session, 'Quanti uomini ho e com’è la riserva?');
+    expect(state.reply).toContain('⛔ respinto');
+  });
+
+  it('20: il richiamo ha un solo costo — chat, Tavola, addebito e ricevuta', async () => {
+    const session = ready();
+    const preview = (await ask(session, 'Richiama 10.000 uomini dal bacino in riserva')).forceOrder;
+    const cost = preview.costMld;
+    expect(cost).toBeGreaterThan(0);
+    const text = `Ordine di forza: ${session.military.forceOperationsText(preview.operations)}`;
+    expect(text).toContain(`costo ${cost.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} mld`);
+    expect(session.previewForceAct(text).costMld).toBe(cost);
+    const applied = (session as any).applySignedForceOrders([session.queueAction(text)]);
+    expect(applied.notes.join(' ')).toContain('Ordine eseguito');
+    const receipt = session.forceReceipts(5)[0];
+    expect(receipt).toMatchObject({ source: 'atto', status: 'eseguito', costMld: cost, timing: 'effetto immediato' });
+    const tesoreria = receipt.rows.find((row: any) => row.label === 'Tesoreria');
+    expect(Math.round((tesoreria.before - tesoreria.after) * 1000) / 1000).toBe(cost);
+  });
+
+  it('21: le operazioni dall’interfaccia Forze hanno ricevuta e voce di cronaca', async () => {
+    const session = ready();
+    session.organizeForces({ op: 'create', men: 4_000, equipment: {}, name: 'Brigata Aosta', regionId: `${WORLD_ID}_TUR` });
+    session.recallForceReserves(5_000);
+    const receipts = session.forceReceipts(10);
+    expect(receipts.map((receipt: any) => receipt.title)).toEqual(['Richiamo dal bacino', 'Nuova divisione']);
+    await session.processAllPendingActions(7);
+    const headlines = expectChronicleMatchesState(session);
+    expect(headlines).toHaveLength(2);
+    expect(headlines[0]).toContain('Nuova divisione');
+    // Una ricevuta va in cronaca una volta sola.
+    await session.processAllPendingActions(7);
+    expect(lastEvents(session).filter(line => line.startsWith('Forze —'))).toHaveLength(0);
+  });
+
+  it('22: «concentra tutte le forze terrestri in una divisione» firmato e avanzato', async () => {
+    const session = ready();
+    brigades(session);
+    // Omonimi veri (due «Divisione Nord»): l'atto li distingue per sede.
+    military(session).organizeForces({ op: 'create', men: 1_000, equipment: {}, name: 'Divisione Nord', regionId: `${WORLD_ID}_MIL` });
+    military(session).organizeForces({ op: 'create', men: 2_000, equipment: {}, name: 'Divisione Nord', regionId: `${WORLD_ID}_ROM` });
+    const men = units(session).reduce((sum: number, unit: any) => sum + unit.personnel, 0);
+    const preview = (await ask(session, 'Concentra tutte le forze terrestri in una divisione')).forceOrder;
+    expect(preview.rows.find((row: any) => row.label === 'Reparti')).toMatchObject({ after: 1 });
+    expect(session.military.forceOperationsText(preview.operations)).toContain('Divisione Nord · Roma');
+    await signAndAdvance(session, `Ordine di forza: ${session.military.forceOperationsText(preview.operations)}`);
+    expect(units(session)).toHaveLength(1);
+    expect(units(session)[0].personnel).toBe(men);
+    expectChronicleMatchesState(session);
   });
 });

@@ -52,6 +52,7 @@ export function publicNarrativeText(value: unknown, playerPolityName?: string): 
     conditional: 'condizionata', hostile: 'ostile', ally: 'alleata',
     accepted: 'accolta', partial: 'parziale', rejected: 'respinta',
     counterparty: 'controparte', mediator: 'mediatrice', observer: 'osservatrice',
+    conditions: 'condizioni',
   };
   for (const [raw, label] of Object.entries(labels)) {
     text = text.replace(new RegExp(`\\b${raw}\\b`, 'gi'), label);

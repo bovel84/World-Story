@@ -60,6 +60,20 @@ const RE_SHORTAGE = /^⚠️\s*Carenza materiale\s*—\s*(.+?)\.?$/;
 const RE_FLOW = /^⚙️\s*Bilancio materiale degli oggetti\s*—\s*(.+?)\.?$/;
 const RE_PERIOD = /^🔁\s*Nel periodo\b/;
 const RE_DEPLETED = /^🪫\s*Risorsa esaurita:\s*(.+?)\.?$/;
+/** Ricevuta di un'operazione Forze davvero eseguita (`GameSession.drainForceChronicle`). */
+const RE_FORCE = /^Forze —\s*(.+?):\s*(.+)$/s;
+
+/**
+ * Operazione Forze eseguita dal motore (chat, atto firmato, modulo Forze): è
+ * una notizia vera, con il diff verificato nel corpo. Il titolo dice l'azione
+ * e il reparto, non le cifre di bilancio.
+ */
+function composeForce(title: string, rest: string): ComposedDispatch {
+  const [summary] = rest.split(/\s+Verifica:\s+/);
+  const first = (summary.split(/(?<=[.!?])\s+/)[0] || summary).replace(/[.]+$/, '').trim();
+  const short = first.length > 110 ? `${first.slice(0, 107).trimEnd()}…` : first;
+  return { title: `${title} — ${short}`, body: rest.trim() };
+}
 
 /** «963,1 mld al 8% (scadenza 2029-01-20)» → le parti che servono al titolo. */
 function readDebtTranche(detail: string): { years: string | null; year: string | null } {
@@ -252,6 +266,9 @@ export function composeDispatch(line: string): ComposedDispatch | LedgerOnlyLine
 
   m = RE_DEPLETED.exec(text);
   if (m) return composeDepleted(m[1]);
+
+  m = RE_FORCE.exec(text);
+  if (m) return composeForce(m[1], m[2]);
 
   // Contabilità ordinaria: vietata in cronaca da §5.11. Resta nel riepilogo.
   if (RE_EXTRACT.test(text)) return { line: text, reason: 'routine' };

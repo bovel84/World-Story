@@ -146,3 +146,17 @@ export function isMicrostateLabelHidden(polityAreaDeg2: number, zoom: number): b
   return Number.isFinite(polityAreaDeg2) && polityAreaDeg2 > 0
     && polityAreaDeg2 < MICROSTATE_MAX_AREA_DEG2 && zoom < MICROSTATE_LABEL_MIN_ZOOM;
 }
+/**
+ * Etichetta interamente dentro la mappa (con un margine di sicurezza): quelle
+ * che sbordano vengono nascoste invece di essere tagliate dal bordo.
+ */
+export function isLabelFullyInsideMap(
+  label: MapLabelRect,
+  map: MapLabelRect,
+  margin = 4,
+): boolean {
+  return label.left >= map.left + margin
+    && label.top >= map.top + margin
+    && label.right <= map.right - margin
+    && label.bottom <= map.bottom - margin;
+}

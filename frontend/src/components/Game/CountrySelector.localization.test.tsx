@@ -52,10 +52,12 @@ describe('CountrySelector — nomi dei paesi in italiano', () => {
     expect(html).not.toContain('>United Arab Emirates<');
   });
 
-  it('conserva il codice accanto al nome: il codice resta un’identità', () => {
+  it('non mostra il codice ISO accanto al nome (resta solo come attributo tecnico)', () => {
     const html = render(countries);
-    expect(html).toContain('>COD<');
-    expect(html).toContain('>SDS<');
+    expect(html).not.toContain('>COD<');
+    expect(html).not.toContain('>SDS<');
+    expect(html).toContain('data-country-code="COD"');
+    expect(html).toContain('data-country-code="SDS"');
   });
 
   it('non riscrive i nomi storici curati dal preset', () => {

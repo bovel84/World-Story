@@ -75,7 +75,7 @@ describe('WorldStateEngine', () => {
         objects: [{ type: 'mobilization', level: 2 }] },
     ]).AAA;
     const bulletin = WorldStateEngine.playerBulletin(account) || '';
-    expect(bulletin).toContain('Riserve mobilitate');
+    expect(bulletin).toContain('Formazioni richiamate');
     expect(bulletin).toContain('sforzo bellico');
     expect(bulletin).toContain('tensione sociale');
   });

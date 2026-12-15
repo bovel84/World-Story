@@ -42,6 +42,8 @@ export interface ForcesPanelProps {
   onProcure?: (mode: 'build' | 'buy', equipmentId: string, quantity: number) => Promise<void>;
   /** P1 Forze — Arruola / Richiama dal bacino. */
   onRecall?: (men: number, dryRun?: boolean) => Promise<import('../../services/api').ForceRecallPreview | import('../../services/api').ForceRecallResult>;
+  /** Registro degli ordini di forza. */
+  receipts?: import('../../services/api').ForceReceiptPayload[] | null;
   /** Province del paese per lo schieramento delle nuove divisioni. */
   regions?: Region[];
 }
@@ -56,6 +58,7 @@ export function ForcesPanel({
   onOrganize,
   onProcure,
   onRecall,
+  receipts = null,
   regions = [],
 }: ForcesPanelProps) {
   const objects = arsenal?.objects ?? null;
@@ -81,7 +84,7 @@ export function ForcesPanel({
         </p>
       </header>
 
-      <ForzeOverview arsenal={arsenal} regions={regions} onOrganize={onOrganize} onProcure={onProcure} onRecall={onRecall} />
+      <ForzeOverview arsenal={arsenal} regions={regions} onOrganize={onOrganize} onProcure={onProcure} onRecall={onRecall} receipts={receipts} />
 
       <ForzeClosure picture={objects} />
 

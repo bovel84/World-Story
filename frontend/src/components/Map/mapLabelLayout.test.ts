@@ -109,3 +109,13 @@ describe('Prova del 13/12 — microstati e controlli', () => {
     expect(isMicrostateLabelHidden(0, 3)).toBe(false);
   });
 });
+
+describe('etichette parziali ai bordi mappa', () => {
+  it('accetta solo etichette interamente dentro la mappa con margine', async () => {
+    const { isLabelFullyInsideMap } = await import('./mapLabelLayout');
+    const map = { left: 0, top: 0, right: 390, bottom: 700 };
+    expect(isLabelFullyInsideMap({ left: 10, top: 10, right: 80, bottom: 24 }, map)).toBe(true);
+    expect(isLabelFullyInsideMap({ left: 360, top: 10, right: 420, bottom: 24 }, map)).toBe(false);
+    expect(isLabelFullyInsideMap({ left: -8, top: 10, right: 60, bottom: 24 }, map)).toBe(false);
+  });
+});

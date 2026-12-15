@@ -166,4 +166,13 @@ describe('composeDispatchLines — una riga sola di verità', () => {
     expect(esito.dispatches.length).toBe(0);
     expect(esito.ledgerOnly.length).toBe(1);
   });
+
+  it('un’operazione Forze eseguita è una notizia con la verifica del motore', () => {
+    const line = 'Forze — Nuova divisione: Creata «Divisione Torino»: 10.000 uomini dalla riserva e 5005 pezzi dal deposito. Verifica: Reparti 11 → 12. Costo 0, effetto immediato (atto firmato).';
+    const composed = composeDispatch(line);
+    expect(isComposedDispatch(composed)).toBe(true);
+    if (!isComposedDispatch(composed)) return;
+    expect(composed.title).toBe('Nuova divisione — Creata «Divisione Torino»: 10.000 uomini dalla riserva e 5005 pezzi dal deposito');
+    expect(composed.body).toContain('Verifica: Reparti 11 → 12');
+  });
 });

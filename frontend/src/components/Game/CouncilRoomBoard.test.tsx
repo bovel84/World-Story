@@ -300,7 +300,11 @@ describe('Tavola — una sola fonte per la posizione del ministro', () => {
     const tesoro = positions.match(/<li[^>]*data-seat="tesoro"[\s\S]*?<\/li>/)?.[0] ?? '';
     expect(tesoro).toContain('data-status="support"');
     expect(tesoro).toContain('data-source="journal"');
-    expect(tesoro).toContain('Favorevole — proposta il 01/01/2000');
+    // Lo stato «Favorevole» compare una sola volta: il motivo del journal
+    // perde il prefisso duplicato («Proposta il 01/01/2000»).
+    expect(tesoro.match(/Favorevole/g)).toHaveLength(1);
+    expect(tesoro).toContain('Proposta il 01/01/2000');
+    expect(tesoro).not.toContain('Favorevole — proposta');
     expect(tesoro).not.toContain('Valuto i numeri.');
     expect(tesoro).not.toContain('Non ha ancora dichiarato');
     // Le altre sedie restano sulla propria fonte.

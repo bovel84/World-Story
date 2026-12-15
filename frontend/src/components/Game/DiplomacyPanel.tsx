@@ -35,6 +35,13 @@ const REL_COLOR: Record<string, string> = {
   neutral: '#6b7280',
 };
 
+/** Colori dei TITOLI (testo): ≥ 4,5:1 sulla carta chiara; i pallini restano vivi. */
+const REL_TEXT: Record<string, string> = {
+  ally: '#1f5f3a',
+  hostile: '#9f3028',
+  neutral: '#4b5563',
+};
+
 const FLAG_EMOJI: Record<string, string> = {
   USA: '🇺🇸', RUS: '🇷🇺', CHN: '🇨🇳', GBR: '🇬🇧', FRA: '🇫🇷',
   DEU: '🇩🇪', JPN: '🇯🇵', IND: '🇮🇳', BRA: '🇧🇷', CAN: '🇨🇦',
@@ -217,7 +224,7 @@ export const DiplomacyPanel: React.FC<DiplomacyPanelProps> = ({
           </button>
           {allies.length === 0 && hostiles.length === 0 && (
             <div className="diplomacy-section">
-              <div className="diplomacy-section-title" style={{ color: REL_COLOR.neutral }}>Nessuna alleanza o ostilità aperta</div>
+              <div className="diplomacy-section-title" style={{ color: REL_TEXT.neutral }}>Nessuna alleanza o ostilità aperta</div>
               {presence.neutrals > 0 && (
                 <div className="diplomacy-entry">
                   <span className="diplomacy-status-dot" style={{ backgroundColor: REL_COLOR.neutral }} />
@@ -229,13 +236,13 @@ export const DiplomacyPanel: React.FC<DiplomacyPanelProps> = ({
           {chatError && <p role="alert" className="diplomacy-chat-error">{chatError}</p>}
           {allies.length > 0 && (
             <div className="diplomacy-section">
-              <div className="diplomacy-section-title" style={{ color: REL_COLOR.ally }}>
+              <div className="diplomacy-section-title" style={{ color: REL_TEXT.ally }}>
                 Alleati ({allies.length})
               </div>
               {allies.map(e => (
                 <div key={e.id} className="diplomacy-entry">
                   <span className="diplomacy-status-dot" style={{ backgroundColor: REL_COLOR.ally }} />
-                  <span className="diplomacy-code">{FLAG_EMOJI[e.id] ? `${FLAG_EMOJI[e.id]} ` : ''}{e.id}</span>
+                  {FLAG_EMOJI[e.id] && <span className="diplomacy-flag" aria-hidden="true">{FLAG_EMOJI[e.id]}</span>}
                   <span>{e.name}</span>
                   <button type="button" className="btn-negotiate"
                     disabled={!!openingChatId || gameId.startsWith('local_')}
@@ -250,13 +257,13 @@ export const DiplomacyPanel: React.FC<DiplomacyPanelProps> = ({
 
           {hostiles.length > 0 && (
             <div className="diplomacy-section">
-              <div className="diplomacy-section-title" style={{ color: REL_COLOR.hostile }}>
+              <div className="diplomacy-section-title" style={{ color: REL_TEXT.hostile }}>
                 Nemici ({hostiles.length})
               </div>
               {hostiles.map(e => (
                 <div key={e.id} className="diplomacy-entry">
                   <span className="diplomacy-status-dot" style={{ backgroundColor: REL_COLOR.hostile }} />
-                  <span className="diplomacy-code">{FLAG_EMOJI[e.id] ? `${FLAG_EMOJI[e.id]} ` : ''}{e.id}</span>
+                  {FLAG_EMOJI[e.id] && <span className="diplomacy-flag" aria-hidden="true">{FLAG_EMOJI[e.id]}</span>}
                   <span>{e.name}</span>
                   <button type="button" className="btn-negotiate"
                     disabled={!!openingChatId || gameId.startsWith('local_')}

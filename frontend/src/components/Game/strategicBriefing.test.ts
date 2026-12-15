@@ -258,3 +258,16 @@ describe('LW06.1 — compactBriefing (MIGLIORIA 1)', () => {
     expect(compactBriefing(opportunity).items[0].severity).toBe('opportunity');
   });
 });
+
+describe('LW01 — formato numerico it-IT del briefing', () => {
+  it('usa la virgola decimale e non espone punti decimali inglesi', () => {
+    const b = deriveStrategicBriefing({
+      account: { money: -0.2, socialTension: 70, stability: 30, debtRatioPct: 62 },
+      resources: { money: -0.2, food: 1, needs: { food: 4 } } as never,
+    });
+    const details = b.items.map(item => item.detail ?? '').join(' | ');
+    expect(details).toContain('−0,20 mld');
+    expect(details).toContain('70%');
+    expect(details).not.toMatch(/\d\.\d+ mld/);
+  });
+});

@@ -38,11 +38,13 @@ import {
   type OrganizationRequest,
   type ForceRecallPreview,
   type ForceRecallResult,
+  type ForceReceiptPayload,
   type WarFrontPayload,
   type WorldMapAssetsPayload,
   type WorldMapAssetsStatus,
 } from '../services/api';
 import { normalizeResources } from '../components/Game/nationDossier';
+import { formatDecimal, formatMoney, formatPercent } from '../utils/format';
 import { actionSnapshotKey } from '../components/Game/actionSnapshot';
 import { combinePolityNames } from '../services/gameWorld';
 import { useGameStore } from '../stores';
@@ -119,6 +121,8 @@ export interface NationSnapshot {
   nationalOpeningSnapshot: NationalHistoryEntry | null;
   setNationalOpeningSnapshot: React.Dispatch<React.SetStateAction<NationalHistoryEntry | null>>;
   nationalArms: NationalArms | null;
+  /** Registro degli ordini di forza: si ricarica a ogni nuovo arsenale. */
+  forceReceipts: ForceReceiptPayload[] | null;
   setNationalArms: React.Dispatch<React.SetStateAction<NationalArms | null>>;
   nationalGovernment: GovernmentSnapshot | null;
   setNationalGovernment: React.Dispatch<React.SetStateAction<GovernmentSnapshot | null>>;
@@ -225,6 +229,17 @@ export function useNationSnapshot({
   const [nationalInitialProfile, setNationalInitialProfile] = useState<CountryInitialProfilePayload | null>(null);
   const [nationalOpeningSnapshot, setNationalOpeningSnapshot] = useState<NationalHistoryEntry | null>(null);
   const [nationalArms, setNationalArms] = useState<NationalArms | null>(null);
+  const [forceReceipts, setForceReceipts] = useState<ForceReceiptPayload[] | null>(null);
+  // Ogni nuovo arsenale (operazione Forze, chat, turno) rilegge le ricevute:
+  // il registro non resta indietro rispetto ai numeri che il giocatore vede.
+  useEffect(() => {
+    if (!gameId || !nationalArms) return;
+    let cancelled = false;
+    gameApi.forceReceipts(gameId)
+      .then(result => { if (!cancelled) setForceReceipts(result.receipts); })
+      .catch(() => { if (!cancelled) setForceReceipts(null); });
+    return () => { cancelled = true; };
+  }, [gameId, nationalArms, currentTurn]);
   const [nationalGovernment, setNationalGovernment] = useState<GovernmentSnapshot | null>(null);
   const [nationalFiscalPolicy, setNationalFiscalPolicy] = useState<FiscalPolicyInfo | null>(null);
   const [fiscalPolicyBusy, setFiscalPolicyBusy] = useState(false);
@@ -549,7 +564,7 @@ export function useNationSnapshot({
         notify(`Ordine avviato: ${result.quantity} × ${result.name} — completamento ${result.order?.progress ?? 0}%.`, 'success');
       }
       if (result.financedMln > 0) {
-        notify(`Spesa finanziata a debito: ${(result.financedMln / 1000).toFixed(3)} mld (debito ${result.debtMld.toFixed(2)} mld).`, 'info');
+        notify(`Spesa finanziata a debito: ${formatMoney(result.financedMln / 1000, { currency: 'mld', decimals: 3 })} (debito ${formatMoney(result.debtMld, { currency: 'mld', decimals: 2 })}).`, 'info');
       }
       const [arms, national] = await Promise.all([
         gameApi.arsenal(gameId),
@@ -591,11 +606,11 @@ export function useNationSnapshot({
       const result = await gameApi.raiseFormation(gameId, options);
       if (epoch !== snapshotEpoch.current) return;
       notify(
-        `${result.formations > 1 ? `${result.formations} reparti` : result.name} in linea${result.regionName ? ` a ${result.regionName}` : ''}: ${result.spentMln >= 1000 ? `${(result.spentMln / 1000).toFixed(3)} mld` : `${Math.round(result.spentMln)} mln`} di materiale.`,
+        `${result.formations > 1 ? `${result.formations} reparti` : result.name} in linea${result.regionName ? ` a ${result.regionName}` : ''}: ${result.spentMln >= 1000 ? formatMoney(result.spentMln / 1000, { currency: 'mld', decimals: 3 }) : `${formatDecimal(Math.round(result.spentMln), 0)} mln`} di materiale.`,
         'success',
       );
       if (result.financedMln > 0) {
-        notify(`Spesa finanziata a debito: ${(result.financedMln / 1000).toFixed(3)} mld.`, 'info');
+        notify(`Spesa finanziata a debito: ${formatMoney(result.financedMln / 1000, { currency: 'mld', decimals: 3 })}.`, 'info');
       }
       const [arms, national] = await Promise.all([
         gameApi.arsenal(gameId),
@@ -811,7 +826,7 @@ export function useNationSnapshot({
       const result = await gameApi.borrowDebt(gameId, amountMld, termYears);
       if (epoch !== snapshotEpoch.current) return;
       notify(
-        `Emessi ${result.tranche.principal.toFixed(2)} mld al ${result.tranche.annualRatePct}% a ${termYears} anni: cassa in aumento, interessi ${result.annualInterest.toFixed(2)} mld/anno.`,
+        `Emessi ${formatMoney(result.tranche.principal, { currency: 'mld', decimals: 2 })} al ${formatPercent(result.tranche.annualRatePct, 0)} a ${termYears} anni: cassa in aumento, interessi ${formatMoney(result.annualInterest, { currency: 'mld', decimals: 2 })}/anno.`,
         'success',
       );
       const national = await gameApi.nationalState(gameId);
@@ -900,6 +915,7 @@ export function useNationSnapshot({
     nationalInitialProfile, setNationalInitialProfile,
     nationalOpeningSnapshot, setNationalOpeningSnapshot,
     nationalArms, setNationalArms,
+    forceReceipts,
     nationalGovernment, setNationalGovernment,
     nationalFiscalPolicy, setNationalFiscalPolicy,
     fiscalPolicyBusy,

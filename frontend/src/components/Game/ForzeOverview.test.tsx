@@ -67,4 +67,32 @@ describe('ForzeOverview — prima schermata', () => {
       .toEqual({ op: 'reallocate', fromUnitId: 'u1', toUnitId: 'u2', men: 100, equipment: { fucili: 50 } });
     expect(unitOrganizationRequest({ action: 'establishment', unitId: 'u1', men: 0 })).toEqual({ op: 'establishment', unitId: 'u1', men: 0 });
   });
+
+  it('a mobile espone carte leggibili per armi e reparti, senza table a 6 colonne obbligatoria', () => {
+    const withUnit = {
+      ...arsenal,
+      objects: {
+        ...arsenal.objects,
+        objects: [{
+          id: 'u1', kind: 'unit', label: '1ª Brigata', subtitle: '', status: 'operational', statusLabel: 'Operativa',
+          parentId: 'a1', regionId: 'milano', regionName: 'Milano',
+          facts: [
+            { section: 'stato', label: 'Uomini', value: 12_000, unit: 'numero', tone: 'neutral' },
+            { section: 'capacita', label: 'Prontezza', value: 62, unit: 'pct', tone: 'warning' },
+            { section: 'stato', label: 'Ordine', value: null, unit: 'testo', text: 'Difesa — presidio', tone: 'neutral' },
+            { section: 'stato', label: 'Equipaggiamento assegnato', value: 8_000, unit: 'numero', text: 'Fucili d’assalto 8.000' },
+          ],
+          problems: [], actions: [],
+        }],
+      },
+    } as unknown as ArsenalResponse;
+    const html = renderToStaticMarkup(<ForzeOverview arsenal={withUnit} />);
+    expect(html).toContain('forze-weapon-card');
+    expect(html).toContain('forze-unit-card');
+    expect(html).toContain('forze-weapon-figures');
+    expect(html).toContain('Composizione ed equipaggiamento');
+    expect(html).toContain('Prontezza');
+    // Il dominio resta come intestazione di gruppo, non ripetuto su ogni riga.
+    expect(html).toContain('forze-weapon-group-title');
+  });
 });

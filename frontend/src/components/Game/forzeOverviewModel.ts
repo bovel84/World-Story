@@ -125,6 +125,22 @@ export function weaponsOf(arsenal: Partial<ArsenalResponse> | null | undefined):
       || a.label.localeCompare(b.label, 'it'));
 }
 
+export interface ForzeWeaponGroup {
+  domainLabel: string;
+  weapons: ForzeWeapon[];
+}
+
+/** Raggruppa le armi per dominio (ordine del modello), per l'intestazione mobile. */
+export function weaponGroups(weapons: readonly ForzeWeapon[]): ForzeWeaponGroup[] {
+  const groups: ForzeWeaponGroup[] = [];
+  for (const weapon of weapons) {
+    const last = groups[groups.length - 1];
+    if (last && last.domainLabel === weapon.domainLabel) last.weapons.push(weapon);
+    else groups.push({ domainLabel: weapon.domainLabel, weapons: [weapon] });
+  }
+  return groups;
+}
+
 /** Reparti di terra con posizione, uomini, prontezza e composizione. */
 export function deployedUnits(picture: OperatingPicturePayload | null | undefined): ForzeUnit[] {
   if (!picture) return [];

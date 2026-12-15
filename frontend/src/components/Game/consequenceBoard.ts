@@ -74,7 +74,19 @@ export interface EnginePreview {
   readonly summary: string;
   /** Guerra offensiva — piano che il motore eseguirà alla firma. */
   readonly warPlan?: readonly WarPlanPreview[];
+  /** Ordini di forza — costo e durata del motore Forze, gli stessi della chat. */
+  readonly forceOrder?: {
+    readonly summary: string;
+    readonly rows: readonly { label: string; before: number; after: number; unit: string }[];
+    readonly blockers: readonly string[];
+    readonly costMld: number | null;
+    readonly timing: string;
+  };
 }
+
+const itNumber = (value: number, unit: string): string => unit === 'mld'
+  ? `${value.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} mld`
+  : Math.round(value).toLocaleString('it-IT');
 
 export type PreviewStatus = 'engine-preview' | 'declared' | 'not-estimable';
 
@@ -141,7 +153,10 @@ export function buildConsequenceBoard(input: ConsequenceBoardInput): Consequence
   const signature = consequenceBoardSignature({ snapshotKey, draft });
   const stale = Boolean(preview && previewSignature && previewSignature !== signature);
   const engine = stale ? null : (preview ?? null);
-  const comparison = road ? compareRoads([road])[0] : null;
+  const force = engine?.forceOrder ?? null;
+  // Un ordine di forza ha costo e durata del motore Forze: nessuna stima
+  // dichiarata della strada (niente 47 mld / 120 giorni legacy).
+  const comparison = road && !force ? compareRoads([road])[0] : null;
 
   const direct: ConsequenceEntry[] = [];
   const predicted: ConsequenceEntry[] = [];
@@ -150,7 +165,14 @@ export function buildConsequenceBoard(input: ConsequenceBoardInput): Consequence
   const notEstimable: string[] = [];
 
   // ── Effetti diretti: il costo che il motore applica ───────────────────────
-  if (engine && engine.costs.basis !== 'none') {
+  if (force) {
+    const cost = Number(force.costMld ?? 0);
+    direct.push(entry('Costo', cost > 0 ? itNumber(cost, 'mld') : '0 — nessuna spesa', 'measured', 'neutral', true));
+    direct.push(entry('Durata', force.timing, 'measured', 'neutral', true));
+    for (const row of force.rows.filter(item => item.before !== item.after || item.label === 'Reparti')) {
+      direct.push(entry(row.label, `${itNumber(row.before, row.unit)} → ${itNumber(row.after, row.unit)}`, 'measured', 'neutral', true));
+    }
+  } else if (engine && engine.costs.basis !== 'none') {
     const basis = costBasis(engine);
     if (engine.costs.timeDays > 0) {
       direct.push(entry(
@@ -201,7 +223,7 @@ export function buildConsequenceBoard(input: ConsequenceBoardInput): Consequence
   }
 
   // ── Previsioni del motore ─────────────────────────────────────────────────
-  if (road) predicted.push(entry('Beneficio atteso', road.expectedGain, 'declared', 'positive', false));
+  if (road && !force) predicted.push(entry('Beneficio atteso', road.expectedGain, 'declared', 'positive', false));
   if (comparison) {
     predicted.push(entry('Copertura', comparison.cells.coverage.value, comparison.cells.coverage.basis, 'neutral', false));
   }
@@ -252,7 +274,7 @@ export function buildConsequenceBoard(input: ConsequenceBoardInput): Consequence
     }
   }
   uncertainties.push(entry('Effetti sociali', SOCIAL_EFFECTS_NOTE, 'unavailable', 'neutral', false));
-  for (const notice of [engine?.costs.note, ...(engine?.warnings ?? [])]) {
+  for (const notice of [force ? undefined : engine?.costs.note, ...(engine?.warnings ?? [])]) {
     if (notice) uncertainties.push(entry('Avviso del motore', notice, 'declared', 'warning', false));
   }
   if (draft.capability === 'text-order' && !engine) {
@@ -263,7 +285,7 @@ export function buildConsequenceBoard(input: ConsequenceBoardInput): Consequence
   if (draft.capability === 'unsupported') {
     notEstimable.push('Nessun comando supportato: l’atto non applicherebbe l’effetto dichiarato.');
   }
-  if (draft.capability === 'text-order') {
+  if (draft.capability === 'text-order' && !force) {
     notEstimable.push('L’effetto di un ordine in prosa dipende dall’interpretazione del motore, non da un comando dedicato.');
   }
 
