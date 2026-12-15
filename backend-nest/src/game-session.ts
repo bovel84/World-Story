@@ -130,6 +130,7 @@ import { refreshMandateStockDecisions } from './services/MandateDecisionService'
 import { normalizeName, RegionResolver, PolityResolver } from './utils/name-resolver';
 import { resolveWorldNaming, worldPolityDisplayName, type WorldPolityNaming } from './scenario/world-naming';
 import { MovementIntent, analyzeMovementOrder, parseMovementOrder } from './utils/movement-orders';
+import { extractWarTargets, planOffensive } from './core/simulation/WarOrders';
 import { buildMovementNotices } from './game/movementNotices';
 import { colorForPolity, normalizeHexColor } from './utils/color';
 import path from 'path';
@@ -3734,6 +3735,7 @@ export class GameSession {
     movedDate = this.currentDate,
   ): RegionState[] {
     if (this.isStrictGame()) return [];
+    this.executeWarOrders(actions, outcomes);
     const accepted = this.acceptedActionIds(actions, outcomes);
     const eligible = intents.filter(intent => accepted.has(intent.actionId));
     const changed = new Map<string, RegionState>();
@@ -3773,6 +3775,157 @@ export class GameSession {
   }
 
   /**
+   * Guerra offensiva — un atto firmato che dichiara guerra a uno Stato nominato
+   * è una decisione sovrana: il motore la applica senza dipendere dal racconto.
+   *  - relazione ostile nei due sensi (persistita), una sola volta;
+   *  - i reparti veri del giocatore marciano (percorso amico, costo e tempi del
+   *    trasferimento esistente) verso la provincia di confine più vicina e
+   *    ricevono l'ordine «attacco»: il fronte nasce dal contatto reale e la
+   *    battaglia/conquista restano del motore dei fronti;
+   *  - ogni impedimento (respinto, Stato non riconosciuto, nessun confine,
+   *    nessun reparto) diventa una nota italiana del turno, mai silenzio.
+   */
+  /**
+   * Lettura condivisa da anteprima (verifica di fattibilità) ed esecuzione: lo
+   * stesso testo produce gli stessi bersagli e lo stesso piano. Se l'atto nomina
+   * reparti esistenti, solo quelli partono; altrimenti tutti i reparti liberi.
+   */
+  warPlansFor(text: string): Array<{
+    name: string;
+    targetId: string | null;
+    enemyName: string | null;
+    alreadyHostile: boolean;
+    plan: ReturnType<typeof planOffensive> | null;
+  }> {
+    if (this.isStrictGame()) return [];
+    const player = this.playerPolityId;
+    const names = extractWarTargets(text);
+    if (!names.length) return [];
+    const store = this.operationalStoreFor();
+    const all = store.snapshot().units.filter(unit => String(unit.polityId) === player);
+    const folded = ' ' + normalizeName(text) + ' ';
+    const named = all.filter(unit => unit.name && folded.includes(' ' + normalizeName(unit.name) + ' '));
+    const units = (named.length ? named : all).map(unit => ({
+      id: String(unit.id), name: unit.name, polityId: String(unit.polityId), regionId: unit.regionId,
+      status: unit.status, frontId: unit.frontId, movement: unit.movement,
+    }));
+    const regions = [...this.regions.values()].map(region => ({ id: region.id, name: region.name, owner: region.owner, borders: region.borders || [] }));
+    return names.map(name => {
+      const resolved = this.buildResolvers().polities.resolve(name);
+      const targetId = resolved && !resolved.isNew && resolved.polityId !== player ? resolved.polityId : null;
+      if (!targetId) return { name, targetId: null, enemyName: null, alreadyHostile: false, plan: null };
+      return {
+        name, targetId, enemyName: this.publicPolityName(targetId),
+        alreadyHostile: this.diplomacy.matrix().get(player, targetId) === 'hostile'
+          && this.diplomacy.matrix().get(targetId, player) === 'hostile',
+        plan: planOffensive({ playerId: player, targetId, regions, units }),
+      };
+    });
+  }
+
+  /** Anteprima leggibile del piano di guerra (sola lettura, nessuna scrittura). */
+  previewWarPlan(text: string): Array<{ target: string; recognized: boolean; alreadyHostile: boolean; border: boolean;
+    staging: string[]; units: Array<{ name: string; from: string; to: string; alreadyThere: boolean }>; blocker: string | null }> {
+    const name = (id: string) => this.regions.get(id)?.name || id;
+    return this.warPlansFor(text).map(entry => ({
+      target: entry.enemyName || entry.name,
+      recognized: Boolean(entry.targetId),
+      alreadyHostile: entry.alreadyHostile,
+      border: Boolean(entry.plan && !entry.plan.blockers.includes('no_border')),
+      staging: (entry.plan?.stagingRegionIds || []).map(name),
+      units: (entry.plan?.assignments || []).map(a => ({ name: a.unitName, from: name(a.fromRegionId), to: name(a.stagingRegionId), alreadyThere: a.alreadyThere })),
+      blocker: !entry.targetId
+        ? `«${entry.name}» non è uno Stato riconosciuto sulla mappa.`
+        : entry.plan?.blockers.includes('no_border')
+          ? `Nessun confine terrestre con ${entry.enemyName}: la guerra sarà dichiarata, ma non si apre un fronte.`
+          : entry.plan?.blockers.length
+            ? 'Nessun reparto operativo libero e raggiungibile dal confine.'
+            : null,
+    }));
+  }
+
+  /**
+   * Guerra offensiva — un atto firmato che dichiara guerra a uno Stato nominato
+   * è una decisione sovrana: il motore la applica senza dipendere dal racconto.
+   *  - relazione ostile nei due sensi (persistita), una sola volta;
+   *  - i reparti veri del giocatore marciano (percorso amico, costo e tempi del
+   *    trasferimento esistente) verso la provincia di confine più vicina e
+   *    ricevono l'ordine «attacco»: il fronte nasce dal contatto reale e la
+   *    battaglia/conquista restano del motore dei fronti;
+   *  - ogni impedimento diventa una nota italiana del turno, mai silenzio.
+   */
+  private executeWarOrders(actions: PendingAction[], outcomes: ActionOutcome[]): void {
+    const player = this.playerPolityId;
+    const me = this.publicPolityName(player);
+    for (const action of actions) {
+      const entries = this.warPlansFor(action.text);
+      if (!entries.length) continue;
+      // La dichiarazione è un atto sovrano firmato: il racconto può descriverne
+      // le difficoltà, ma non può annullarla. Lo dice la nota, non il silenzio.
+      const matching = outcomes.filter(outcome => outcome.actionId ? outcome.actionId === action.id : outcome.action === action.text);
+      if (matching.some(outcome => outcome.status === 'rejected')) {
+        this.pendingNationalNotes.push('⚠️ La cronaca giudica difficile l’atto di guerra, ma la dichiarazione firmata è un atto sovrano: il motore la applica.');
+      }
+      for (const entry of entries) {
+        const target = entry.targetId;
+        if (!target || !entry.plan) {
+          if (/guerra/i.test(action.text)) this.pendingNationalNotes.push(`🚫 Atto di guerra non eseguito — «${entry.name}» non è uno Stato riconosciuto sulla mappa: indica il nome dello Stato nemico.`);
+          continue;
+        }
+        const enemy = entry.enemyName || target;
+        if (!entry.alreadyHostile) {
+          this.diplomacy.matrix().set(player, target, 'hostile');
+          this.diplomacy.matrix().set(target, player, 'hostile');
+          try {
+            relationshipRepository.upsertForGame(this.id, [
+              { from: player, to: target, newRelationship: 'hostile', reason: 'Dichiarazione di guerra firmata' },
+              { from: target, to: player, newRelationship: 'hostile', reason: 'Dichiarazione di guerra firmata' },
+            ]);
+          } catch (error) {
+            console.warn('[GameSession] Stato di guerra non salvato:', error);
+          }
+          this.pendingNationalNotes.push(`⚔️ ${me} dichiara guerra a ${enemy}: da ora i due Stati sono nemici.`);
+        }
+        const plan = entry.plan;
+        if (plan.blockers.includes('no_border')) {
+          this.pendingNationalNotes.push(`🚫 Nessuna offensiva terrestre contro ${enemy}: ${me} non ha un confine terrestre con ${enemy}, quindi non si apre un fronte. La guerra resta dichiarata.`);
+          continue;
+        }
+        if (plan.blockers.length) {
+          this.pendingNationalNotes.push(`🚫 Nessun reparto disponibile per l'offensiva contro ${enemy}: servono reparti operativi non impegnati su altri fronti e raggiungibili dal confine.`);
+          continue;
+        }
+        const ordered = new Set<string>();
+        for (const assignment of plan.assignments) {
+          const staging = this.regions.get(assignment.stagingRegionId)?.name || assignment.stagingRegionId;
+          if (assignment.alreadyThere) {
+            ordered.add(assignment.unitId);
+            this.pendingNationalNotes.push(`⚔️ «${assignment.unitName}» è già sul confine (${staging}): ordine d'attacco contro ${enemy}.`);
+            continue;
+          }
+          try {
+            const impact = this.military.unitAction({ action: 'transfer', unitId: assignment.unitId, regionId: assignment.stagingRegionId }) as { blocked?: boolean; blockedReason?: string | null; note?: string };
+            if (impact?.blocked) {
+              this.pendingNationalNotes.push(`🚫 «${assignment.unitName}» non parte verso ${staging}: ${impact.blockedReason || 'trasferimento non possibile'}.`);
+              continue;
+            }
+            ordered.add(assignment.unitId);
+            this.pendingNationalNotes.push(`⚔️ ${impact?.note || `«${assignment.unitName}» marcia verso ${staging}.`} All'arrivo attaccherà ${enemy}.`);
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            this.pendingNationalNotes.push(`🚫 «${assignment.unitName}» non parte verso ${staging}: ${message}.`);
+          }
+        }
+        if (ordered.size) {
+          const store = this.operationalStoreFor();
+          store.saveUnits(store.snapshot().units.map(unit => (ordered.has(String(unit.id))
+            ? { ...unit, order: 'attack' as const, updatedDate: this.currentDate } : unit)));
+        }
+      }
+    }
+  }
+
+  /**
    * Ordini con esito pienamente accettato. Un ID è autorevole; il testo legacy
    * è ammesso solo senza ID e solo per un ordine unico in coda. Esiti
    * contrastanti non eseguono nulla.
@@ -3798,7 +3951,10 @@ export class GameSession {
   ): string[] {
     if (this.isStrictGame()) return [];
     const regions = [...this.regions.values()];
-    const acceptedIds = this.acceptedActionIds(actions, outcomes);
+    // Un atto di guerra ha le proprie note (dichiarazione, marcia, blocchi):
+    // il parser dei movimenti non deve contraddirle con «destinazione assente».
+    const warActs = new Set(actions.filter(action => extractWarTargets(action.text).length > 0).map(action => action.id));
+    const acceptedIds = new Set([...this.acceptedActionIds(actions, outcomes)].filter(id => !warActs.has(id)));
     const persistent = intents.filter(intent => intent.persistent && acceptedIds.has(intent.actionId));
     const units = persistent.length ? this.operationalStoreFor().persistedUnits() : [];
     const notes = persistent.map(intent => {

@@ -144,6 +144,15 @@ export function respondMandateError(res: any, e: unknown): void {
   }
   respondRouteError(res, e, 'Failed to commit mandate command');
 }
+function legacyWarPlan(session: any, text: string): { warPlan?: unknown[] } {
+  try {
+    const plan = session.previewWarPlan?.(text) ?? [];
+    return plan.length ? { warPlan: plan } : {};
+  } catch (error) {
+    console.warn('[Feasibility] Piano di guerra non disponibile:', error);
+    return {};
+  }
+}
 export function respondLegacyFeasibility(res: any, session: any, text: string): void {
   const game = gameRepository.findById(session.id);
   const polity = session.getPlayer()?.polityId;
@@ -177,6 +186,8 @@ export function respondLegacyFeasibility(res: any, session: any, text: string): 
     warnings,
     summary: blockers.length ? 'Ordine bloccato dai dati canonici' : 'Ordine registrabile (modalità legacy)',
     rawAssessment: { actionId: 'legacy-preflight', status: blockers.length ? 'blocked' : 'feasible_with_conditions', blockers, warnings, alternatives: [] },
+    // Guerra offensiva — stesso piano che il motore eseguirà alla firma.
+    ...legacyWarPlan(session, text),
   });
 }
 export function respondTimeSkipResult(res: any, session: any, result: any, periodStart: string, jumpDays: number): void {
