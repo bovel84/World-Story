@@ -351,4 +351,15 @@ describe('P0 Consigliere di guerra — dalla chat al motore', () => {
       && (after.movement.pathIndex > before.pathIndex || after.movement.remainingDaysToNextHop < before.remaining);
     expect(arrived || advanced).toBe(true);
   });
+
+  it('16: «ancora richiamabili» scende esattamente di quanto richiamato', () => {
+    const session = ready();
+    const before = (session as any).military.manpowerOf(PID, 'moderno').manpower;
+    const result = military(session).recallReserves(10_000);
+    expect(result.blocked).toBe(false);
+    const after = (session as any).military.manpowerOf(PID, 'moderno').manpower;
+    expect(after.mobilizationHeadroom).toBe(before.mobilizationHeadroom - 10_000);
+    expect(after.reservePersonnel).toBe(before.reservePersonnel + 10_000);
+    expect(after.activePersonnel).toBe(before.activePersonnel);
+  });
 });

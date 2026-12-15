@@ -9,6 +9,7 @@
 import React from 'react';
 import type { ArsenalResponse, OrganizationImpactPayload, OrganizationRequest } from '../../services/api';
 import { formatNumber } from '../../utils/format';
+import { displayPlaceName } from '../../utils/displayNames';
 import type { Region } from '../../types';
 
 export interface ForzeOrganizeProps {
@@ -155,7 +156,7 @@ export function ForzeOrganize({ arsenal, regions = [], onOrganize }: ForzeOrgani
           <label className="forze-field">
             <span>Provincia</span>
             <select value={regionId} onChange={event => setCreate({ ...create, regionId: event.target.value })}>
-              {own.map(region => <option key={region.id} value={region.id}>{region.name}</option>)}
+              {own.map(region => <option key={region.id} value={region.id}>{displayPlaceName(region.name, arsenal?.polityId)}</option>)}
             </select>
           </label>
           <div className="forze-equipment">
@@ -175,7 +176,7 @@ export function ForzeOrganize({ arsenal, regions = [], onOrganize }: ForzeOrgani
               <option value="">Scegli un reparto</option>
               {units.map(item => (
                 <option key={item.id} value={item.id}>
-                  {item.name} · {formatNumber(item.personnel)} uomini · {item.regionName ?? 'senza provincia'}
+                  {item.name} · {formatNumber(item.personnel)} uomini · {item.regionName ? displayPlaceName(item.regionName, arsenal?.polityId) : 'senza provincia'}
                 </option>
               ))}
             </select>
@@ -216,7 +217,7 @@ export function ForzeOrganize({ arsenal, regions = [], onOrganize }: ForzeOrgani
                   <select value={form.target} onChange={event => setForm({ ...form, target: event.target.value })}>
                     <option value="">Scegli il reparto</option>
                     {units.filter(item => item.id !== unit.id).map(item => (
-                      <option key={item.id} value={item.id}>{item.name} · {item.regionName ?? 'senza provincia'}</option>
+                      <option key={item.id} value={item.id}>{item.name} · {item.regionName ? displayPlaceName(item.regionName, arsenal?.polityId) : 'senza provincia'}</option>
                     ))}
                   </select>
                 </label>
@@ -227,16 +228,14 @@ export function ForzeOrganize({ arsenal, regions = [], onOrganize }: ForzeOrgani
                 </div>
               )}
               <div className="forze-organize-actions">
-                {action !== 'dissolve' && (
-                  <button type="button" disabled={busy} onClick={() => { const payload = unitPayload(); if (payload) void run(payload, false); }}>Anteprima</button>
-                )}
+                <button type="button" disabled={busy} onClick={() => { const payload = unitPayload(); if (payload) void run(payload, false); }}>Anteprima</button>
                 <button
                   type="button"
                   className={action === 'dissolve' ? 'forze-danger' : 'forze-primary'}
                   disabled={busy}
                   onClick={() => { const payload = unitPayload(); if (payload) void run(payload, true); }}
                 >
-                  {action === 'dissolve' ? 'Sciogli il reparto' : 'Conferma'}
+                  {action === 'dissolve' ? 'Conferma scioglimento' : 'Conferma'}
                 </button>
               </div>
             </>
@@ -265,7 +264,7 @@ export function ForzeOrganize({ arsenal, regions = [], onOrganize }: ForzeOrgani
                   />
                   {item.name}
                 </span>
-                <small>{formatNumber(item.personnel)} uomini · {item.regionName ?? 'senza provincia'}</small>
+                <small>{formatNumber(item.personnel)} uomini · {item.regionName ? displayPlaceName(item.regionName, arsenal?.polityId) : 'senza provincia'}</small>
               </label>
             ))}
           </div>
