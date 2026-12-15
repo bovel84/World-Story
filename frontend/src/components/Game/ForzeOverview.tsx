@@ -8,6 +8,7 @@
 import React from 'react';
 import type { ArsenalResponse, ForceRecallPreview, ForceRecallResult, OrganizationRequest } from '../../services/api';
 import { formatNumber } from '../../utils/format';
+import { displayPlaceName } from '../../utils/displayNames';
 import { forzeOverview } from './forzeOverviewModel';
 import { ForzeOrganize } from './ForzeOrganize';
 import { ForzeProduction } from './ForzeProduction';
@@ -160,7 +161,7 @@ export function ForzeOverview({ arsenal, regions = [], onOrganize, onProcure, on
                       {unit.composition && <small className="forze-unit-composition">{unit.composition}</small>}
                     </th>
                     <td>{unit.army ?? '—'}</td>
-                    <td>{unit.region ?? '—'}{unit.moving ? ' · in marcia' : ''}</td>
+                    <td>{unit.region ? displayPlaceName(unit.region, arsenal?.polityId) : '—'}{unit.moving ? ' · in marcia' : ''}</td>
                     <td className="num">{formatNumber(unit.men)}</td>
                     <td className="num">{unit.readinessPct === null ? '—' : pct(unit.readinessPct)}</td>
                     <td>{unit.order ?? unit.status}</td>

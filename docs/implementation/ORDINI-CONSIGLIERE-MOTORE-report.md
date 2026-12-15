@@ -43,6 +43,9 @@ data avanzata; marcia firmata che progredisce con l'avanzamento.
 - Il richiamo è **immediato** nel modello attuale: non c'è addestramento
   scaglionato nel tempo. La schermata lo dice esplicitamente e chiarisce che il
   richiamo non aumenta gli uomini in armi finché non entrano in un reparto.
+- «Ancora richiamabili» è il tetto meno la riserva: scende esattamente degli
+  uomini richiamati e risale quando uomini passano in un reparto. Prima era
+  calcolato sui soli richiamati dichiarati e restava fermo dopo un richiamo.
 - Dopo la conferma l'arsenale e lo snapshot nazionale vengono ricaricati: i
   contatori attivi/riserva/ancora richiamabili si aggiornano subito.
 
@@ -61,6 +64,9 @@ data avanzata; marcia firmata che progredisce con l'avanzamento.
   caselle di selezione e pulsante «Fondi selezionati» dentro «Organizza forze».
 - Su mobile verticale la lista dei ministri è a una colonna, con caselle alte
   almeno 52 px e spazio sotto l'ultima riga per non finire sotto la tastiera.
+- I nomi mostrati in Forze (tabella reparti, tendine provincia, fusione) usano
+  gli stessi alias italiani; «Sciogli» ha anteprima e conferma come le altre
+  operazioni.
 
 ## File modificati
 
@@ -79,7 +85,7 @@ Test: `tests/force-commands.test.ts`, `tests/force-chat-session.test.ts`,
 
 ## Verifica
 
-- Backend: 353 file, 4309 test (dopo l'aggiornamento dello snapshot endpoint).
+- Backend: 353 file, 4310 test (dopo l'aggiornamento dello snapshot endpoint).
 - Frontend: 248 file, 2232 test (2231 passati, 1 saltato).
 - `npm run typecheck`, `npm run typecheck:tests`, `tsc -p tsconfig.json --noEmit` puliti.
 - Test di accettazione Italia 2000: anteprima e stato eseguito coincidono per

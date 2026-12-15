@@ -55,12 +55,18 @@ export function personnelOverlay(state: MilitaryPersonnelState, doctrine: Milita
   const requestedReserve = nonNegative(state.trainedReserve);
   const reservePersonnel = Math.min(requestedReserve, Math.max(0, doctrine.totalMilitaryPool - land));
   const mobilizedPersonnel = Math.min(nonNegative(state.mobilizedPersonnel), reservePersonnel);
+  // Il tetto di richiamo è una quota del bacino tenuta in **riserva**: ciò che
+  // resta richiamabile scende quando la riserva cresce (e risale se uomini
+  // passano in reparti). Senza questo, il tetto non sarebbe cumulativo.
+  const mobilizationHeadroom = Math.max(0, doctrine.mobilizationCap - reservePersonnel);
   return {
     ...doctrine,
     activePersonnel: underArms,
     reservePersonnel,
     mobilizedPersonnel,
     availableReserve: Math.max(0, reservePersonnel - mobilizedPersonnel),
+    mobilizationHeadroom,
+    overMobilized: nonNegative(state.mobilizedPersonnel) > doctrine.mobilizationCap || reservePersonnel > doctrine.mobilizationCap,
   };
 }
 
