@@ -48,7 +48,7 @@ export function MapTools({ regions, recentRegionIds, ready, hasPlayer, onLocate,
       }}>
         <span aria-hidden="true">⌕</span>
         <input ref={input} type="search" aria-label="Cerca territorio o città"
-          placeholder="Cerca luoghi, unità e cantieri…" value={query} disabled={!ready}
+          placeholder="Cerca luogo" value={query} disabled={!ready}
           aria-description="Cerca anche unità militari, mobilitazioni e cantieri per nome."
           aria-controls={open ? resultsId : undefined} autoComplete="off"
           onFocus={() => { if (query) setOpen(true); }}

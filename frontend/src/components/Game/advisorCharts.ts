@@ -20,7 +20,7 @@ import type { Region } from '../../types';
 import type { NationAccount, NationResources, HistoryPoint } from './NationDock/types';
 import type { NationalBudgetDetail } from '../../services/api';
 import { finiteOrNull } from './domainStatus';
-import { formatNumber } from '../../utils/format';
+import { formatDecimal, formatNumber } from '../../utils/format';
 
 /** I grafici che il Consulente può chiedere. Chiuso: un tipo ignoto non si rende. */
 export type ChartKind = 'territorio' | 'bilancio' | 'risorse' | 'trend';
@@ -214,7 +214,7 @@ export function trendChart(input: ChartDataInput): ChartFigure {
       series: {
         points,
         label: pick.label,
-        deltaText: flat ? 'stabile' : `${delta > 0 ? '+' : '−'}${Math.abs(delta).toFixed(pick.decimals).replace('.', ',')}`,
+        deltaText: flat ? 'stabile' : `${delta > 0 ? '+' : '−'}${formatDecimal(Math.abs(delta), pick.decimals)}`,
         tone,
       },
     };

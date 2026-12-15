@@ -13,6 +13,7 @@
 import type {
   Commitment, CrisisSnapshot, FiscalPolicyInfo, GovernmentSnapshot, PeacetimePressure, PowerAgenda,
 } from '../../services/api';
+import { formatDecimal, formatMoney, formatPercent } from '../../utils/format';
 import type { NationAccount, NationResources } from './NationDock/types';
 import { councilPresence, resentfulFactions } from './governmentDossier';
 import { pressureWindowText, splitPressuresByAttention } from './pressureWindow';
@@ -134,7 +135,7 @@ function optionalNumber(value: unknown): number | null {
 }
 
 function mld(value: number): string {
-  return `${value >= 0 ? '+' : ''}${value.toFixed(2)} mld`;
+  return formatMoney(value, { currency: 'mld', decimals: 2, sign: true });
 }
 
 /** L'etichetta del rischio non ripete la parola già presente nel titolo del motore. */
@@ -255,9 +256,9 @@ export function deriveStrategicBriefing(input: StrategicBriefingInput): Strategi
   const money = optionalNumber(input.resources?.money) ?? optionalNumber(account?.money);
   if (money !== null) {
     if (money < 0) {
-      items.push({ id: 'treasury-negative', severity: 'critical', icon: ICON.critical, label: 'Tesoreria in scoperto', detail: `Cassa ${money.toFixed(2)} mld` });
+      items.push({ id: 'treasury-negative', severity: 'critical', icon: ICON.critical, label: 'Tesoreria in scoperto', detail: `Cassa ${formatMoney(money, { currency: 'mld', decimals: 2 })}` });
     } else if (money < 0.5) {
-      items.push({ id: 'treasury-low', severity: 'warning', icon: ICON.warning, label: 'Tesoreria quasi esaurita', detail: `Cassa ${money.toFixed(2)} mld` });
+      items.push({ id: 'treasury-low', severity: 'warning', icon: ICON.warning, label: 'Tesoreria quasi esaurita', detail: `Cassa ${formatMoney(money, { currency: 'mld', decimals: 2 })}` });
     }
   }
 
@@ -271,13 +272,13 @@ export function deriveStrategicBriefing(input: StrategicBriefingInput): Strategi
       items.push({ id: 'balance-deficit', severity: balance < -2 ? 'critical' : 'warning', icon: balance < -2 ? ICON.critical : ICON.warning, label: 'Deficit mensile crescente', detail: `Saldo ${mld(balance)}` });
     }
     if (tension >= 65) {
-      items.push({ id: 'tension-high', severity: tension >= 80 ? 'critical' : 'warning', icon: tension >= 80 ? ICON.critical : ICON.warning, label: 'Tensione sociale elevata', detail: `${tension.toFixed(0)}%` });
+      items.push({ id: 'tension-high', severity: tension >= 80 ? 'critical' : 'warning', icon: tension >= 80 ? ICON.critical : ICON.warning, label: 'Tensione sociale elevata', detail: formatPercent(tension, 0) });
     }
     if (stability > 0 && stability <= 40) {
-      items.push({ id: 'stability-low', severity: stability <= 25 ? 'critical' : 'warning', icon: stability <= 25 ? ICON.critical : ICON.warning, label: 'Stabilità fragile', detail: `${stability.toFixed(0)}%` });
+      items.push({ id: 'stability-low', severity: stability <= 25 ? 'critical' : 'warning', icon: stability <= 25 ? ICON.critical : ICON.warning, label: 'Stabilità fragile', detail: formatPercent(stability, 0) });
     }
     if (debtRatio >= 45) {
-      items.push({ id: 'debt-high', severity: debtRatio >= 60 ? 'critical' : 'warning', icon: debtRatio >= 60 ? ICON.critical : ICON.warning, label: 'Debito pubblico elevato', detail: `${debtRatio.toFixed(0)}% del PIL` });
+      items.push({ id: 'debt-high', severity: debtRatio >= 60 ? 'critical' : 'warning', icon: debtRatio >= 60 ? ICON.critical : ICON.warning, label: 'Debito pubblico elevato', detail: `${formatPercent(debtRatio, 0)} del PIL` });
     }
   }
 
@@ -299,7 +300,7 @@ export function deriveStrategicBriefing(input: StrategicBriefingInput): Strategi
           severity: available < required * 0.5 ? 'critical' : 'warning',
           icon: available < required * 0.5 ? ICON.critical : ICON.warning,
           label: `Scorte di ${label} sotto la soglia`,
-          detail: `${available.toFixed(1)} su ${required.toFixed(1)} al mese`,
+          detail: `${formatDecimal(available, 1)} su ${formatDecimal(required, 1)} al mese`,
         });
       }
     }
@@ -337,7 +338,7 @@ export function deriveStrategicBriefing(input: StrategicBriefingInput): Strategi
       items.push({ id: `gov-${angriest.id}`, severity: angriest.stance === 'ostile' ? 'warning' : 'info', icon: angriest.stance === 'ostile' ? ICON.warning : ICON.info, label: `${angriest.name}: ${angriest.demand.title}`, detail: angriest.demand.detail });
     }
     if (government.cohesion >= 70) {
-      items.push({ id: 'gov-cohesion', severity: 'positive', icon: ICON.positive, label: 'Governo coeso', detail: `Coesione ${government.cohesion.toFixed(0)}%` });
+      items.push({ id: 'gov-cohesion', severity: 'positive', icon: ICON.positive, label: 'Governo coeso', detail: `Coesione ${formatPercent(government.cohesion, 0)}` });
     }
     // LW04 — chi guida l'agenda del consiglio, come presenza politica.
     const council = councilPresence(government);
@@ -350,7 +351,7 @@ export function deriveStrategicBriefing(input: StrategicBriefingInput): Strategi
   for (const process of input.ongoingProcesses ?? []) {
     const progress = num(process.progress);
     if (progress >= 75 && progress < 100) {
-      items.push({ id: `process-${process.id}`, severity: 'opportunity', icon: ICON.opportunity, label: `Progetto prossimo al completamento: ${process.title}`, detail: `${progress.toFixed(0)}%${process.expected_date ? ` · esito ${process.expected_date}` : ''}` });
+      items.push({ id: `process-${process.id}`, severity: 'opportunity', icon: ICON.opportunity, label: `Progetto prossimo al completamento: ${process.title}`, detail: `${formatPercent(progress, 0)}${process.expected_date ? ` · esito ${process.expected_date}` : ''}` });
     }
   }
 

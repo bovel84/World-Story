@@ -59,21 +59,27 @@ const equipmentInputs = (
   .slice(0, 12)
   .map(([id, quantity]) => (
     <label key={id} className="forze-equipment-field">
-      <span>{labels.get(id) ?? id}<small>max {formatNumber(Number(quantity))}</small></span>
-      <input
-        type="number"
-        min={0}
-        max={Number(quantity)}
-        value={value[id] ?? ''}
-        placeholder="0"
-        onChange={event => {
-          const next = { ...value };
-          const amount = Math.max(0, Math.min(Number(quantity), Math.floor(Number(event.target.value) || 0)));
-          if (amount > 0) next[id] = amount;
-          else delete next[id];
-          onChange(next);
-        }}
-      />
+      <span className="forze-field-head">
+        <span className="forze-field-label">{labels.get(id) ?? id}</span>
+        <small className="forze-chip">max {formatNumber(Number(quantity))}</small>
+      </span>
+      <span className="forze-number-field">
+        <input
+          type="number"
+          min={0}
+          max={Number(quantity)}
+          value={value[id] ?? ''}
+          placeholder="0"
+          onChange={event => {
+            const next = { ...value };
+            const amount = Math.max(0, Math.min(Number(quantity), Math.floor(Number(event.target.value) || 0)));
+            if (amount > 0) next[id] = amount;
+            else delete next[id];
+            onChange(next);
+          }}
+        />
+        <span className="forze-input-unit" aria-hidden="true">pz</span>
+      </span>
     </label>
   ));
 
@@ -250,21 +256,21 @@ export function ForzeOrganize({ arsenal, regions = [], onOrganize }: ForzeOrgani
           </p>
           <div className="forze-merge-list" role="group" aria-label="Reparti da fondere">
             {units.map(item => (
-              <label key={item.id} className="forze-field">
-                <span>
-                  <input
-                    type="checkbox"
-                    checked={mergeUnits.includes(item.id)}
-                    onChange={event => {
-                      setMergeUnits(current => event.target.checked
-                        ? [...current, item.id]
-                        : current.filter(id => id !== item.id));
-                      setPreview(null);
-                    }}
-                  />
-                  {item.name}
+              <label key={item.id} className="forze-field forze-merge-item">
+                <input
+                  type="checkbox"
+                  checked={mergeUnits.includes(item.id)}
+                  onChange={event => {
+                    setMergeUnits(current => event.target.checked
+                      ? [...current, item.id]
+                      : current.filter(id => id !== item.id));
+                    setPreview(null);
+                  }}
+                />
+                <span className="forze-merge-main">
+                  <b>{item.name}</b>
+                  <small>{formatNumber(item.personnel)} uomini · {item.regionName ? displayPlaceName(item.regionName, arsenal?.polityId) : 'senza provincia'}</small>
                 </span>
-                <small>{formatNumber(item.personnel)} uomini · {item.regionName ? displayPlaceName(item.regionName, arsenal?.polityId) : 'senza provincia'}</small>
               </label>
             ))}
           </div>

@@ -235,7 +235,7 @@ export const DiplomacyPanel: React.FC<DiplomacyPanelProps> = ({
               {allies.map(e => (
                 <div key={e.id} className="diplomacy-entry">
                   <span className="diplomacy-status-dot" style={{ backgroundColor: REL_COLOR.ally }} />
-                  <span className="diplomacy-code">{FLAG_EMOJI[e.id] ? `${FLAG_EMOJI[e.id]} ` : ''}{e.id}</span>
+                  {FLAG_EMOJI[e.id] && <span className="diplomacy-flag" aria-hidden="true">{FLAG_EMOJI[e.id]}</span>}
                   <span>{e.name}</span>
                   <button type="button" className="btn-negotiate"
                     disabled={!!openingChatId || gameId.startsWith('local_')}
@@ -256,7 +256,7 @@ export const DiplomacyPanel: React.FC<DiplomacyPanelProps> = ({
               {hostiles.map(e => (
                 <div key={e.id} className="diplomacy-entry">
                   <span className="diplomacy-status-dot" style={{ backgroundColor: REL_COLOR.hostile }} />
-                  <span className="diplomacy-code">{FLAG_EMOJI[e.id] ? `${FLAG_EMOJI[e.id]} ` : ''}{e.id}</span>
+                  {FLAG_EMOJI[e.id] && <span className="diplomacy-flag" aria-hidden="true">{FLAG_EMOJI[e.id]}</span>}
                   <span>{e.name}</span>
                   <button type="button" className="btn-negotiate"
                     disabled={!!openingChatId || gameId.startsWith('local_')}

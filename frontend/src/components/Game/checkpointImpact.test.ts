@@ -35,7 +35,7 @@ describe('LW02 — deriveCheckpointImpact', () => {
     );
     const byId = Object.fromEntries(impact.deltas.map(d => [d.id, d]));
     expect(byId.socialTension.tone).toBe('positive');
-    expect(byId.debtRatioPct.text).toBe('−7.0 pt');
+    expect(byId.debtRatioPct.text).toBe('−7,0 pt');
     expect(byId.debtRatioPct.tone).toBe('positive');
   });
 

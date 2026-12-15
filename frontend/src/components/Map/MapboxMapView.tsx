@@ -52,8 +52,9 @@ import { buildThematicAssetMarkers, markerAriaLabel, markerSlotOffset } from './
 import { markerObjectGlyphScale, markerZoomProfile } from './markerPresentation';
 import { buildObjectInspector, objectChangeEvidence } from './mapObjectPresentation';
 import { isMapWork } from './workPresentation';
-import { isMicrostateLabelHidden, layoutMapLabels, MAP_CONTROL_OBSTACLES, mapCityLabelBudget, mapLabelPadding, type MapLabelCandidate, type MapLabelRect } from './mapLabelLayout';
+import { isLabelFullyInsideMap, isMicrostateLabelHidden, layoutMapLabels, MAP_CONTROL_OBSTACLES, mapCityLabelBudget, mapLabelPadding, type MapLabelCandidate, type MapLabelRect } from './mapLabelLayout';
 import { displayPlaceName, displayPolityName } from '../../utils/displayNames';
+import { formatDecimal } from '../../utils/format';
 
 const EMPTY_EVENTS: FeedItem[] = [];
 
@@ -225,15 +226,15 @@ const createObjectPopupContent = (
   content.append(title);
 
   // Tipo leggibile (mai `construction_site → factory`), regione che pubblica
-  // l'oggetto, proprietario e — solo per le città — la popolazione nota.
+  // l'oggetto e — solo per le città — la popolazione nota. Il codice ISO resta
+  // nell'attributo/identità, non accanto al nome nella UI.
   const meta = document.createElement('div');
   meta.style.cssText = 'color:#b7c0c8;font-size:11px;line-height:1.45;margin-top:3px;overflow-wrap:anywhere;';
   meta.textContent = [
     inspector.typeLabel,
     inspector.plannedLabel ? `previsto: ${inspector.plannedLabel}` : '',
     inspector.regionName,
-    ownerCode,
-    obj.pop ? `${obj.pop.toFixed(1)}M ab.` : '',
+    obj.pop ? `${formatDecimal(obj.pop, 1)}M ab.` : '',
   ].filter(Boolean).join(' · ');
   content.append(meta);
 
@@ -1226,6 +1227,10 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
     const updateVisibility = () => {
       const zoom = m.getZoom();
       const canvas = m.getCanvas();
+      const mapRect = mapContainer.current?.getBoundingClientRect();
+      const mapBounds = mapRect
+        ? { left: mapRect.left, top: mapRect.top, right: mapRect.right, bottom: mapRect.bottom }
+        : null;
       // Viewport stretto (mobile): lo stesso teatro ha meno pixel, quindi lo
       // zoom numerico resta più basso e unità/opere sparirebbero. Il bias alza
       // virtualmente la soglia; i cambiamenti recenti sono forzati in vista.
@@ -1324,7 +1329,10 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
       // browser non alterna read/write per ogni etichetta.
       for (const { id, el, area, selected, hovered } of regionMeasurements) {
         const rect = el.getBoundingClientRect();
-        if (!rect.width || !rect.height) { el.style.display = 'none'; continue; }
+        if (!rect.width || !rect.height || !mapBounds || !isLabelFullyInsideMap(toLabelRect(rect), mapBounds)) {
+          el.style.display = 'none';
+          continue;
+        }
         regionEls.set(id, el);
         labelCandidates.push({
           id,
@@ -1360,7 +1368,10 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
       });
       for (const { id, el, area, selected } of countryMeasurements) {
         const rect = el.getBoundingClientRect();
-        if (!rect.width || !rect.height) { el.style.display = 'none'; continue; }
+        if (!rect.width || !rect.height || !mapBounds || !isLabelFullyInsideMap(toLabelRect(rect), mapBounds)) {
+          el.style.display = 'none';
+          continue;
+        }
         countryEls.set(id, el);
         labelCandidates.push({
           id,
@@ -1388,7 +1399,10 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
         if (!host || host.style.display === 'none') { el.style.opacity = '0'; return; }
         const r = el.getBoundingClientRect();
         const hr = host.getBoundingClientRect();
-        if (r.width === 0) { el.style.opacity = '0'; return; }
+        if (r.width === 0 || !mapBounds || !isLabelFullyInsideMap(toLabelRect(r), mapBounds)) {
+          el.style.opacity = '0';
+          return;
+        }
         const defaultTopPx = r.top - hr.top;
         const alternateTopPx = -r.height - 2;
         const id = `object:${index}`;
@@ -1414,7 +1428,6 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
       // Prova del 13/12 — i controlli sopra la mappa (ricerca, scorciatoie,
       // zoom, legenda, scala, crediti) sono ostacoli: nessuna etichetta finisce
       // sotto «Modifiche» o «Livelli e legenda». Solo le aree dipinte contano.
-      const mapRect = mapContainer.current?.getBoundingClientRect();
       document.querySelectorAll<HTMLElement>(MAP_CONTROL_OBSTACLES).forEach(el => {
         const rect = el.getBoundingClientRect();
         if (!rect.width || !rect.height || !mapRect) return;
@@ -1423,7 +1436,7 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
       });
       const obstacleRoot = mapContainer.current?.parentElement ?? mapContainer.current;
       obstacleRoot?.querySelectorAll<HTMLElement>(
-        '.military-counter-visual, .military-overflow-visual, .military-front-visual, .military-front-name, .openpax-map-asset-glyph',
+        '.openpax-map-object, .military-counter-visual, .military-overflow-visual, .military-front-visual, .military-front-name, .openpax-map-asset-glyph',
       ).forEach(el => {
         const rect = el.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
@@ -1926,20 +1939,8 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
 
       {/* I controlli nativi MapLibre, in alto a destra, sono l'unica
           navigazione della mappa: evitiamo duplicati nascosti dal feed. */}
-      {/* Attribuzione tile satellitari (richiesta dalla licenza Esri) */}
-      <div style={{
-        position: 'absolute',
-        bottom: 0,
-        right: 0,
-        zIndex: 5,
-        padding: '2px 8px',
-        background: 'rgba(10, 10, 15, 0.55)',
-        color: 'rgba(255,255,255,0.55)',
-        fontSize: '10px',
-        borderTopLeftRadius: '6px',
-        pointerEvents: 'none',
-        userSelect: 'none',
-      }}>
+      {/* Attribuzione tile satellitari (richiesta dalla licenza Esri): superficie piena, testo scuro. */}
+      <div className="map-attribution">
         Immagini © Esri, Maxar, Earthstar Geographics
       </div>
     </div>

@@ -170,17 +170,17 @@
   font: 400 17px/1.52 system-ui, sans-serif !important; white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .diplomacy-chat-wrap .chat-composer { flex: 0 0 auto; min-width: 0; border-top: 1px solid var(--dip-rule); background: #fff; }
-.diplomacy-chat-wrap .chat-turn-hint { margin: 16px 12px 2px; text-align: center; color: var(--dip-muted) !important; -webkit-text-fill-color: var(--dip-muted) !important; font: 400 13px/1.45 system-ui, sans-serif; }
+.diplomacy-chat-wrap .chat-turn-hint { margin: 6px 12px 0; text-align: center; color: var(--dip-muted) !important; -webkit-text-fill-color: var(--dip-muted) !important; font: 400 12px/1.4 system-ui, sans-serif; }
 .diplomacy-chat-wrap .chat-input-row {
   position: relative !important; inset: auto !important; display: grid !important;
-  grid-template-columns: minmax(0, 1fr) 42px; align-items: end; gap: 9px;
-  min-width: 0; margin: 0; padding: 14px 22px calc(16px + env(safe-area-inset-bottom, 0px)) !important;
+  grid-template-columns: minmax(0, 1fr) 44px; align-items: end; gap: 8px;
+  min-width: 0; margin: 0; padding: 8px 16px calc(8px + env(safe-area-inset-bottom, 0px)) !important;
   border: 0 !important; background: #fff !important;
 }
 .diplomacy-chat-wrap .chat-compose-field { position: relative; min-width: 0; }
 .diplomacy-chat-wrap .chat-input-row textarea {
   box-sizing: border-box; display: block; width: 100%; min-width: 0;
-  min-height: 64px !important; max-height: 124px; margin: 0; padding: 11px 45px 11px 13px !important;
+  min-height: 44px !important; max-height: 104px; margin: 0; padding: 9px 44px 9px 12px !important;
   resize: none; overflow-y: auto; field-sizing: content;
   border: 0 !important; border-radius: 14px !important; background: #f4f4f5 !important;
   color: var(--dip-ink) !important; -webkit-text-fill-color: var(--dip-ink) !important;
@@ -193,8 +193,8 @@
   background: transparent; color: var(--dip-ink); cursor: pointer;
 }
 .diplomacy-chat-wrap .btn-chat-send {
-  display: grid; place-items: center; width: 42px !important; height: 42px; min-width: 0;
-  min-height: 42px; margin: 0 0 9px; padding: 7px;
+  display: grid; place-items: center; width: 44px !important; height: 44px; min-width: 44px;
+  min-height: 44px; margin: 0; padding: 8px;
   border: 2px solid #9bdfbc !important; border-radius: 13px !important;
   background: #fff !important; color: #4aab7e !important; -webkit-text-fill-color: #4aab7e !important; cursor: pointer;
 }
@@ -385,4 +385,91 @@
   .diplomacy-chat-wrap .consultation-card { padding: 13px 14px 14px; }
   .diplomacy-chat-wrap .btn-consultation-confirm { flex-basis: 100%; }
   .diplomacy-chat-wrap .btn-consultation-reject { flex: 1 1 auto; }
+}
+
+
+/* Audit 15/12 — gerarchia dei pulsanti nel nuovo trattato: il primario pieno
+   resta sempre visibile nel footer, «Annulla» è un ghost. */
+.diplomacy-chat-wrap .chat-list-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #fff !important;
+  opacity: 1;
+}
+.diplomacy-chat-wrap .chat-list-footer.is-new-chat { justify-content: flex-end; }
+.diplomacy-chat-wrap .chat-list-footer .btn-new-chat {
+  width: 100%;
+  min-height: 44px;
+  margin: 0;
+  padding: 10px 14px;
+  border: 1px solid #c8cccf !important;
+  border-radius: 13px !important;
+  background: #fff !important;
+  color: #202426 !important;
+  -webkit-text-fill-color: #202426 !important;
+  font: 600 15px/1.4 system-ui, sans-serif !important;
+  text-transform: none;
+}
+.diplomacy-chat-wrap .chat-list-footer.is-new-chat .btn-new-chat.btn-ghost {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 88px;
+  border-color: transparent !important;
+  background: transparent !important;
+  color: #3c4248 !important;
+  -webkit-text-fill-color: #3c4248 !important;
+  font-weight: 600 !important;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.diplomacy-chat-wrap .chat-list-footer.is-new-chat .btn-ghost:hover:not(:disabled) {
+  background: #f1f2f3 !important;
+}
+.diplomacy-chat-wrap .chat-list-footer .btn-create-group-chat {
+  position: static;
+  bottom: auto;
+  box-sizing: border-box;
+  flex: 1 1 auto;
+  width: auto;
+  min-height: 46px;
+  margin: 0;
+  padding: 11px 14px;
+  border: 1px solid #1f4b38 !important;
+  border-radius: 13px !important;
+  background: #245c43 !important;
+  color: #fffdf7 !important;
+  -webkit-text-fill-color: #fffdf7 !important;
+  font: 700 14.5px/1.35 system-ui, sans-serif !important;
+  text-transform: none;
+  box-shadow: 0 4px 12px rgb(31 75 56 / 22%);
+  cursor: pointer;
+}
+.diplomacy-chat-wrap .chat-list-footer .btn-create-group-chat:hover:not(:disabled) {
+  background: #1c4a36 !important;
+}
+.diplomacy-chat-wrap .chat-list-footer .btn-create-group-chat:disabled {
+  opacity: 1;
+  background: #dfe6dc !important;
+  border-color: #b5c8b8 !important;
+  color: #3f5147 !important;
+  -webkit-text-fill-color: #3f5147 !important;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+.diplomacy-chat-wrap .chat-thread-title { overflow-wrap: anywhere; }
+
+@media (max-width: 767px) {
+  /* Composer compatto: una riga che cresce, non metà schermo. */
+  .diplomacy-chat-wrap .chat-turn-hint { font-size: 12px !important; }
+  .diplomacy-chat-wrap .chat-input-row textarea { min-height: 44px !important; max-height: 96px; }
+  .diplomacy-chat-wrap .chat-messages {
+    padding-bottom: calc(var(--ws-composer-h, 72px) + env(safe-area-inset-bottom, 0px) + 16px) !important;
+  }
+  .diplomacy-chat-wrap .chats-list {
+    padding-bottom: calc(var(--ws-footer-h, 64px) + 12px) !important;
+  }
+  .diplomacy-chat-wrap .chat-list-footer {
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+  }
 }

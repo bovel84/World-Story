@@ -17,8 +17,8 @@ import { WorldSelectMap } from './WorldSelectMap';
 /**
  * Etichetta di presentazione di una politia: il preset Pax porta le etichette
  * Natural Earth in inglese («Dem. Rep. Congo»), gli altri preset i nomi
- * storici già in italiano (che nessun alias tocca). Il codice resta visibile
- * accanto al nome: è l'identità che il motore usa per generare il mondo.
+ * storici già in italiano (che nessun alias tocca). Il codice ISO resta
+ * l'identità tecnica (attributi/ricerca), ma non accompagna più il nome a schermo.
  */
 export const countryDisplayName = (country: Pick<Country, 'code' | 'name'>): string =>
   displayPolityName(country.name, country.code);
@@ -213,7 +213,7 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({ template, onSe
           </strong>{' '}
           {model.nonPlayable.map(({ code, name }, index) => (
             <span key={code} data-non-playable={code}>
-              {name} ({code}){index < model.nonPlayable.length - 1 ? '; ' : ''}
+              {name}{index < model.nonPlayable.length - 1 ? '; ' : ''}
             </span>
           ))}
           {' '}il territorio resta sulla mappa, ma non è uno Stato selezionabile in questo scenario.
@@ -265,7 +265,6 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({ template, onSe
                 {recommendedCodes.has(country.code.toUpperCase()) && (
                   <span className="country-recommended" title="Nazione consigliata per questo scenario">★</span>
                 )}
-                <div className="country-code">{country.code}</div>
               </button>
             ))}
           </div>
@@ -291,7 +290,6 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({ template, onSe
               {recommendedCodes.has(country.code.toUpperCase()) && (
                 <span className="country-recommended" title="Nazione consigliata per questo scenario">★</span>
               )}
-              <div className="country-code">{country.code}</div>
             </button>
           ))}
         </div>
@@ -304,12 +302,11 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({ template, onSe
             <div className="country-dossier-color" style={{ backgroundColor: selectedCountry.color }} />
             <div>
               <div className="country-dossier-name">{countryDisplayName(selectedCountry)}</div>
-              <div className="country-dossier-code">
-                {selectedCountry.code}
-                {recommendedCodes.has(selectedCountry.code.toUpperCase()) && (
-                  <span className="country-recommended" title="Nazione consigliata per questo scenario"> ★ consigliata</span>
-                )}
-              </div>
+              {recommendedCodes.has(selectedCountry.code.toUpperCase()) && (
+                <div className="country-dossier-code">
+                  <span className="country-recommended" title="Nazione consigliata per questo scenario">★ consigliata</span>
+                </div>
+              )}
             </div>
           </div>
           <div className="country-dossier-meta">
@@ -328,7 +325,7 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({ template, onSe
       <div className="country-confirm-bar">
         <span className="country-confirm-label">
           {selectedCountry
-            ? `Selezionato: ${countryDisplayName(selectedCountry)} (${selectedCountry.code})`
+            ? `Selezionato: ${countryDisplayName(selectedCountry)}`
             : 'Scegli un paese sulla mappa o nell\'elenco'}
         </span>
         <button

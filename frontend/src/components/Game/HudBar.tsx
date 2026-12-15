@@ -25,7 +25,6 @@ import { publicNarrativeText } from '../../services/publicNarrative';
 import { impactsByTurn, type HistoryPointLike } from './checkpointImpact';
 import { DecisionImpactBlock } from './DecisionImpactBlock';
 import type { HistoryItem } from '../../stores';
-import { formatDateNumeric } from '../../utils/format';
 
 // ============================================================================
 // Tipi
@@ -158,9 +157,13 @@ export function formatDateIt(dateISO: string): string {
   return `${d.getDate()} ${MONTHS_IT[d.getMonth()]} ${d.getFullYear()}`;
 }
 
-/** Formato numerico compatto: evita che la data sparisca nella HUD mobile. */
+const MONTHS_SHORT_IT = ['gen', 'feb', 'mar', 'apr', 'mag', 'giu', 'lug', 'ago', 'set', 'ott', 'nov', 'dic'];
+
+/** Formato compatto: «13 gen 2000», abbastanza corto da non tagliarsi nella HUD mobile. */
 export function formatDateCompact(dateISO: string): string {
-  return formatDateNumeric(dateISO, NO_WORLD_DATE);
+  const d = parseISODate(dateISO);
+  if (!d) return NO_WORLD_DATE;
+  return `${d.getDate()} ${MONTHS_SHORT_IT[d.getMonth()]} ${d.getFullYear()}`;
 }
 
 // ============================================================================

@@ -10,7 +10,7 @@
  * anche il magazzino materiale quando disponibile.
  */
 
-import { formatMoney } from '../../utils/format';
+import { formatDecimal, formatMoney } from '../../utils/format';
 import type { NationAccount, NationResources } from './NationDock/types';
 
 export type ImpactTone = 'positive' | 'negative' | 'warning' | 'neutral';
@@ -92,7 +92,7 @@ function format(delta: number, spec: MetricSpec): string {
   // stessi numeri del Dossier, nessuna seconda convenzione.
   if (spec.unit === ' mld') return formatMoney(delta, { currency: 'mld', decimals, sign: true });
   const sign = delta > 0 ? '+' : delta < 0 ? '−' : '';
-  const value = Math.abs(delta).toFixed(decimals);
+  const value = formatDecimal(Math.abs(delta), decimals);
   const suffix = spec.points ? ' pt' : spec.unit ?? '';
   return `${sign}${value}${suffix}`;
 }

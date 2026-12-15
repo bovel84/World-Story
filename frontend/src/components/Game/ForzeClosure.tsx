@@ -13,7 +13,8 @@
  * Nessun calcolo nuovo: `forzeReadout` legge `objects.reconciliation` del
  * motore. Se il payload non la contiene, il componente non rende nulla.
  */
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { useIsMobile } from '../../hooks/useIsMobile';
 import type { OperatingPicturePayload } from '../../services/api';
 import { forzeReadout, type ReadoutLine } from './forzeReconciliation';
 
@@ -36,12 +37,31 @@ function LineList({ lines }: { lines: ReadoutLine[] }) {
   );
 }
 
-function ClosureCard({ title, headline, lines, children }: {
+function ClosureCard({ title, headline, lines, children, mobile, open, onToggle }: {
   title: string;
   headline: string;
   lines: ReadoutLine[];
   children?: ReactNode;
+  mobile?: boolean;
+  open?: boolean;
+  onToggle?: (nextOpen: boolean) => void;
 }) {
+  if (mobile) {
+    return (
+      <details
+        className="forze-closure-card forze-accordion"
+        open={open}
+        onToggle={event => onToggle?.(event.currentTarget.open)}
+      >
+        <summary>{title}</summary>
+        <div className="forze-accordion-body">
+          <p className="forze-closure-headline">{headline}</p>
+          <LineList lines={lines} />
+          {children}
+        </div>
+      </details>
+    );
+  }
   return (
     <article className="forze-closure-card">
       <h4>{title}</h4>
@@ -54,7 +74,17 @@ function ClosureCard({ title, headline, lines, children }: {
 
 export function ForzeClosure({ picture }: { picture?: OperatingPicturePayload | null }) {
   const readout = forzeReadout(picture);
+  const mobile = useIsMobile();
+  const [openCard, setOpenCard] = useState<string | null>(null);
   if (!readout) return null;
+  const accordion = (id: string) => mobile ? {
+    mobile: true,
+    open: openCard === id,
+    onToggle: (nextOpen: boolean) => {
+      if (nextOpen) setOpenCard(id);
+      else setOpenCard(previous => (previous === id ? null : previous));
+    },
+  } : {};
   return (
     <section className="forze-closure" aria-label="Riconciliazione delle forze">
       <header className="forze-closure-header">
@@ -67,7 +97,7 @@ export function ForzeClosure({ picture }: { picture?: OperatingPicturePayload | 
       </header>
 
       <div className="forze-closure-grid">
-        <ClosureCard title={readout.personnel.title} headline={readout.personnel.headline} lines={readout.personnel.lines}>
+        <ClosureCard {...accordion('personnel')} title={readout.personnel.title} headline={readout.personnel.headline} lines={readout.personnel.lines}>
           {readout.personnel.legacy && (
             <p className="forze-closure-note">
               Partita legacy: il motore non tiene uno stock separato di equipaggi navali.
@@ -76,22 +106,22 @@ export function ForzeClosure({ picture }: { picture?: OperatingPicturePayload | 
           )}
         </ClosureCard>
 
-        <ClosureCard title={readout.spend.title} headline={readout.spend.headline} lines={readout.spend.lines} />
+        <ClosureCard {...accordion('spend')} title={readout.spend.title} headline={readout.spend.headline} lines={readout.spend.lines} />
 
-        <ClosureCard title={readout.readiness.title} headline={readout.readiness.headline} lines={readout.readiness.lines}>
+        <ClosureCard {...accordion('readiness')} title={readout.readiness.title} headline={readout.readiness.headline} lines={readout.readiness.lines}>
           <p className="forze-closure-note">
             La prontezza osservabile pesa ogni reparto per i suoi uomini; la dottrina è la
             misura complessiva del motore. Due domande, due numeri.
           </p>
         </ClosureCard>
 
-        <ClosureCard title={readout.counts.title} headline={readout.counts.headline} lines={readout.counts.lines} />
+        <ClosureCard {...accordion('counts')} title={readout.counts.title} headline={readout.counts.headline} lines={readout.counts.lines} />
 
-        <ClosureCard title={readout.industry.title} headline={readout.industry.headline} lines={readout.industry.lines}>
+        <ClosureCard {...accordion('industry')} title={readout.industry.title} headline={readout.industry.headline} lines={readout.industry.lines}>
           <p className="forze-closure-note">{readout.industry.explanation}</p>
         </ClosureCard>
 
-        <ClosureCard title={readout.naval.title} headline={readout.naval.headline} lines={readout.naval.lines}>
+        <ClosureCard {...accordion('naval')} title={readout.naval.title} headline={readout.naval.headline} lines={readout.naval.lines}>
           <p className="forze-closure-note">
             Una linea di manutenzione è domanda di capacità del cantiere, non uno scafo: i due numeri
             restano separati anche quando il quadro ne pubblica uno solo.

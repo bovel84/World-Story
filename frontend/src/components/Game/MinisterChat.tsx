@@ -453,7 +453,7 @@ export function MinisterChat({
           }}
           placeholder={`Scrivi al ${address.label}…`}
           aria-label={`Messaggio per ${address.label}`}
-          rows={2}
+          rows={1}
           disabled={streaming}
         />
         <button type="button" onClick={() => streaming ? interrupt() : void send()} disabled={!streaming && !input.trim()}>

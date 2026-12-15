@@ -29,7 +29,7 @@ describe('N08 — nessuna data del 1951 inventata', () => {
   it('la HUD forma le date reali come prima', () => {
     // Guardia contro il falso verde: la funzione continua a funzionare.
     expect(formatDateIt('1951-01-04')).toBe('4 gennaio 1951');
-    expect(formatDateCompact('1951-01-04')).toBe('04/01/1951');
+    expect(formatDateCompact('1951-01-04')).toBe('4 gen 1951');
   });
 
   it('il fallback 1951 non esiste più nel codice del gioco', () => {

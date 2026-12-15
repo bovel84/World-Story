@@ -16,6 +16,7 @@ import type { CrisisSnapshot, GovernmentSnapshot, PowerAgenda } from '../../serv
 import type { NationResources } from './NationDock/types';
 import type { WorldFact } from './worldPresence';
 import { hasPlayerContext, isPlayerRelevantWorldFact, type PlayerRelevanceContext } from './playerRelevance';
+import { formatDecimal, formatNumber } from '../../utils/format';
 
 /** Simbolo del quadro: problema, opportunità o neutro (§26). */
 export type OpeningSymbol = 'problem' | 'opportunity' | 'neutral';
@@ -195,9 +196,9 @@ function num(value: unknown): number | null {
 
 function formatPopulation(population: number | null): string | null {
   if (population === null || population <= 0) return null;
-  if (population >= 1_000_000) return `${(population / 1_000_000).toFixed(1).replace('.', ',')} milioni`;
-  if (population >= 1_000) return `${(population / 1_000).toFixed(0)} mila`;
-  return String(population);
+  if (population >= 1_000_000) return `${formatDecimal(population / 1_000_000, 1)} milioni`;
+  if (population >= 1_000) return `${formatNumber(Math.round(population / 1_000))} mila`;
+  return formatNumber(population);
 }
 
 /** Le letture del paese (§7–§8): 4–6 righe qualitative, non un dashboard. */

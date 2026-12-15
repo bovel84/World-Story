@@ -85,3 +85,13 @@ describe('forzeOverview — i numeri in testa', () => {
     expect(forzeOverview({})).toBeNull();
   });
 });
+
+import { weaponGroups } from './forzeOverviewModel';
+
+describe('forzeOverview — gruppi armi per dominio', () => {
+  it('raggruppa le armi per dominio mantenendo l’ordine del modello', () => {
+    const groups = weaponGroups(weaponsOf(arsenal()));
+    expect(groups.map(group => group.domainLabel)).toEqual(['Terra', 'Aria', 'Missili']);
+    expect(groups[0].weapons.map(row => row.label)).toEqual(['Carri armati di 3ª generazione', 'Fucili d’assalto']);
+  });
+});

@@ -45,7 +45,7 @@ export function ForzeProduction({ arsenal, onProcure }: ForzeProductionProps) {
           La costruzione consegna alla fine dei lavori, l’importazione subito.
         </p>
       </header>
-      <div className="forze-table-wrap">
+      <div className="forze-table-wrap forze-desktop-only">
         <table className="forze-table">
           <thead>
             <tr>
@@ -86,6 +86,42 @@ export function ForzeProduction({ arsenal, onProcure }: ForzeProductionProps) {
           </tbody>
         </table>
       </div>
+      <ul className="forze-production-cards forze-mobile-only" aria-label="Catalogo produzione e importazione">
+        {catalog.map(item => {
+          const cost = Math.round((item.canBuild ? item.buildCostMln : item.buyCostMln) * 100) / 100;
+          return (
+            <li key={item.id} className="forze-production-card">
+              <span className="forze-card-kicker">{item.domain} · {item.category}</span>
+              <div className="forze-card-name">{item.name}</div>
+              <dl className="forze-production-figures">
+                <div><dt>In deposito</dt><dd>{formatNumber(arsenal?.stockpile?.[item.id] ?? 0)}</dd></div>
+                <div><dt>Costo unitario</dt><dd>{formatNumber(cost)} mln</dd></div>
+              </dl>
+              <div className="forze-production-controls">
+                <label className="forze-number-field">
+                  <span className="visually-hidden">Quantità di {item.name}</span>
+                  <input
+                    type="number"
+                    min={1}
+                    inputMode="numeric"
+                    value={quantity[item.id] ?? '1'}
+                    onChange={event => setQuantity({ ...quantity, [item.id]: event.target.value })}
+                  />
+                  <span className="forze-input-unit" aria-hidden="true">pz</span>
+                </label>
+                <div className="forze-production-actions">
+                  {item.canBuild && (
+                    <button type="button" disabled={busy !== null} onClick={() => { void run('build', item.id); }}>Produci</button>
+                  )}
+                  {item.canBuy && (
+                    <button type="button" disabled={busy !== null} onClick={() => { void run('buy', item.id); }}>Importa</button>
+                  )}
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
       {message && <p className="forze-message" role="status">{message}</p>}
     </section>
   );
