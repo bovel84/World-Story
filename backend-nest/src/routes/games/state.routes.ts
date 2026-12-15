@@ -618,12 +618,39 @@ router.post('/:id/military/units/:unitId/:action(reinforce|reequip|transfer|reas
 
 // P1 Forze — organizzazione libera: nuova divisione, rinomina, dividi, fondi,
 // sciogli, riassegna uomini/armi, organico. `dryRun` è l'anteprima PRIMA→DOPO.
+/**
+ * P1 — Arruola / Richiama dal bacino: la stessa operazione del consigliere.
+ * `dryRun` restituisce costo, tempo, tetto e delta senza scrivere.
+ */
+router.post('/:id/military/recall', (req, res) => {
+  try {
+    const men = Number(req.body?.men);
+    if (!Number.isFinite(men) || men <= 0 || Math.round(men) !== men) {
+      res.status(400).json({ error: 'Indica un numero intero di uomini da richiamare.', code: 'invalid_men' });
+      return;
+    }
+    const session = getSessionRegistry().getSessionOrThrow(req.params.id);
+    if (req.body?.dryRun === true) {
+      res.json(session.previewForceRecall(men));
+      return;
+    }
+    const result = session.recallForceReserves(men);
+    if (result.blocked) {
+      res.status(409).json({ error: result.blockedReason || 'Richiamo non applicato.', code: 'recall_blocked', ...result });
+      return;
+    }
+    res.json(result);
+  } catch (e) {
+    respondRouteError(res, e, 'Failed to recall reserves');
+  }
+});
+
 router.post('/:id/military/organization', (req, res) => {
   try {
     const session = getSessionRegistry().getSessionOrThrow(req.params.id);
     const body = req.body || {};
     const op = String(body.op || '');
-    const allowed = ['create', 'rename', 'split', 'merge', 'dissolve', 'reallocate', 'establishment'];
+    const allowed = ['create', 'rename', 'split', 'merge', 'mergeMany', 'dissolve', 'reallocate', 'establishment'];
     if (!allowed.includes(op)) {
       res.status(400).json({ error: 'operazione di organizzazione non riconosciuta' });
       return;

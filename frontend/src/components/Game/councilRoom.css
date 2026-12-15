@@ -993,3 +993,11 @@
 .government-office.council-office .order-register-receipt,
 .government-office.council-office .order-register-evidence-note { color: #536a59 !important; }
 .government-office.council-office .order-register-evidence-title { color: #284534 !important; }
+
+/* P2 — A 390 px la sedia del Ministro della Guerra resta toccabile sopra la
+   tastiera: una colonna, caselle alte e spazio sotto l'ultima riga. */
+@media (max-width: 767px), (max-width: 950px) and (max-height: 500px) {
+  .government-roster-list { grid-template-columns: 1fr; }
+  .government-roster { padding-bottom: calc(72px + env(safe-area-inset-bottom)); }
+  .government-roster .government-roster-seat { min-height: 52px; touch-action: manipulation; }
+}

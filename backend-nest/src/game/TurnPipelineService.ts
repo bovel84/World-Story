@@ -72,6 +72,8 @@ export interface TurnPipelineContext {
   canonicalizeEventReactions(...args: any[]): SimulationEvent;
   captureCheckpointData(): any;
   captureMovementIntents(actions: PendingAction[]): any[];
+  /** P0 — esegue gli atti firmati che sono ordini di forza e restituisce il resto. */
+  applySignedForceOrders?(actions: PendingAction[]): { remaining: PendingAction[] };
   outcomesByActionId(...args: any[]): any;
   advanceWorldState(...args: any[]): string[];
   applyFrontierPlacements(...args: any[]): RegionState[];
@@ -141,6 +143,11 @@ export class TurnPipelineService {
     actions: PendingAction[],
     idempotencyKey?: string,
   ): Promise<PendingAction[] | PausedBatchResult | CompletedBatchResult> {
+    // P0 — Un atto firmato che ordina forze è già stato eseguito dal motore:
+    // non entra nel run narrativo e non riceve un costo generico.
+    if (this.ctx.applySignedForceOrders) {
+      actions = this.ctx.applySignedForceOrders(actions).remaining;
+    }
     // Validate before taking a snapshot or mutating the queue.
     const activePressures = jumpDays <= 0
       ? gameRepository.listPressures(this.ctx.gameId, 'active')

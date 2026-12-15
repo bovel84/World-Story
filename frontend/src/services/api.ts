@@ -579,6 +579,7 @@ export type OrganizationRequest =
   | { op: 'rename'; unitId: string; name: string; dryRun?: boolean }
   | { op: 'split'; unitId: string; men: number; equipment?: Record<string, number>; name?: string; dryRun?: boolean }
   | { op: 'merge'; fromUnitId: string; intoUnitId: string; dryRun?: boolean }
+  | { op: 'mergeMany'; unitIds: string[]; intoUnitId: string; dryRun?: boolean }
   | { op: 'dissolve'; unitId: string; dryRun?: boolean }
   | { op: 'reallocate'; fromUnitId: string; toUnitId: string; men?: number; equipment?: Record<string, number>; dryRun?: boolean }
   | { op: 'establishment'; unitId: string; men: number; dryRun?: boolean };
@@ -594,6 +595,34 @@ export interface OrganizationImpactPayload {
   createdUnitId: string | null;
   removedUnitIds: string[];
   unit?: MilitaryUnitPayload | null;
+}
+
+/** P1 Forze — richiamo dal bacino: righe PRIMA→DOPO del motore. */
+export interface ForceRecallRow {
+  label: string;
+  before: number;
+  after: number;
+  unit?: string;
+}
+
+export interface ForceRecallPreview {
+  kind: 'recall';
+  title: string;
+  summary: string;
+  rows: ForceRecallRow[];
+  blockers: string[];
+  notes: string[];
+  costMld: number | null;
+  timeDays: number | null;
+}
+
+export interface ForceRecallResult {
+  applied: boolean;
+  blocked: boolean;
+  blockedReason: string | null;
+  rows: ForceRecallRow[];
+  notes: string[];
+  note: string;
 }
 
 /** Esito (o anteprima) di un'azione sul reparto: stessi numeri del motore. */
@@ -1907,6 +1936,13 @@ export const gameApi = {
     fetchApi(`/games/${gameId}/military/units/${encodeURIComponent(request.unitId)}/order`, {
       method: 'POST',
       body: JSON.stringify({ order: request.order, dryRun: request.dryRun === true }),
+    }),
+
+  /** P1 Forze — Arruola / Richiama: anteprima (`dryRun`) o esecuzione. */
+  recallReserves: (gameId: string, men: number, dryRun = false): Promise<ForceRecallPreview | ForceRecallResult> =>
+    fetchApi(`/games/${gameId}/military/recall`, {
+      method: 'POST',
+      body: JSON.stringify({ men, dryRun }),
     }),
 
   /** P1 Forze — organizzazione libera: `dryRun` è l'anteprima PRIMA→DOPO. */

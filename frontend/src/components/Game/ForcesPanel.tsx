@@ -40,6 +40,8 @@ export interface ForcesPanelProps {
   onOrganize?: (request: OrganizationRequest) => Promise<OrganizationImpactPayload>;
   /** Produzione/importazione dal modulo Forze, con quantità. */
   onProcure?: (mode: 'build' | 'buy', equipmentId: string, quantity: number) => Promise<void>;
+  /** P1 Forze — Arruola / Richiama dal bacino. */
+  onRecall?: (men: number, dryRun?: boolean) => Promise<import('../../services/api').ForceRecallPreview | import('../../services/api').ForceRecallResult>;
   /** Province del paese per lo schieramento delle nuove divisioni. */
   regions?: Region[];
 }
@@ -53,6 +55,7 @@ export function ForcesPanel({
   onUnitOrder,
   onOrganize,
   onProcure,
+  onRecall,
   regions = [],
 }: ForcesPanelProps) {
   const objects = arsenal?.objects ?? null;
@@ -78,7 +81,7 @@ export function ForcesPanel({
         </p>
       </header>
 
-      <ForzeOverview arsenal={arsenal} regions={regions} onOrganize={onOrganize} onProcure={onProcure} />
+      <ForzeOverview arsenal={arsenal} regions={regions} onOrganize={onOrganize} onProcure={onProcure} onRecall={onRecall} />
 
       <ForzeClosure picture={objects} />
 

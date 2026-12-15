@@ -28,6 +28,7 @@ import {
 import { addDays } from '../core/simulation/calendar';
 import { planOrganization, type OrganizationOp } from '../core/simulation/ForceOrganization';
 import type { ForceIntent, ForceOperation, ForceOrderPreview, ForceOrderRow } from '../core/simulation/ForceCommands';
+import { displayPlaceName } from '../core/simulation/DisplayAliases';
 import { movementDuration } from '../core/simulation/MilitaryMovement';
 import type { WorldStateRegion, WorldStateOptions } from '../core/simulation/WorldStateEngine';
 import {
@@ -967,11 +968,16 @@ export class MilitaryService {
       if (!army?.regionId) return null;
       return { id: String(army.regionId), name: String(army.regionName || '') };
     }
-    const needle = place.trim().toLowerCase();
-    const exact = regions.find(region => String(region.name || '').toLowerCase() === needle);
-    if (exact) return { id: String(exact.id), name: String(exact.name || '') };
-    const partial = regions.filter(region => String(region.name || '').toLowerCase().includes(needle));
-    return partial.length === 1 ? { id: String(partial[0].id), name: String(partial[0].name || '') } : null;
+    // P2 — Il dataset resta canonico (Milan/Turin), ma il Presidente scrive
+    // Milano/Torino: l'alias di presentazione vale anche in chat.
+    const canonical = (value: string) => String(displayPlaceName(value) ?? value).trim().toLowerCase();
+    const needle = canonical(place);
+    const exact = regions.find(region => canonical(String(region.name || '')) === needle);
+    if (exact) return { id: String(exact.id), name: String(displayPlaceName(exact.name) ?? exact.name ?? '') };
+    const partial = regions.filter(region => canonical(String(region.name || '')).includes(needle));
+    return partial.length === 1
+      ? { id: String(partial[0].id), name: String(displayPlaceName(partial[0].name) ?? partial[0].name ?? '') }
+      : null;
   }
 
   /** Reparto per nome (anche parziale) o id; solo reparti del giocatore. */
@@ -1058,7 +1064,8 @@ export class MilitaryService {
       const reserve = Math.round(personnel?.trainedReserve ?? manpower.reservePersonnel);
       const pool = Math.round(manpower.totalMilitaryPool);
       const untrained = Math.max(0, pool - underArms - reserve);
-      const headroom = Math.max(0, pool - underArms);
+      // Il tetto di richiamo simultaneo è un limite del motore, non dell'interfaccia.
+      const headroom = Math.max(0, Math.round(manpower.mobilizationHeadroom));
       const wanted = Math.max(0, Math.round(intent.men));
       const applied = Math.min(wanted, untrained, headroom);
       const account = this.ctx.accounts()[polityId];
@@ -1077,11 +1084,12 @@ export class MilitaryService {
           ? `Richiamo richiesto ${wanted.toLocaleString('it-IT')}: il bacino ne consente ${applied.toLocaleString('it-IT')}.`
           : `Richiamo di ${applied.toLocaleString('it-IT')} uomini dal bacino in riserva.`,
         rows: [
+          { label: 'Uomini in armi', before: underArms, after: underArms, unit: 'numero' },
           { label: 'Riserva addestrata', before: reserve, after: reserve + applied, unit: 'numero' },
           { label: 'Bacino non addestrato', before: untrained, after: untrained - applied, unit: 'numero' },
           { label: 'Costo del richiamo', before: 0, after: cost, unit: 'mld' },
         ],
-        notes: ['Un mese di spesa di difesa per uomo in armi: il costo è calcolato sui conti del paese, non inventato.', applied < wanted ? 'La correzione richiama esattamente quanto resta nel bacino.' : 'Nessun reparto nuovo: la riserva cresce e il bacino scende.'],
+        notes: ['Un mese di spesa di difesa per uomo in armi: il costo è calcolato sui conti del paese, non inventato.', 'Il richiamo non mette uomini in armi: li rende disponibili in riserva. Entrano nei reparti con «Organizza forze» o con un rinforzo.', applied < wanted ? 'La correzione richiama esattamente quanto resta nel bacino.' : 'Nessun reparto nuovo: la riserva cresce e il bacino scende.'],
         suggested: applied < wanted ? operations : null,
       });
     }
@@ -1282,7 +1290,10 @@ export class MilitaryService {
   /** Testo italiano dell'ordine confermato: è ciò che il Presidente firma. */
   forceOperationsText(operations: ForceOperation[]): string {
     const label = (id: string) => equipmentById(id)?.name || id;
-    const regionName = (id: string) => (this.ctx.playerRegions?.() || []).find(region => String(region.id) === String(id))?.name || id;
+    const regionName = (id: string) => {
+      const raw = (this.ctx.playerRegions?.() || []).find(region => String(region.id) === String(id))?.name;
+      return displayPlaceName(raw) ?? raw ?? id;
+    };
     const unitName = (id: string) => this.forceUnit(id)?.name || id;
     const lines: string[] = [];
     for (const operation of operations) {
@@ -1405,10 +1416,11 @@ export class MilitaryService {
     const reserve = Math.round(personnel?.trainedReserve ?? manpower.reservePersonnel);
     const pool = Math.round(manpower.totalMilitaryPool);
     const untrained = Math.max(0, pool - underArms - reserve);
-    const headroom = Math.max(0, pool - underArms);
+    const headroom = Math.max(0, Math.round(manpower.mobilizationHeadroom));
     const wanted = Math.max(0, Math.round(men));
     const applied = Math.min(wanted, untrained, headroom);
     const rows: ForceOrderRow[] = [
+      { label: 'Uomini in armi', before: underArms, after: underArms, unit: 'numero' },
       { label: 'Riserva addestrata', before: reserve, after: reserve + applied, unit: 'numero' },
       { label: 'Bacino non addestrato', before: untrained, after: untrained - applied, unit: 'numero' },
     ];
@@ -1449,10 +1461,11 @@ export class MilitaryService {
       throw error;
     }
     rows.push({ label: 'Costo del richiamo', before: 0, after: cost, unit: 'mld' });
+    const adjusted = applied < wanted ? ` Il bacino ne consente ${applied.toLocaleString('it-IT')}: richiesti ${wanted.toLocaleString('it-IT')}.` : '';
     return {
       applied: true, blocked: false, blockedReason: null, rows,
-      notes: [`Richiamati ${applied.toLocaleString('it-IT')} uomini: riserva ${reserve.toLocaleString('it-IT')} → ${(reserve + applied).toLocaleString('it-IT')}.`, 'Un mese di spesa di difesa per uomo in armi; nessun reparto creato.'],
-      note: `Richiamati ${applied.toLocaleString('it-IT')} uomini dal bacino in riserva.`,
+      notes: [`Richiamati ${applied.toLocaleString('it-IT')} uomini: riserva ${reserve.toLocaleString('it-IT')} → ${(reserve + applied).toLocaleString('it-IT')}.${adjusted}`, 'Un mese di spesa di difesa per uomo in armi; nessun reparto creato.', 'Gli uomini in armi restano invariati finché non entrano in un reparto.'],
+      note: `Richiamati ${applied.toLocaleString('it-IT')} uomini dal bacino in riserva.${adjusted}`,
     };
   }
 

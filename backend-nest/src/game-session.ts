@@ -2606,6 +2606,7 @@ export class GameSession {
       canonicalizeEventReactions: (...args: any[]) => (this.canonicalizeEventReactions as any)(...args),
       captureCheckpointData: () => this.captureCheckpointData(),
       captureMovementIntents: actions => this.captureMovementIntents(actions),
+      applySignedForceOrders: actions => this.applySignedForceOrders(actions),
       outcomesByActionId: (...args: any[]) => (this.outcomesByActionId as any)(...args),
       advanceWorldState: (...args: any[]) => (this.advanceWorldState as any)(...args),
       applyFrontierPlacements: (...args: any[]) => (this.applyFrontierPlacements as any)(...args),
@@ -5378,6 +5379,15 @@ export class GameSession {
     return lines.join('\n\n');
   }
 
+  /** P1 — Richiamo dal bacino: anteprima (dry) ed esecuzione, stessa funzione della chat. */
+  previewForceRecall(men: number): ForceOrderPreview {
+    return this.military.previewForceIntent({ kind: 'recall', men });
+  }
+
+  recallForceReserves(men: number) {
+    return this.military.recallReserves(men);
+  }
+
   /** Esegue le operazioni confermate dalla chat: stessa transazione del motore. */
   executeForceOperations(operations: ForceOperation[]) {
     const result = this.military.executeForceOperations(operations);
@@ -5696,13 +5706,18 @@ export class GameSession {
       }
       const result = this.military.executeForceOperations(preview.operations);
       this.orders.removePendingAction(action.id);
+      // La ricevuta è il diff letto dal motore, non la promessa dell'anteprima.
+      const diff = result.rows.slice(0, 5)
+        .map(row => `${row.label} ${Math.round(row.before).toLocaleString('it-IT')} → ${Math.round(row.after).toLocaleString('it-IT')}`)
+        .join(' · ');
       if (result.blocked) {
-        notes.push(`⚠️ Ordine parzialmente eseguito — «${action.text}»: ${result.blockedReason || 'operazione interrotta.'}${result.receipts.length > 0 ? ` Già applicato: ${result.receipts.join(' ')}` : ''}`);
+        notes.push(`⚠️ Ordine parzialmente eseguito — «${action.text}»: ${result.blockedReason || 'operazione interrotta.'}${result.receipts.length > 0 ? ` Già applicato: ${result.receipts.join(' ')}` : ''}${diff ? ` Verifica: ${diff}.` : ''}`);
       } else {
-        notes.push(`⚑ Ordine eseguito — ${result.receipts.filter(Boolean).join(' ')}`);
+        notes.push(`⚑ Ordine eseguito — ${result.receipts.filter(Boolean).join(' ')}${diff ? ` Verifica: ${diff}.` : ''}`);
       }
       if (result.focusUnitId) this.ministerForceFocus.set('guerra', result.focusUnitId);
     }
+    if (notes.length > 0) this.pendingNationalNotes.push(...notes);
     return { remaining, notes };
   }
 
@@ -5712,9 +5727,7 @@ export class GameSession {
     actions: PendingAction[],
     idempotencyKey?: string,
   ): Promise<PendingAction[] | PausedBatchResult | CompletedBatchResult> {
-    const applied = this.applySignedForceOrders(actions);
-    if (applied.notes.length > 0) this.pendingNationalNotes.push(...applied.notes);
-    return this.turnPipeline.processActionBatchUnlocked(jumpDays, applied.remaining, idempotencyKey);
+    return this.turnPipeline.processActionBatchUnlocked(jumpDays, actions, idempotencyKey);
   }
 
   async advanceDate(jumpDays: number = 30): Promise<{ newDate: string; newTurn: number }> {

@@ -6,11 +6,12 @@
  * («Organizza forze», «Produci / Importa»).
  */
 import React from 'react';
-import type { ArsenalResponse, OrganizationRequest } from '../../services/api';
+import type { ArsenalResponse, ForceRecallPreview, ForceRecallResult, OrganizationRequest } from '../../services/api';
 import { formatNumber } from '../../utils/format';
 import { forzeOverview } from './forzeOverviewModel';
 import { ForzeOrganize } from './ForzeOrganize';
 import { ForzeProduction } from './ForzeProduction';
+import { ForzeRecall } from './ForzeRecall';
 import type { Region } from '../../types';
 
 export interface ForzeOverviewProps {
@@ -18,13 +19,14 @@ export interface ForzeOverviewProps {
   regions?: Region[];
   onOrganize?: (request: OrganizationRequest) => Promise<import('../../services/api').OrganizationImpactPayload>;
   onProcure?: (mode: 'build' | 'buy', equipmentId: string, quantity: number) => Promise<void>;
+  onRecall?: (men: number, dryRun?: boolean) => Promise<ForceRecallPreview | ForceRecallResult>;
 }
 
 const pct = (value: number) => `${formatNumber(Math.round(value * 10) / 10)}%`;
 
-export function ForzeOverview({ arsenal, regions = [], onOrganize, onProcure }: ForzeOverviewProps) {
+export function ForzeOverview({ arsenal, regions = [], onOrganize, onProcure, onRecall }: ForzeOverviewProps) {
   const view = React.useMemo(() => forzeOverview(arsenal), [arsenal]);
-  const [panel, setPanel] = React.useState<'organize' | 'production' | null>(null);
+  const [panel, setPanel] = React.useState<'organize' | 'production' | 'recall' | null>(null);
   if (!view) return null;
 
   const { manpower, weapons, deployed, readiness } = view;
@@ -46,6 +48,9 @@ export function ForzeOverview({ arsenal, regions = [], onOrganize, onProcure }: 
           </button>
           <button type="button" className="forze-secondary" onClick={() => setPanel(panel === 'production' ? null : 'production')} disabled={!onProcure}>
             Produci / Importa
+          </button>
+          <button type="button" className="forze-secondary" onClick={() => setPanel(panel === 'recall' ? null : 'recall')} disabled={!onRecall}>
+            Arruola / Richiama
           </button>
         </div>
       </header>
@@ -184,6 +189,9 @@ export function ForzeOverview({ arsenal, regions = [], onOrganize, onProcure }: 
       )}
       {panel === 'production' && onProcure && (
         <ForzeProduction arsenal={arsenal} onProcure={onProcure} />
+      )}
+      {panel === 'recall' && onRecall && (
+        <ForzeRecall arsenal={arsenal} onRecall={onRecall} />
       )}
     </section>
   );
