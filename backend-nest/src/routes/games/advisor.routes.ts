@@ -48,6 +48,7 @@ import {
   composeMeetingNarrativeMessage, normalizeMinisterMeetingBrief, stripNarrativeDirectives,
 } from '../../core/government/MeetingNarrative';
 import { governmentReplyText, MinisterReplyUnusableError } from '../../core/government/MinisterReplyText';
+import { isCouncilProposalRequest, stripCouncilProposalSpeech } from '../../core/government/CouncilRequestedProposal';
 
 /**
  * WS-MINISTER-UX-05 — Persiste la memoria che il client invia con la richiesta,
@@ -292,14 +293,20 @@ router.post('/:id/government/minister/:seat', async (req, res) => {
   try {
     if (controller.signal.aborted) return;
     const session = getSessionRegistry().getSessionOrThrow(gameId);
+    const knownSeat = seat as CabinetSeat;
+    const request = CABINET_SEATS.includes(knownSeat) && isCouncilProposalRequest(message)
+      ? session.prepareCouncilProposalRequest(knownSeat) : null;
     const reply = await withMinisterDialogueRequest(gameId, seat, req.body?.currentDecision, () => {
       persistMinisterMemory(session, gameId, seat, req.body?.memory);
-      return session.getMinisterReply(seat, message, history, controller.signal);
+      return session.getMinisterReply(seat, message + (request?.prompt ?? ''), history, controller.signal);
     }, req.body?.council, verifiedMinisterSource(session, req.body));
     const publicReply = governmentReplyText(reply.reply);
     if (publicReply === null) throw new MinisterReplyUnusableError(seat);
-    persistJevConversation(session, gameId, seat, message, publicReply);
-    if (!controller.signal.aborted && !res.destroyed) res.json({ ...reply, reply: publicReply });
+    if (controller.signal.aborted || res.destroyed) return;
+    const result = request ? session.recordCouncilProposalSpeech(knownSeat, request, publicReply, controller.signal, reply.forceOrder)
+      : { reply: stripCouncilProposalSpeech(publicReply) };
+    persistJevConversation(session, gameId, seat, message, result.reply);
+    res.json({ ...reply, ...result });
   } catch (e: any) {
     if (!controller.signal.aborted && !res.destroyed) {
       if (e instanceof InvalidCouncilIssueError) res.status(400).json({ error: e.message, code: 'invalid_council_issue' });
@@ -455,19 +462,31 @@ router.post('/:id/government/minister/:seat/stream', async (req, res) => {
     // risposta deterministica del motore: niente stream narrativo che possa
     // contraddire i numeri, niente direttive di spesa generiche.
     const forceTurn = seat === 'guerra' && (isForceStateQuestion(message) || parseForceIntent(message) !== null || looksLikeForceOrder(message));
+    const knownSeat = seat as CabinetSeat;
+    const request = CABINET_SEATS.includes(knownSeat) && isCouncilProposalRequest(message)
+      ? session.prepareCouncilProposalRequest(knownSeat) : null;
+    const prompt = message + (request?.prompt ?? '');
+    let forceOrder: Awaited<ReturnType<typeof session.getMinisterReply>>['forceOrder'];
     const reply: string = await withMinisterDialogueRequest(gameId, seat, req.body?.currentDecision, async () => {
       persistMinisterMemory(session, gameId, seat, req.body?.memory);
-      if (forceTurn) return (await session.getMinisterReply(seat, message, history, controller.signal)).reply;
+      if (forceTurn) {
+        const result = await session.getMinisterReply(seat, message, history, controller.signal);
+        forceOrder = result.forceOrder;
+        return result.reply;
+      }
       return typeof streamFn === 'function'
-        ? await streamFn.call(session, seat, message, history, onToken, controller.signal)
-        : serializeCouncilIssues(await session.getMinisterReply(seat, message, history, controller.signal));
+        ? await streamFn.call(session, seat, prompt, history, onToken, controller.signal)
+        : serializeCouncilIssues(await session.getMinisterReply(seat, prompt, history, controller.signal));
     }, req.body?.council, verifiedMinisterSource(session, req.body));
     if (controller.signal.aborted || res.destroyed) return;
     const publicReply = governmentReplyText(reply);
     if (publicReply === null) throw new MinisterReplyUnusableError(seat);
     const validated = /```council_issue\b/i.test(publicReply) ? serializeCouncilIssues(parseCouncilIssues(session.getVerifiedWorldSnapshot(), publicReply, 'minister')) : publicReply;
-    if (validated) res.write(validated);
-    persistJevConversation(session, gameId, seat, message, publicReply);
+    const result = request ? session.recordCouncilProposalSpeech(knownSeat, request, validated, controller.signal, forceOrder)
+      : { reply: stripCouncilProposalSpeech(validated) };
+    if ('proposalId' in result && result.proposalId) res.setHeader('X-World-Story-Proposal-Id', result.proposalId);
+    if (result.reply) res.write(result.reply);
+    persistJevConversation(session, gameId, seat, message, result.reply);
     res.end();
   } catch (e: any) {
     if (controller.signal.aborted || res.destroyed) return;

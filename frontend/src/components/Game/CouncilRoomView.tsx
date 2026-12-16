@@ -40,8 +40,8 @@ export interface CouncilRoomViewProps {
   onConclude: () => void;
   onSheetChange: (open: boolean) => void;
   board: ReactNode;
-  /** L'apertura canonica della sedia (per il Tesoro: la misura misurata). */
   opening?: ReactNode;
+  proposalsTitle?: string;
   draftPrepared: boolean;
   notice?: string;
   error?: string;
@@ -60,7 +60,7 @@ function prefersReducedMotion(): boolean {
 }
 
 export function CouncilRoomView({ room, evidenceIndex, onFocusEvidence, nationalName, currentDate, isMobile, busy, speaking, streamText, input, target,
-  onInput, onTarget, onSend, onInterrupt, onConvene, onOpenIssue, onBack, onClose, onConclude, onSheetChange, board, opening, draftPrepared, notice, error, failure, onRetry, visualSnapshot, onFocusMap }: CouncilRoomViewProps) {
+  onInput, onTarget, onSend, onInterrupt, onConvene, onOpenIssue, onBack, onClose, onConclude, onSheetChange, board, opening, proposalsTitle, draftPrepared, notice, error, failure, onRetry, visualSnapshot, onFocusMap }: CouncilRoomViewProps) {
   const [boardOpen, setBoardOpen] = useState(false);
   const [conveneOpen, setConveneOpen] = useState(false);
   const [unread, setUnread] = useState(false);
@@ -145,6 +145,7 @@ export function CouncilRoomView({ room, evidenceIndex, onFocusEvidence, national
             if (followRef.current) setUnread(false);
           }}>
             {opening}
+            {proposalsTitle && <p className="council-room-registry-link" role="status">{proposalsTitle}</p>}
             {room.messages.map(message => message.kind === 'event' ? (
               <p key={message.id} className="council-room-event">{message.content}</p>
             ) : (

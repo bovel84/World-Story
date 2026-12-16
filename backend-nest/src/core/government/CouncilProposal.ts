@@ -25,6 +25,7 @@
  *    mandato; un id fuori scope non esiste, non viene «corretto».
  */
 import { CABINET_SEATS, type CabinetSeat } from './Cabinet';
+import type { CouncilProposalReview } from './CouncilProposalReview';
 
 /** Il titolo della scheda: otto parole sono già un titolo lungo. */
 export const COUNCIL_PROPOSAL_TITLE_MAX_WORDS = 8;
@@ -101,6 +102,7 @@ export interface CouncilProposal {
   readonly changedDate: string;
   /** L'ordine canonico creato dalla firma esplicita; `null` finché non si firma. */
   readonly actionId: string | null;
+  readonly review?: CouncilProposalReview;
 }
 
 export interface CouncilProposalCreateInput {
@@ -108,6 +110,7 @@ export interface CouncilProposalCreateInput {
   readonly anchor: CouncilProposalAnchor;
   readonly intentKey: string;
   readonly content: CouncilProposalContent;
+  readonly review?: CouncilProposalReview;
   /** Attore server-side; default: la sedia che propone. */
   readonly actor?: string;
 }
@@ -163,6 +166,7 @@ export type CouncilProposalErrorCode =
   | 'stale_version'
   | 'stale_anchor'
   | 'invalid_transition'
+  | 'review_required'
   | 'already_signed'
   | 'duplicate_action'
   | 'content_not_allowed'

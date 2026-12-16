@@ -42,7 +42,7 @@ import type { PendingAction } from './OrderExecutionService';
 import type { TurnResultRecord } from './TimelineService';
 import type { SaveData, PausedRunState, PlayerInfo, RegionState, ActionRecord } from '../game-session';
 import { countryInitialProfiles } from '../repositories/country-initial-profile.repository';
-import { councilProposalRepository } from '../repositories/council-proposal.repository';
+import { restoreCouncilProposalSnapshot } from '../repositories/council-proposal-snapshot';
 import { countryProfileRegions, validateCountryInitialProfile } from '../core/simulation/CountryInitialProfile';
 import { openingMacroPolicy, openingPolicyForScenario } from '../core/simulation/OpeningMacroPolicy';
 import { openingIdentityWitness } from '../scenario/world-naming';
@@ -412,14 +412,6 @@ export class GamePersistenceService {
         // vengono archiviate (mai ripubblicate) nella stessa transazione.
         gameRepository.archivePendingOutbox(gameId);
 
-        // Task 2 — Il registro delle proposte è scope di ramo: dopo un
-        // ripristino nello stesso ramo l'ID vecchio non è più un bersaglio
-        // valido. Le righe restano nel database, archiviate; un nuovo ramo ha
-        // un altro `branchId` e nasce vuoto. Nessuna proposta può rivivere né
-        // essere firmata dal futuro abbandonato. Se questa scrittura fallisce,
-        // l'intera transazione (stato incluso) torna indietro.
-        councilProposalRepository.archiveScope(gameId, restoreSourceBranchId);
-
         // P1 Task C2a — il futuro economico abbandonato non può più eseguire un
         // pagamento: gli atti pendenti del ramo lasciato diventano terminali.
         // Non tocca cassa o materiali, solo lo stato dell'effetto. In strict la
@@ -439,6 +431,11 @@ export class GamePersistenceService {
           });
         }
         const restoredBranchId = gameRepository.getHeadBranch(gameId) || gameRepository.ensureMainBranch(gameId);
+        restoreCouncilProposalSnapshot(saveData.councilProposals, {
+          gameId, fromBranchId: restoreSourceBranchId, branchId: restoredBranchId,
+          worldRevision: gameRepository.getWorldRevision(gameId),
+          turn: next.currentTurn, date: next.currentDate,
+        });
         const economicsRestored = restoreEconomicSnapshot(
           gameId,
           restoredBranchId,

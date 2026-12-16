@@ -133,6 +133,45 @@ afterAll(() => {
   for (const suffix of ['', '-wal', '-shm']) fs.rmSync(databasePath + suffix, { force: true });
 });
 
+describe('Consiglio — elenco aperto e rewind contestuale', () => {
+  it('non perde una proposta aperta dietro righe terminali più recenti', () => {
+    const open = repository.create({ scope: scope(), anchor: anchor(), intentKey: 'aperta', content: content() }).proposal;
+    for (let i = 1; i <= 24; i++) {
+      const now = anchor({ turn: i + 1 });
+      const { proposal } = repository.create({ scope: scope(), anchor: now, intentKey: `chiusa ${i}`, content: content() });
+      repository.decide({ scope: scope(), id: proposal.id, version: 1, anchor: now, decision: 'reject' });
+    }
+    expect(repository.listOpenByBranch(gameId, branchId).map(p => p.id)).toEqual([open.id]);
+  });
+
+  it('il rewind riporta la revisione salvata senza riattivare il futuro e senza duplicare la firma', async () => {
+    const { captureCouncilProposalSnapshot, restoreCouncilProposalSnapshot } =
+      await import('../src/repositories/council-proposal-snapshot');
+    const { proposal } = repository.create({ scope: scope(), anchor: anchor(), intentKey: 'aperta', content: content() });
+    const checkpoint = captureCouncilProposalSnapshot(gameId, branchId);
+    const approved = repository.decide({ scope: scope(), id: proposal.id, version: 1, anchor: anchor(), decision: 'approve' });
+    const signed = repository.sign({ scope: scope(), id: proposal.id, version: approved.version, anchor: anchor() }, enqueue);
+    restoreCouncilProposalSnapshot(checkpoint, { gameId, fromBranchId: branchId, branchId, worldRevision: 20, turn: 4, date: '2000-04-10' });
+    const restored = repository.listOpenByBranch(gameId, branchId);
+    expect(restored).toHaveLength(1);
+    expect(restored[0]).toMatchObject({ status: 'proposed', version: 1, content: proposal.content, anchor: { worldRevision: 20, turn: 4, date: '2000-04-10' }, actionId: null });
+    expect(restored[0].id).not.toBe(proposal.id);
+    expect(repository.findById(scope(), proposal.id)).toBeNull();
+    expect(repository.findSignedByActionId(gameId, signed.actionId)?.id).toBe(proposal.id);
+    const recaptured = captureCouncilProposalSnapshot(gameId, branchId);
+    expect(recaptured.rows.map(({ turn: _t, date: _d, ...rest }) => rest))
+      .toEqual(checkpoint.rows.map(({ turn: _t, date: _d, ...rest }) => rest));
+
+    const child = 'test-branch';
+    restoreCouncilProposalSnapshot(checkpoint, { gameId, fromBranchId: branchId, branchId: child, worldRevision: 30, turn: 5, date: '2000-05-10' });
+    expect(repository.listOpenByBranch(gameId, branchId)).toEqual([]);
+    expect(repository.listOpenByBranch(gameId, child)).toHaveLength(1);
+    const childRows = captureCouncilProposalSnapshot(gameId, child).rows;
+    expect(childRows.map(({ turn: _t, date: _d, ...rest }) => rest))
+      .toEqual(checkpoint.rows.map(({ turn: _t, date: _d, ...rest }) => rest));
+  });
+});
+
 describe('Consiglio — vincoli lessicali puri', () => {
   it('normalizza spazi e righe: i sei campi restano su una sola riga', () => {
     const normalized = normalizeCouncilProposalContent({

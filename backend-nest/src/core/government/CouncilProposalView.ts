@@ -123,6 +123,7 @@ export interface CouncilProposalView {
   readonly intentKey: string;
   readonly content: CouncilProposalContent;
   readonly status: CouncilProposalStatus;
+  readonly review?: CouncilProposal['review'];
   readonly version: number;
   readonly anchor: CouncilProposalAnchor;
   readonly createdBy: string;
@@ -219,6 +220,7 @@ export function projectCouncilProposal(
     intentKey: proposal.intentKey,
     content: proposal.content,
     status: proposal.status,
+    ...(proposal.review ? { review: proposal.review } : {}),
     version: proposal.version,
     anchor: proposal.anchor,
     createdBy: proposal.createdBy,

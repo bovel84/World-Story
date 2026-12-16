@@ -408,7 +408,7 @@ export class OrderExecutionService {
       // rifiuto terminale (`skipped`) l'ordine non torna a pagare la stima
       // generica, e dopo un'applicazione (`applied`) non paga due volte.
       if (this.isTreasuryActAction(actionId)) continue;
-      const estimate = this.estimateOrderCost(text);
+      const estimate = this.signedCouncilCost(actionId, text) ?? this.estimateOrderCost(text);
       const stock = this.ctx.resourceStock(polityId);
       // Il tetto del debito non si sfonda: si paga quanto cassa + credito coprono.
       const { charge, shortfall } = affordableCharge(estimate.amountMld, stock.money, creditHeadroom(stock, account));
@@ -447,6 +447,13 @@ export class OrderExecutionService {
     return { lines, unfunded, entries };
   }
 
+  /** La stima firmata è immutabile; disponibilità e pagamento rimangono del motore. */
+  private signedCouncilCost(actionId: string, text: string): OrderCostEstimate | null {
+    if (!actionId) return null;
+    const signed = councilProposalRepository.findSignedByActionId(this.ctx.gameId, actionId);
+    return signed?.content.action === text ? signed.review?.quote?.legacyCost ?? null : null;
+  }
+
   /**
    * Ordini che cassa e credito non possono coprire: al narratore arrivano
    * come vincoli già decisi, con l'esito atteso («voided» o «partial»).
@@ -467,7 +474,7 @@ export class OrderExecutionService {
       // P1 C2b — né l'atto tipizzato del Tesoro: il suo importo è già firmato
       // e verificato, non è finanziabile «in parte» da una stima generica.
       if (this.isVerifiedTesoroTreasuryAct(action.id, action.text)) continue;
-      const estimate = estimateOrderCost(action.text, account);
+      const estimate = this.signedCouncilCost(action.id, action.text) ?? estimateOrderCost(action.text, account);
       if (estimate.amountMld <= 0) continue;
       const { charge, shortfall } = affordableCharge(estimate.amountMld, stock.money, headroom);
       if (charge <= 0) {

@@ -234,6 +234,7 @@ class SessionRegistry {
     // qui non annulla la creazione (la sessione è viva) ma non è silenzioso.
     const persistInitialAutosave = () => {
       try {
+        session.refreshCouncilAtStablePoint();
         session.autoSave();
       } catch (error) {
         console.error(`[SessionRegistry] Autosave iniziale fallito build=${backendBuildId()} per ${gameId}:`, error);

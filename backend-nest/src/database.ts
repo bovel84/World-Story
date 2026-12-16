@@ -1306,6 +1306,9 @@ export function initDatabase() {
       FOREIGN KEY (game_id) REFERENCES games(id) ON DELETE CASCADE
     )
   `);
+  try { db.exec('ALTER TABLE council_proposals ADD COLUMN review_json TEXT'); } catch (e: any) {
+    if (!e.message.includes('duplicate column')) throw e;
+  }
   // Dedup semantica dello scope, solo tra le righe attive. Dopo un archivio lo
   // stesso intento può rinascere con un ID nuovo; il vecchio ID resta archiviato
   // e invisibile. `branch_id` usa `''` come chiave privata del ramo legacy (null

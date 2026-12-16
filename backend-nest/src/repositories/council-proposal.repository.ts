@@ -64,6 +64,7 @@ import {
   type CouncilProposalStatus,
 } from '../core/government/CouncilProposal';
 import type { CabinetSeat } from '../core/government/Cabinet';
+import { councilProposalReviewSchema, type CouncilProposalReview } from '../core/government/CouncilProposalReview';
 
 /** Il ramo legacy usa una chiave privata nella PK: `null` resta un valore pubblico. */
 function branchOf(branchId: string | null | undefined): string {
@@ -78,6 +79,7 @@ interface ProposalRow {
   mandate: string;
   intent_key: string;
   content_json: string;
+  review_json: string | null;
   status: string;
   version: number;
   anchor_turn: number;
@@ -129,6 +131,7 @@ function rowToProposal(row: ProposalRow): CouncilProposal {
     changedBy: row.changed_by,
     changedDate: row.changed_date,
     actionId: row.action_id ?? null,
+    ...(row.review_json ? { review: councilProposalReviewSchema.parse(JSON.parse(row.review_json)) } : {}),
   };
 }
 
@@ -166,11 +169,11 @@ function requireActive(row: ProposalRow): void {
 function insertStatement() {
   return db.prepare(`
     INSERT INTO council_proposals
-      (id, game_id, branch_id, seat, mandate, intent_key, content_json, status, version,
+      (id, game_id, branch_id, seat, mandate, intent_key, content_json, review_json, status, version,
        anchor_turn, anchor_date, anchor_world_revision,
        created_by, created_date, changed_by, changed_date, action_id, last_decision,
        archived_at, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 'proposed', 1, ?, ?, ?, ?, ?, ?, ?, NULL, 'create', NULL, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'proposed', 1, ?, ?, ?, ?, ?, ?, ?, NULL, 'create', NULL, ?, ?)
     ON CONFLICT DO NOTHING
   `);
 }
@@ -292,6 +295,60 @@ export const councilProposalRepository = {
     });
   },
 
+  /** Il limite del registro terminale non nasconde le proposte aperte. */
+  listOpenByBranch: (gameId: string, branchId: string | null): CouncilProposal[] => {
+    const scope = normalizeCouncilProposalBranchScope(gameId, branchId);
+    return (db.prepare(`
+      SELECT * FROM council_proposals WHERE game_id = ? AND branch_id = ?
+        AND archived_at IS NULL AND status IN ('proposed', 'approved')
+        AND CASE WHEN json_valid(review_json)
+          THEN json_extract(review_json, '$.disposition') IS NOT 'withdrawn' ELSE 1 END
+      ORDER BY anchor_turn DESC, created_date DESC, seat, intent_key
+    `).all(scope.gameId, branchOf(scope.branchId)) as ProposalRow[])
+      .flatMap(row => tryRowToProposal(row) ?? []);
+  },
+
+  listByBranch: (gameId: string, branchId: string | null): CouncilProposal[] => {
+    const scope = normalizeCouncilProposalBranchScope(gameId, branchId);
+    return (db.prepare(`
+      SELECT * FROM council_proposals WHERE game_id = ? AND branch_id = ? AND archived_at IS NULL
+      ORDER BY seat, mandate, intent_key
+    `).all(scope.gameId, branchOf(scope.branchId)) as ProposalRow[])
+      .flatMap(row => tryRowToProposal(row) ?? []);
+  },
+
+  applyReview: (input: {
+    scope: CouncilProposalScope; id: string; version: number; anchor: CouncilProposalAnchor;
+    review: CouncilProposalReview; content?: CouncilProposalContent;
+  }): CouncilProposal => {
+    const scope = normalizeCouncilProposalScope(input.scope);
+    const id = normalizeCouncilProposalId(input.id);
+    const version = normalizeCouncilProposalVersion(input.version);
+    const anchor = normalizeCouncilProposalAnchor(input.anchor);
+    const review = councilProposalReviewSchema.parse(input.review);
+    const newReview = JSON.stringify(review);
+    return db.transaction(() => {
+      const row = requireScoped(scope, id);
+      requireActive(row);
+      const proposal = rowToProposal(row);
+      if (proposal.version !== version) throw new CouncilProposalConflictError('stale_version');
+      if (compareCouncilProposalAnchors(anchor, proposal.anchor) < 0) throw new CouncilProposalConflictError('stale_anchor');
+      if (proposal.status === 'signed' || proposal.status === 'rejected' || proposal.review?.disposition === 'withdrawn') {
+        throw new CouncilProposalConflictError('invalid_transition');
+      }
+      const content = input.content ? normalizeCouncilProposalContent(input.content) : proposal.content;
+      if (row.review_json === newReview && sameContent(content, proposal.content)) return proposal;
+      const status = review.disposition === 'needs_review' ? 'proposed' : row.status;
+      db.prepare(`
+        UPDATE council_proposals SET review_json = ?, content_json = ?, status = ?, version = version + 1,
+          anchor_turn = ?, anchor_date = ?, anchor_world_revision = ?, changed_by = ?, changed_date = ?,
+          last_decision = 'review', updated_at = ? WHERE id = ?
+      `).run(newReview, JSON.stringify(content), status, anchor.turn, anchor.date, anchor.worldRevision,
+        scope.seat, anchor.date, new Date().toISOString(), id);
+      return rowToProposal(requireScoped(scope, id));
+    }).immediate();
+  },
+
   /**
    * Crea la proposta o restituisce quella con la stessa chiave d'intento.
    * Il contenuto di una riga esistente **non** viene mai riscritto: un retry
@@ -303,6 +360,7 @@ export const councilProposalRepository = {
     const content = normalizeCouncilProposalContent(input.content);
     const intentKey = normalizeCouncilIntentKey(input.intentKey);
     const actor = normalizeCouncilProposalActor(input.actor, scope.seat);
+    const review = input.review ? JSON.stringify(councilProposalReviewSchema.parse(input.review)) : null;
     const id = randomUUID();
     const now = new Date().toISOString();
     const branch = branchOf(scope.branchId);
@@ -310,7 +368,7 @@ export const councilProposalRepository = {
     return db.transaction((): CouncilProposalCreateResult => {
       const inserted = insertStatement().run(
         id, scope.gameId, branch, scope.seat, scope.mandate, intentKey,
-        JSON.stringify(content),
+        JSON.stringify(content), review,
         anchor.turn, anchor.date, anchor.worldRevision,
         actor, anchor.date, actor, anchor.date,
         now, now,
@@ -371,18 +429,29 @@ export const councilProposalRepository = {
         throw new CouncilProposalConflictError('stale_anchor');
       }
 
+      const review = rowToProposal(row).review;
+      if (review?.disposition === 'withdrawn') throw new CouncilProposalConflictError('invalid_transition');
+      if (decision === 'approve' && review?.disposition === 'unverified') {
+        throw new CouncilProposalConflictError('review_required');
+      }
       const status = row.status as CouncilProposalStatus;
+      let reviewJson = row.review_json;
       let nextStatus: CouncilProposalStatus;
       let contentJson = row.content_json;
       if (decision === 'modify') {
         if (status !== 'proposed' && status !== 'approved') {
           throw new CouncilProposalConflictError('invalid_transition');
         }
-        nextStatus = status;
+        nextStatus = review ? 'proposed' : status;
         contentJson = JSON.stringify(nextContent);
+        if (review && !sameContent(rowToProposal(row).content, nextContent!)) {
+          reviewJson = JSON.stringify({ ...review, disposition: 'unverified', quote: null,
+            reason: 'Misura modificata: serve una nuova verifica del motore.' });
+        }
       } else if (decision === 'approve') {
         if (status !== 'proposed') throw new CouncilProposalConflictError('invalid_transition');
         nextStatus = 'approved';
+        if (review?.disposition === 'needs_review') reviewJson = JSON.stringify({ ...review, disposition: 'current' });
       } else {
         if (status !== 'proposed' && status !== 'approved') {
           throw new CouncilProposalConflictError('invalid_transition');
@@ -392,12 +461,12 @@ export const councilProposalRepository = {
 
       const updated = db.prepare(`
         UPDATE council_proposals
-           SET content_json = ?, status = ?, version = version + 1,
+           SET content_json = ?, status = ?, review_json = ?, version = version + 1,
                anchor_turn = ?, anchor_date = ?, anchor_world_revision = ?,
                changed_by = ?, changed_date = ?, last_decision = ?, updated_at = ?
          WHERE id = ? AND version = ? AND status = ? AND archived_at IS NULL
       `).run(
-        contentJson, nextStatus,
+        contentJson, nextStatus, reviewJson,
         anchor.turn, anchor.date, anchor.worldRevision,
         actor, anchor.date, decision, now,
         id, version, status,
@@ -448,6 +517,9 @@ export const councilProposalRepository = {
         throw new CouncilProposalConflictError('invalid_transition');
       }
 
+      if (proposal.review && (proposal.review.disposition !== 'current' || !proposal.review.quote)) {
+        throw new CouncilProposalConflictError('review_required');
+      }
       const queued = enqueue(proposal.content.action);
       const actionId = queued && typeof queued.id === 'string' ? queued.id.trim() : '';
       if (!actionId || actionId.length > COUNCIL_PROPOSAL_ID_MAX) {

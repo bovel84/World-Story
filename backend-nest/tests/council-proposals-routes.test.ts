@@ -170,6 +170,35 @@ afterAll(async () => {
   fs.rmSync(DIRECTORY, { recursive: true, force: true });
 });
 
+describe('Proposte unificate — richiesta, lettura e firma', () => {
+  it('una richiesta esplicita conclusa in chat entra nel registro; una domanda di stato no', async () => {
+    const { gameId, session } = await freshGame('Richiesta Sanità');
+    const reply = 'Propongo una misura mirata.\n```council_proposal\n' + JSON.stringify({
+      title: 'Rafforzare il sostegno mirato', action: 'Aumentare la spesa per sanità e sostegno.',
+      expectedEffect: 'Il sostegno potrebbe aumentare.', risk: 'La cassa potrebbe ridursi.', factKeys: ['stability'],
+    }) + '\n```';
+    const provider = vi.spyOn(session, 'getMinisterStream').mockResolvedValue(reply);
+    async function ask(message: string) {
+      const response = await fetch(`${baseUrl}/api/games/${gameId}/government/minister/sanita/stream`, {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ message }),
+      });
+      return { status: response.status, text: await response.text(), id: response.headers.get('x-world-story-proposal-id') };
+    }
+    try {
+      expect((await ask('Quante proposte abbiamo?')).id).toBeNull();
+      const created = await ask('Fammi una proposta per la sanità.');
+      if (created.status !== 200 || !created.id) throw new Error(created.text);
+      expect(created.text).not.toContain('council_proposal');
+      expect((await ask('Fammi una proposta per la sanità.')).id).toBe(created.id);
+      const office = await api('GET', `${gameId}/government/council-proposals`);
+      const seat = await api('GET', `${gameId}/government/council-proposals?seat=sanita`);
+      expect(office.body.proposals.filter((p: any) => p.id === created.id)).toHaveLength(1);
+      expect(seat.body.proposals).toContainEqual(expect.objectContaining({ id: created.id, seat: 'sanita', actionId: null }));
+      expect(gamePendingCount(gameId)).toBe(0);
+    } finally { provider.mockRestore(); }
+  });
+});
+
 describe('GET /games/:id/government/council-proposals — lettura calda', () => {
   it('espone ramo, ancora e versione della coda, senza scrivere e senza provider', async () => {
     const { gameId, session } = await freshGame('Lettura calda');
@@ -197,9 +226,11 @@ describe('GET /games/:id/government/council-proposals — lettura calda', () => 
     expect(invalid.status).toBe(400);
     expect(invalid.body).toMatchObject({ code: 'invalid_seat' });
 
-    const missing = await api('GET', `${gameId}/government/council-proposals`);
-    expect(missing.status).toBe(400);
-    expect(missing.body).toMatchObject({ code: 'invalid_seat' });
+    const office = await api('GET', `${gameId}/government/council-proposals`);
+    expect(office.status).toBe(200);
+    expect(office.body).toMatchObject({ pendingCount: expect.any(Number), proposals: expect.any(Array) });
+    expect(office.body.assessments.map((entry: { seat: string }) => entry.seat))
+      .toEqual(['tesoro', 'lavori', 'istruzione', 'sanita', 'esteri', 'interno', 'guerra']);
 
     const cold = await freshGame('Partita fredda');
     await cold.ready.catch(() => {});
@@ -302,6 +333,8 @@ describe('POST /games/:id/government/council-proposals — preparazione Tesoro',
   it('un fatto mancante del Tesoro produce uno stato esplicito, nessuna proposta', async () => {
     const { gameId, session } = await freshGame('Fatti mancanti');
     const context = await proposalContext(gameId);
+    const count = () => (db.prepare('SELECT COUNT(*) AS n FROM council_proposals WHERE game_id = ?').get(gameId) as { n: number }).n;
+    const before = count();
     const spy = vi.spyOn(session, 'getCouncilProposalContext').mockReturnValue({
       ...session.getCouncilProposalContext('tesoro'),
       metrics: { debtRatioPct: null, monthlyBalanceUsdBillions: 1, treasuryUsdBillions: 1 },
@@ -311,7 +344,7 @@ describe('POST /games/:id/government/council-proposals — preparazione Tesoro',
       expect(missing.status).toBe(409);
       expect(missing.body).toMatchObject({ code: 'council_proposal_facts_unavailable' });
       expect(missing.body.error).toMatch(/non sono misurati/i);
-      expect((db.prepare('SELECT COUNT(*) AS n FROM council_proposals WHERE game_id = ?').get(gameId) as { n: number }).n).toBe(0);
+      expect(count()).toBe(before);
     } finally {
       spy.mockRestore();
     }

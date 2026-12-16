@@ -255,27 +255,28 @@ describe('GET /games/:id/government/council-memory — lettura reale', () => {
 
     const interno = result.body.ministers.find((minister: any) => minister.seat === 'interno');
     expect(interno.memoryCount).toBe(1);
-    expect(interno.position).toBeNull();
-    expect(interno.lastProposal).toBeNull();
+    // La posizione può venire dal giornale del ramo corrente; mai da memoria o
+    // proposte di un altro ramo o mandato (marcatori controllati sopra).
+    expect(interno.position?.summary ?? '').not.toContain('Non deve comparire');
 
     expect(result.body.ministers).toHaveLength(7);
     expect(result.body.ministers.map((minister: any) => minister.seat))
       .toEqual(['tesoro', 'lavori', 'istruzione', 'sanita', 'esteri', 'interno', 'guerra']);
   });
 
-  it('una vecchia partita senza memoria produce sette schede vuote in attesa', async () => {
+  it('una vecchia partita senza memoria non inventa ricordi e dichiara ogni sedia', async () => {
     const created = registry.createSession(WORLD_ID, 'Vecchio salvataggio', REGION_ID, '#884422');
     gameRepository.ensureMainBranch(created.gameId);
     const result = await get(created.gameId);
     expect(result.status).toBe(200);
     expect(result.body.ministers).toHaveLength(7);
     for (const minister of result.body.ministers) {
-      expect(minister.waiting).toBe(true);
       expect(minister.memoryCount).toBe(0);
-      expect(minister.position).toBeNull();
-      expect(minister.lastProposal).toBeNull();
       expect(minister.promise).toBeNull();
       expect(minister.refusal).toBeNull();
+      // Una sedia propone solo con una prova del motore; altrimenti resta in
+      // attesa. Mai una scheda senza evidenza.
+      expect(minister.waiting).toBe(minister.proposals.length === 0);
     }
   });
 

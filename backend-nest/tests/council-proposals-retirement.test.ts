@@ -297,6 +297,7 @@ describe('D1 — misura, creazione esplicita e protocollo precedente', () => {
 
   it('senza titoli o cassa non inventa una misura: `retirement_unavailable`, nessuna riga', async () => {
     const fixture = await freshGame('Nessuna misura', goldenStock({ money: 0, debts: [] }));
+    const initial = councilCount(fixture.gameId);
     const context = await proposalContext(fixture.gameId);
     expect(context.measure).toBeNull();
 
@@ -305,12 +306,13 @@ describe('D1 — misura, creazione esplicita e protocollo precedente', () => {
     expect(refused.status).toBe(409);
     expect(refused.body).toMatchObject({ code: 'retirement_unavailable' });
     expect(refused.body.error).toMatch(/misura|rimborso/i);
-    expect(councilCount(fixture.gameId)).toBe(0);
+    expect(councilCount(fixture.gameId)).toBe(initial);
     expect(gamePendingCount(fixture.gameId)).toBe(0);
   });
 
   it('in strict la misura è rifiutata esplicitamente, senza creare una scheda', async () => {
     const fixture = await freshGame('Strict Tesoro');
+    const initial = councilCount(fixture.gameId);
     db.prepare('UPDATE games SET economy_mode = ? WHERE id = ?').run('strict', fixture.gameId);
     const context = await proposalContext(fixture.gameId);
     expect(context.strict).toBe(true);
@@ -320,11 +322,12 @@ describe('D1 — misura, creazione esplicita e protocollo precedente', () => {
       createBody(context, { kind: 'debt_retirement' }));
     expect(refused.status).toBe(409);
     expect(refused.body).toMatchObject({ code: 'retirement_unavailable' });
-    expect(councilCount(fixture.gameId)).toBe(0);
+    expect(councilCount(fixture.gameId)).toBe(initial);
   });
 
   it('crea sei campi misurati, deduplica e conserva il vecchio protocollo senza kind', async () => {
     const fixture = await freshGame('Creazione misurata');
+    const initial = councilCount(fixture.gameId);
     const context = await proposalContext(fixture.gameId);
 
     const created = await api('POST', `${fixture.gameId}/government/council-proposals`,
@@ -378,7 +381,7 @@ describe('D1 — misura, creazione esplicita e protocollo precedente', () => {
     expect(legacy.body.proposal.content.cost).toBeNull();
     expect(legacy.body.proposal.content.expectedEffect).toBeNull();
     expect(legacy.body.proposal.id).not.toBe(proposal.id);
-    expect(councilCount(fixture.gameId)).toBe(2);
+    expect(councilCount(fixture.gameId)).toBe(initial + 1 + Number(legacy.body.created));
   });
 });
 
@@ -754,18 +757,20 @@ describe('D1 — la misura resta leggibile dopo la firma', () => {
     setStock(fixture, goldenStock({ money: 0, debts: [] }));
     const after = await proposalContext(fixture.gameId);
     expect(after.measure).toBeNull();
-    expect(after.proposals).toHaveLength(1);
-    expect(after.proposals[0]).toMatchObject({
+    const retirement = after.proposals.filter((p: any) => p.intentKey === 'tesoro rimborso nominale');
+    expect(retirement).toHaveLength(1);
+    expect(retirement[0]).toMatchObject({
       id: proposalId, status: 'signed', actionId: signed.body.actionId,
     });
 
+    const initial = councilCount(fixture.gameId);
     const refused = await api('POST', `${fixture.gameId}/government/council-proposals`,
       createBody(after, { kind: 'debt_retirement' }));
     expect(refused.status).toBe(409);
     expect(refused.body).toMatchObject({ code: 'retirement_unavailable' });
     // La storia firmata non viene riscritta né archiviata dal rifiuto.
     expect(councilRow(proposalId)).toMatchObject({ status: 'signed', archived_at: null });
-    expect(councilCount(fixture.gameId)).toBe(1);
+    expect(councilCount(fixture.gameId)).toBe(initial);
   });
 });
 
@@ -811,7 +816,9 @@ describe('D1 review — prove incoerenti, precedenze e confini', () => {
       createBody(context, { kind: 'debt_retirement' }));
     const proposalId = created.body.proposal.id;
     const { councilProposalRepository } = await import('../src/repositories/council-proposal.repository');
-    expect(councilProposalRepository.archiveScope(fixture.gameId, fixture.branchId)).toBe(1);
+    const initial = councilCount(fixture.gameId);
+    expect(initial).toBeGreaterThan(0);
+    expect(councilProposalRepository.archiveScope(fixture.gameId, fixture.branchId)).toBe(initial);
 
     // L'importo non è un centesimo: prima del tipo viene la verità dello stato.
     const refused = await api('POST',

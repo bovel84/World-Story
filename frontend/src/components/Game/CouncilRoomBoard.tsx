@@ -17,6 +17,8 @@ export interface CouncilRoomBoardProps {
   onConvene?: (seat: CabinetSeat) => void;
   /** Posizioni registrate dal server (journal delle proposte): prevalgono. */
   journalPositions?: Partial<Record<CabinetSeat, CouncilJournalPosition>>;
+  /** La proposta del registro, non una seconda Tavola. */
+  registryProposal?: ReactNode;
   children?: ReactNode;
 }
 
@@ -113,7 +115,7 @@ function VerifiedFactCard({ fact }: { fact: VerifiedFact }) {
 
 /** One question and one live proposal; declarations remain attributed to their speakers. */
 export function CouncilRoomBoard({
-  room, busy = false, canPrepare = false, onConfirm, onExclude, onPrepare, onConvene, journalPositions, children,
+  room, busy = false, canPrepare = false, onConfirm, onExclude, onPrepare, onConvene, journalPositions, registryProposal, children,
 }: CouncilRoomBoardProps) {
   const prepareReasonId = useId();
   const proposal = activeProposal(room.sharedBoard);
@@ -235,6 +237,7 @@ export function CouncilRoomBoard({
 
       <section className="council-board-section council-board-proposal" aria-label="PROPOSTA ATTUALE">
         <h3>PROPOSTA ATTUALE</h3>
+        {registryProposal}
         {measures.length > 0 ? (
           <ul className="council-board-list">
             {measures.map(measure => <MeasureRow key={measure.id} measure={measure} onExclude={onExclude} busy={busy} />)}
