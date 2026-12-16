@@ -38,7 +38,7 @@ import {
   respondDomainError, respondRouteError, normalizeAdvisorHistory,
   bindStrictEconomy, respondEconomyError, respondMandateError,
   respondLegacyFeasibility, respondTimeSkipResult, respondJobFailure,
-  assessmentStore,
+  assessmentStore, isMilitaryOrderText, militaryOrderRefusal,
 } from './helpers';
 import { validateBody } from '../validation';
 import { scenarioDirectoryForGame } from '../../scenario/package-binding';
@@ -177,6 +177,15 @@ router.post('/:id/actions/check-feasibility', async (req, res) => {
     // catalogo parziale, e instradarli nello strict faceva fallire la verifica
     // (polity fuori catalogo) invece di usarne la stima dal conto nazionale.
     if (gameRepository.getEconomyMode(req.params.id) === 'legacy') {
+      // P0 concentrazione in chat — un ordine sulle forze non ha MAI una stima
+      // generica «legacy»: se il motore Forze non lo sa leggere, l'atto si
+      // rifiuta con la causa e la lista dei reparti reali. Altrimenti la Tavola
+      // mostrerebbe 47,42 mld / 120 giorni per un ordine che il motore esegue
+      // gratis e subito, e il Presidente firmerebbe un costo che non esiste.
+      if (isMilitaryOrderText(text)) {
+        res.json(militaryOrderRefusal(session, text));
+        return;
+      }
       respondLegacyFeasibility(res, session, text);
       return;
     }

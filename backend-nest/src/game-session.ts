@@ -133,6 +133,7 @@ import { resolveWorldNaming, worldPolityDisplayName, type WorldPolityNaming } fr
 import { MovementIntent, analyzeMovementOrder, parseMovementOrder } from './utils/movement-orders';
 import { extractWarTargets, planOffensive } from './core/simulation/WarOrders';
 import { forceActSentences, isForceStateQuestion, looksLikeForceOrder, parseForceIntent, type ForceIntent, type ForceOperation, type ForceOrderPreview, type ForceOrderRow } from './core/simulation/ForceCommands';
+import { isMilitaryOrderText } from './routes/games/helpers';
 import { forceReceiptRepository, type ForceReceipt, type ForceReceiptSource, type ForceReceiptStatus } from './repositories/force-receipt.repository';
 import { buildMovementNotices } from './game/movementNotices';
 import { colorForPolity, normalizeHexColor } from './utils/color';
@@ -5914,7 +5915,30 @@ export class GameSession {
       const parsed = sentences.map(sentence => ({ sentence, intent: parseForceIntent(sentence) }));
       const orders = parsed.filter(item => item.intent && item.intent.kind !== 'state' && operative(item.sentence));
       const unresolved = parsed.filter(item => !orders.includes(item) && looksLikeForceOrder(item.sentence));
-      if (orders.length === 0 && unresolved.length === 0) { remaining.push(action); continue; }
+      // Un atto che parla di reparti non arriva MAI al run narrativo: se il
+      // motore non lo sa eseguire, si respinge con la causa. Lasciarlo al
+      // narratore è il modo in cui la cronaca raccontava una divisione che in
+      // Forze non esisteva (e pagava una stima generica).
+      if (orders.length === 0 && unresolved.length === 0) {
+        if (isMilitaryOrderText(action.text)) {
+          this.orders.removePendingAction(action.id);
+          const reason = `è un ordine sulle forze, ma il motore non sa tradurlo in un’operazione sui reparti. Indica i nomi esatti (es. «Fondi 1ª e 2ª Brigata corazzata»).`;
+          notes.push(`⛔ Ordine non eseguito — «${action.text}»: ${reason}`);
+          this.recordForceReceipt({
+            source: 'atto', status: 'respinto', title: 'Ordine di forza respinto',
+            summary: reason, rows: [], costMld: 0, timing: 'nessun effetto',
+          });
+          this.broadcast('action_voided', {
+            turn: this.state.currentTurn,
+            action: this.publicText(action.text),
+            reason,
+            polityName: this.publicPolityName(this.playerPolityId),
+          });
+          continue;
+        }
+        remaining.push(action);
+        continue;
+      }
       // Da qui l'atto è un ordine di forza: o lo esegue il motore, o è respinto.
       // Non entra mai nel run narrativo, quindi niente costo generico e niente
       // cronaca di un'operazione che non è avvenuta.
