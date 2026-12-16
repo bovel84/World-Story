@@ -9,6 +9,9 @@ import './editorial.css';
 import './styles/light-palette.css';
 import './styles/operational-mobile-fixes.css';
 import './styles/diplomacy-chat.css';
+// Allineamento alla home: token mancanti e superfici navy/viola rimaste.
+// Ultimo foglio di proposito — vince per specificità, non con !important.
+import './styles/home-alignment.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
