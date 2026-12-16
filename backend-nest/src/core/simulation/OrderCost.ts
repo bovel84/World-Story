@@ -1,3 +1,4 @@
+import { itNumber } from '../../utils/italian-format';
 /**
  * Costo di un ordine del giocatore — la cassa segue le scelte.
  * ===========================================================
@@ -128,7 +129,7 @@ export function estimateOrderCost(text: string, account?: NationalAccount | null
     timeDays: rule.timeDays,
     category,
     label: rule.label,
-    basis: `stima dal conto nazionale: 25% del gettito annuo (${round2(annualRevenue)} mld) × fattore ${rule.factor} «${rule.label}»${scale !== 1 ? ` × portata ${scale}` : ''}`,
+    basis: `stima dal conto nazionale: 25% del gettito annuo (${itNumber(annualRevenue, 2)} mld) × fattore ${rule.factor} «${rule.label}»${scale !== 1 ? ` × portata ${scale}` : ''}`,
   };
 }
 

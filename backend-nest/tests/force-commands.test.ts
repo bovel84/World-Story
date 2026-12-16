@@ -95,4 +95,11 @@ describe('ForceCommands — la lingua dell’ordine diventa operazione', () => {
     expect(looksLikeForceOrder('Si crea un’unità operativa per la protezione civile')).toBe(false);
     expect(parseForceIntent('L’atto richiama la legge 5/1990 e l’unità competente')).toBeNull();
   });
+
+  it('16: «Rinomina «X» in «Y»» è un ordine di forza (nome modificabile nell’atto)', () => {
+    expect(parseForceIntent('Rinomina «5ª Brigata di fanteria» in «5ª Divisione di fanteria».')).toEqual({
+      kind: 'rename', from: '5ª Brigata di fanteria', into: '5ª Divisione di fanteria',
+    });
+    expect(looksLikeForceOrder('Rinomina «5ª Brigata di fanteria» in «5ª Divisione di fanteria».')).toBe(true);
+  });
 });

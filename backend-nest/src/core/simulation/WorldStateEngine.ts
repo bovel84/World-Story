@@ -1,3 +1,4 @@
+import { itNumber } from '../../utils/italian-format';
 import { estimatedNominalGdpUsdBillions, governmentForPolity, referenceDebtToGdpPct, hasModernReferenceFacts } from '../../utils/country-facts';
 import { moneyMagnitude } from '../government/GovernmentNumberFormat';
 import { baselineCapacity, coastalFromGeojson } from './NationCapacity';
@@ -396,6 +397,6 @@ export class WorldStateEngine {
     const breakdown = budget
       ? ` [ordinarie ${amount(budget.primaryRevenue)} + extra ${amount(budget.extraRevenue)}; spese ordinarie ${amount(budget.primaryExpenses)} + interessi ${amount(budget.interest)}]`
       : '';
-    return `Quadro nazionale: ${account.government}; popolazione ${money(account.population)}; PIL nominale stimato $${money(account.nominalGdpUsdBillions)} mld (circa $${money(account.gdpPerCapitaUsd)} pro capite). Bilancio mensile: entrate ${amount(account.monthlyRevenue)}, uscite ${amount(account.monthlyExpenses)}, saldo ${sign}${amount(account.monthlyBalance)}${breakdown} (spesa militare ${money(account.defenceBurdenPct)}% del PIL). Crescita annua ${Math.round(account.annualGrowthRate * 1000) / 10}%, stabilità ${account.stability}/100. Formazioni richiamate: ${money(account.mobilized)}; sforzo bellico ${account.warEffort}/100; tensione sociale ${account.socialTension}/100.`;
+    return `Quadro nazionale: ${account.government}; popolazione ${money(account.population)}; PIL nominale stimato $${money(account.nominalGdpUsdBillions)} mld (circa $${money(account.gdpPerCapitaUsd)} pro capite). Bilancio mensile: entrate ${amount(account.monthlyRevenue)}, uscite ${amount(account.monthlyExpenses)}, saldo ${sign}${amount(account.monthlyBalance)}${breakdown} (spesa militare ${money(account.defenceBurdenPct)}% del PIL). Crescita annua ${itNumber(account.annualGrowthRate * 100, 1)}%, stabilità ${account.stability}/100. Formazioni richiamate: ${money(account.mobilized)}; sforzo bellico ${account.warEffort}/100; tensione sociale ${account.socialTension}/100.`;
   }
 }

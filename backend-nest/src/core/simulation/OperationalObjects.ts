@@ -1,3 +1,4 @@
+import { itNumber } from '../../utils/italian-format';
 /**
  * World Story — OP-OBJECTS: oggetti operativi concreti
  * ====================================================
@@ -602,7 +603,7 @@ export function formationPlan(input: {
     blockedReason: blocked
       ? `Mancano ${n(riflesMissing)} armi individuali: un reparto non si forma senza fucili (${n(riflesAvailable)} in deposito su ${n(riflesRequired)}).`
       : null,
-    basis: `Dottrina ${MILITARY_EPOCH_LABEL[epoch]}: ${n(menPerFormation)} uomini per reparto, armi individuali al ${round1(rifleShare * 100)}% degli uomini in armi; le altre categorie sono pezzi per reparto.`,
+    basis: `Dottrina ${MILITARY_EPOCH_LABEL[epoch]}: ${n(menPerFormation)} uomini per reparto, armi individuali al ${itNumber(rifleShare * 100, 1)}% degli uomini in armi; le altre categorie sono pezzi per reparto.`,
   };
 }
 
@@ -960,14 +961,14 @@ function armyObject(input: {
     problems.push({
       severity: row.coveragePct < 60 ? 'critical' : 'warning',
       label: `Mancano ${n(missing)} pezzi — ${row.label}`,
-      detail: `Copertura nazionale ${round1(row.coveragePct)}%: la quota di questa armata è ${n(Math.round(row.required * share))} pezzi.`,
+      detail: `Copertura nazionale ${itNumber(row.coveragePct, 1)}%: la quota di questa armata è ${n(Math.round(row.required * share))} pezzi.`,
     });
   }
   if (fuelMonths !== null && fuelMonths < FULL_TANK_MONTHS) {
     problems.push({
       severity: fuelMonths < 1 ? 'critical' : 'warning',
-      label: `Carburante ${round1(fuelMonths)} mesi`,
-      detail: `Consumo di questa armata: ${round2(needs.fuel * share)}/mese.`,
+      label: `Carburante ${itNumber(fuelMonths, 1)} mesi`,
+      detail: `Consumo di questa armata: ${itNumber(needs.fuel * share, 2)}/mese.`,
     });
   }
   const topDriver = readiness.drivers.find(driver => driver.tone === 'critical');
@@ -1459,7 +1460,7 @@ export function operatingPicture(input: OperationalInput): OperatingPicture {
         // §13: che cosa sta producendo l'impianto, con l'avanzamento reale.
         ...(productionOrder ? [
           fact('output', 'Ordine in lavorazione', null, 'testo', 'neutral',
-            `${productionOrder.name} ×${n(productionOrder.quantity - (productionOrder.deliveredUnits || 0))} · ${round1(nonNegative(productionOrder.progress))}%`),
+            `${productionOrder.name} ×${n(productionOrder.quantity - (productionOrder.deliveredUnits || 0))} · ${itNumber(nonNegative(productionOrder.progress), 1)}%`),
           ...(productionOrder.expectedDate
             ? [fact('autonomia', 'Consegna prevista', null, 'data', 'neutral', String(productionOrder.expectedDate))]
             : []),
@@ -1468,7 +1469,7 @@ export function operatingPicture(input: OperationalInput): OperatingPicture {
       problems: [
         ...(lines <= 0 ? [{ severity: 'critical' as const, label: 'Impianto fermo: nessuna lavorazione', detail: 'Le linee sono libere: la produzione dell\'impianto è zero finché non riceve un ordine.' }] : []),
         ...(util >= 95 ? [{ severity: 'warning' as const, label: `Capacità satura (${util}%)`, detail: 'Un nuovo ordine su questo impianto slitta.' }] : []),
-        ...(capacity.saturated && !capacity.blocked ? [{ severity: 'warning' as const, label: `Industria satura: lavoro al ${round1(capacity.overflowFactor * 100)}% del ritmo`, detail: `${n(capacity.demand)} linee richieste su ${n(capacity.total)} disponibili nella nazione.` }] : []),
+        ...(capacity.saturated && !capacity.blocked ? [{ severity: 'warning' as const, label: `Industria satura: lavoro al ${itNumber(capacity.overflowFactor * 100, 1)}% del ritmo`, detail: `${n(capacity.demand)} linee richieste su ${n(capacity.total)} disponibili nella nazione.` }] : []),
         ...(capacity.blocked ? [{ severity: 'critical' as const, label: 'Produzione bloccata: nessuna capacità industriale', detail: 'Nessuna linea di lavorazione: le consegne restano ferme.' }] : []),
       ],
       actions: [{
@@ -1508,7 +1509,7 @@ export function operatingPicture(input: OperationalInput): OperatingPicture {
         (assignedNaval.length > 0 || shipsUnderConstruction > 0) ? 'warning' : 'neutral'),
         ...(assignedNaval.length > 0
           ? [fact('output', 'In costruzione', null, 'testo', 'warning',
-            assignedNaval.map(order => `${order.name} ×${n(order.quantity)} · ${round1(nonNegative(order.progress))}%`).join(' · '))]
+            assignedNaval.map(order => `${order.name} ×${n(order.quantity)} · ${itNumber(nonNegative(order.progress), 1)}%`).join(' · '))]
           : []),
         ...(assignedNaval.find(order => order.expectedDate)
           ? [fact('autonomia', 'Consegna prevista', null, 'data', 'neutral',
@@ -1866,7 +1867,7 @@ function buildNavy(input: {
       ...(navalCoverage && navalCoverage.coveragePct < 85
         ? [{
           severity: navalCoverage.coveragePct < 60 ? 'critical' as const : 'warning' as const,
-          label: `Copertura navale ${round1(navalCoverage.coveragePct)}%`,
+          label: `Copertura navale ${itNumber(navalCoverage.coveragePct, 1)}%`,
           detail: `${n(navalCoverage.available)} unità su ${n(navalCoverage.required)} della dotazione di riferimento.`,
         }]
         : []),
@@ -1952,7 +1953,7 @@ function buildNavy(input: {
             // Il costo di un singolo scafo è una frazione di miliardo: si legge in milioni.
             fact('costi', 'Costo operativo', round2(militaryMld * navyShare * fleetShare / Math.max(1, ships) * 1000), 'mln'),
             fact('autonomia', 'Carburante', tankPct, 'pct', tankPct !== null && tankPct < 40 ? 'warning' : 'neutral',
-              fuelMonths !== null ? `${round1(fuelMonths)} mesi di scorte nazionali` : null),
+              fuelMonths !== null ? `${itNumber(fuelMonths, 1)} mesi di scorte nazionali` : null),
           ],
           problems: [
             ...(surface && shipMissiles === 0 ? [{ severity: 'critical' as const, label: 'Senza munizionamento', detail: 'Nessun missile assegnabile a questa unità.' }] : []),
@@ -2016,7 +2017,7 @@ function buildChains(input: {
         value: armyCoverage,
         unit: 'pct',
         tone: armyCoverage >= 85 ? 'positive' : armyCoverage >= 60 ? 'warning' : 'critical',
-        detail: individual ? `Armi individuali ${round1(individual.coveragePct)}%, mobilità ${round1(armored?.coveragePct ?? 0)}%.` : null,
+        detail: individual ? `Armi individuali ${itNumber(individual.coveragePct, 1)}%, mobilità ${itNumber(armored?.coveragePct ?? 0, 1)}%.` : null,
       },
     ],
     broken: input.minerals <= 0 || weapons <= 0 || input.capacity.blocked || armyCoverage < 60,

@@ -1,3 +1,4 @@
+import { itNumber } from '../utils/italian-format';
 /**
  * World Story — WarFrontService
  * =============================
@@ -1319,7 +1320,7 @@ export class WarFrontService {
         const collapsed = resolution.collapsedSide
           ? ` (${this.ctx.polityLabel(resolution.collapsedSide === 'attacker' ? front.attackerPolityId : front.defenderPolityId)} non tiene più il fronte)`
           : '';
-        events.push(`⚔️ ${front.name}: ${FRONT_STATUS_LABEL[resolution.status].toLowerCase()}${collapsed} — ${losses.toLocaleString('it-IT')} uomini e ${equipmentLost.toLocaleString('it-IT')} pezzi perduti in ${stepDays} giorni (pressione ${round1(resolution.attackerPressure * 100)} contro ${round1(resolution.defenderPressure * 100)}).`);
+        events.push(`⚔️ ${front.name}: ${FRONT_STATUS_LABEL[resolution.status].toLowerCase()}${collapsed} — ${losses.toLocaleString('it-IT')} uomini e ${equipmentLost.toLocaleString('it-IT')} pezzi perduti in ${stepDays} giorni (pressione ${itNumber(resolution.attackerPressure * 100, 1)} contro ${itNumber(resolution.defenderPressure * 100, 1)}).`);
       }
     }
 

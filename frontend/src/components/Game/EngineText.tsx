@@ -16,7 +16,7 @@
  * toccano, quindi «Ho 1 cosa da portare al consiglio» resta identico.
  */
 import { Fragment } from 'react';
-import { formatNarratedDecimals } from '../../utils/format';
+import { formatEngineProse } from '../../utils/format';
 
 /** Un numero già formattato in italiano: «1», «0,06», «61.000.000,00», «−12,35».
  *
@@ -27,7 +27,7 @@ import { formatNarratedDecimals } from '../../utils/format';
 const NUMBER = /([−-]?\d{1,3}(?:\.\d{3})*(?:,\d+)?|[−-]?\d+(?:,\d+)?)/g;
 
 export function EngineText({ text }: { text: string }) {
-  const parts = formatNarratedDecimals(text).split(NUMBER);
+  const parts = formatEngineProse(text).split(NUMBER);
   return (
     <>
       {parts.map((part, index) =>

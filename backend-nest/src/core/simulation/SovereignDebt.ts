@@ -1,3 +1,4 @@
+import { itDate, itNumber } from '../../utils/italian-format';
 /**
  * Debito sovrano — titoli con tasso e scadenza.
  * =============================================
@@ -305,5 +306,5 @@ export function normalizeInheritedDebtDates(
 
 /** Riga leggibile di un titolo, per il dossier e la cronaca. */
 export function describeDebtTranche(tranche: SovereignDebt): string {
-  return `${tranche.label}: ${round1(tranche.principal)} mld al ${tranche.annualRatePct}% (scadenza ${tranche.maturityDate})`;
+  return `${tranche.label}: ${itNumber(tranche.principal, 1)} mld al ${itNumber(tranche.annualRatePct, 1)}% (scadenza ${itDate(tranche.maturityDate)})`;
 }

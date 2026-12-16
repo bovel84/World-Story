@@ -68,7 +68,7 @@ export interface PlaybackContext {
   deferGameOver(): { flush(): void; discard(): void };
   captureMovementIntents(actions: PendingAction[]): MovementIntent[];
   /** Ricevute Forze non ancora in cronaca: da persistere col passo che si committa. */
-  claimForceChronicle?(turn: number): Array<{ date: string; headline: string; detail: string }>;
+  claimForceChronicle?(turn: number): Array<{ id: string; date: string; headline: string; detail: string }>;
   outcomesByActionId(...args: any[]): any;
   advanceWorldState(days: number, asOfDate: string): string[];
   /**
@@ -325,7 +325,7 @@ export class PlaybackService {
       // è segnata «in cronaca» dentro questa stessa transazione.
       for (const entry of this.ctx.claimForceChronicle?.(state.jumpTurn) ?? []) {
         timelineEvents.push({
-          id: `${stepId}-f${timelineEvents.length}`,
+          id: entry.id || `${stepId}-f${timelineEvents.length}`,
           date: entry.date || eventDate,
           headline: entry.headline,
           detail: entry.detail,
@@ -796,7 +796,7 @@ export class PlaybackService {
     const forceEntriesFinal = this.ctx.claimForceChronicle?.(state.jumpTurn) ?? [];
     const finalTimelineEvents: TimelineEventRecord[] = [
       ...forceEntriesFinal.map((entry, index) => ({
-        id: `${shortId()}-f${index}`,
+        id: entry.id || `${shortId()}-f${index}`,
         date: entry.date || finalDate,
         headline: entry.headline,
         detail: entry.detail,

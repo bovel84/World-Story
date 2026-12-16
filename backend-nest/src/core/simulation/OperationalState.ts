@@ -1,3 +1,4 @@
+import { itDate, itNumber } from '../../utils/italian-format';
 /**
  * World Story — OP-OBJECTS PERSISTENT: stato proprio degli oggetti
  * =================================================================
@@ -2879,10 +2880,10 @@ export function persistentObjects(input: PersistentObjectsInput): OperatingObjec
           fact('stato', 'Destinazione', null, 'testo', 'neutral', unit.movement.targetRegionName || unit.movement.targetRegionId),
           fact('stato', 'Percorso', null, 'testo', 'neutral', movementPathNames.join(' → ')),
           fact('stato', 'Avanzamento', null, 'testo', 'neutral', `${unit.movement.pathIndex} / ${unit.movement.totalHops} tratte · ${unit.movement.remainingDaysToNextHop} giorni alla prossima provincia`),
-          fact('stato', 'Arrivo stimato', null, 'testo', 'neutral', unit.movement.estimatedArrivalDate),
+          fact('stato', 'Arrivo stimato', null, 'testo', 'neutral', itDate(unit.movement.estimatedArrivalDate)),
         ] : []),
         fact('stato', 'Ordine', null, 'testo', 'neutral',
-          `${UNIT_ORDER_LABEL[unit.order ?? UNIT_ORDER_DEFAULT]} — ${orderInfo.note} Pressione ×${orderInfo.pressure} · perdite ×${orderInfo.losses} · consumi di guerra ×${orderInfo.consumption}.`),
+          `${UNIT_ORDER_LABEL[unit.order ?? UNIT_ORDER_DEFAULT]} — ${orderInfo.note} Pressione ×${itNumber(orderInfo.pressure, 2)} · perdite ×${itNumber(orderInfo.losses, 2)} · consumi di guerra ×${itNumber(orderInfo.consumption, 2)}.`),
         fact('stato', 'Fronte', null, 'testo', 'neutral',
           front ? `${front.name} (${FRONT_STATUS_LABEL[front.status]})` : 'Nessun fronte: il reparto non è impegnato.'),
         fact('input', 'Carburante', unit.monthlyNeeds.fuel, 'per_mese'),
@@ -2911,7 +2912,7 @@ export function persistentObjects(input: PersistentObjectsInput): OperatingObjec
           ? [{ severity: 'warning' as const, label: `Organico incompleto ${staffingPct}%`, detail: `Mancano ${n(Math.max(0, menPerFormation - Math.round(nonNegative(unit.personnel))))} uomini per completare il reparto.` }]
           : []),
         ...(unitFuelMonths !== null && unitFuelMonths < OPERATION_MONTHS
-          ? [{ severity: 'warning' as const, label: `Carburante: ${round1(unitFuelMonths)} mesi di operazioni`, detail: `Sotto i ${OPERATION_MONTHS} mesi la mobilità del reparto è limitata: il movimento paga cibo e carburante dal magazzino nazionale.` }]
+          ? [{ severity: 'warning' as const, label: `Carburante: ${itNumber(unitFuelMonths, 1)} mesi di operazioni`, detail: `Sotto i ${OPERATION_MONTHS} mesi la mobilità del reparto è limitata: il movimento paga cibo e carburante dal magazzino nazionale.` }]
           : []),
         ...(unit.status === 'destroyed'
           ? [{ severity: 'critical' as const, label: 'Reparto distrutto', detail: 'Non conta più nell\'armata (la somma è dei reparti attivi) e non ha ordini da eseguire.' }]
@@ -3138,7 +3139,7 @@ export function persistentObjects(input: PersistentObjectsInput): OperatingObjec
           ? [{ severity: 'critical' as const, label: 'Impianto fermo', detail: 'Nessuna linea attiva: la produzione è zero.' }]
           : []),
         ...(production.factor > 0 && production.factor < 0.6 && !facility.legacyDerived
-          ? [{ severity: 'warning' as const, label: `Produzione al ${round1(production.factor * 100)}%`, detail: production.bottleneck ? `Input insufficiente: ${production.bottleneck.id} al ${production.bottleneck.coveragePct}%.` : 'Attività delle linee ridotta.' }]
+          ? [{ severity: 'warning' as const, label: `Produzione al ${itNumber(production.factor * 100, 1)}%`, detail: production.bottleneck ? `Input insufficiente: ${production.bottleneck.id} al ${production.bottleneck.coveragePct}%.` : 'Attività delle linee ridotta.' }]
           : []),
       ],
       actions: [],

@@ -1,3 +1,4 @@
+import { itNumber, itText } from '../../utils/italian-format';
 /**
  * World Story — Crisi nazionale e fine partita
  * ============================================
@@ -332,8 +333,9 @@ export function assessCrisis(
       score: total,
       level: levelFor(total),
       title: DIMENSION_INFO[dimension].title,
-      detail: DIMENSION_INFO[dimension].detail,
-      drivers: allDrivers,
+      detail: itText(DIMENSION_INFO[dimension].detail),
+      // Numeri all'italiana: «108,7%», «7.105», «365,4» (formatter condiviso).
+      drivers: allDrivers.map(driver => itText(driver)),
     } satisfies CrisisRisk;
   });
   const levels = risks.reduce((out, risk) => {

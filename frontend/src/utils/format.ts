@@ -108,9 +108,15 @@ export function formatPercentCompact(value: number | null | undefined): string {
  * raggruppamento, così l'arrotondamento non diverge fra i punti dell'app.
  */
 
-/** Cifre decimali per unità: 1 per le percentuali, 2 per tutto il resto. */
+/** Unità di conteggio: nessun decimale («7.105 uomini», non «7.105,00 uomini»). */
+const INTEGER_UNITS = /^(?:uomini|reparti|conteggio|persone|impianti|navi|aerei|pezzi|giorni|giorno|mesi|mese|unità)$/i;
+
+/** Cifre decimali per unità: 1 per le percentuali, 0 per i conteggi, 2 per il resto. */
 export function decimalsForUnit(unit: string): number {
-  return unit.includes('%') ? 1 : 2;
+  const clean = String(unit ?? '').trim();
+  if (clean.includes('%')) return 1;
+  if (INTEGER_UNITS.test(clean)) return 0;
+  return 2;
 }
 
 /** Numero con decimali fissi, virgola it-IT, punto per le migliaia, segno conservato. */
@@ -161,6 +167,27 @@ export function formatNarratedDecimals(text: string): string {
       return `${formatDecimal(n, suffix.includes('%') ? 1 : 2)}${suffix}`;
     },
   );
+}
+
+/**
+ * Testo del motore leggibile: decimali con la virgola («108.7%» → «108,7%») e
+ * interi di 4–6 cifre senza separatore raggruppati («7105 uomini» → «7.105
+ * uomini»). Non tocca anni (1900–2100), date ISO, identificativi o numeri già
+ * raggruppati. Unico formatter condiviso da schermate, cronaca e ricevute.
+ */
+export function formatEngineProse(text: string): string {
+  return String(text ?? '')
+    // Decimali col punto → virgola (anche dopo migliaia già raggruppate).
+    .replace(/(?<![\d.,A-Za-z])(\d{1,3}(?:\.\d{3})+|\d+)\.(\d{1,2})(?!\d)/g, (_m, whole: string, frac: string) => {
+      const trimmed = frac.replace(/0+$/, '');
+      return trimmed ? `${whole},${trimmed}` : whole;
+    })
+    // Interi di 4–6 cifre senza separatore → punto delle migliaia (non anni).
+    .replace(/(?<![\d.,/:\-A-Za-z])(\d{4,6})(?![\d.,/:%\-A-Za-z])/g, (match, digits: string) => {
+      const n = Number(digits);
+      if (n >= 1900 && n <= 2100) return match;
+      return groupThousands(n, 0);
+    });
 }
 
 /** Data ISO (YYYY-MM-DD) letta come calendario di simulazione. */

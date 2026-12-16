@@ -6,7 +6,7 @@
  * "undefined".
  */
 import { describe, it, expect } from 'vitest';
-import { formatNumber, formatMoney, formatPercent, formatPercentCompact, formatDate, formatDateLong, formatDateNumeric, formatMeasureAmount, formatMeasureShare, formatMeasureText, formatPeriod, decimalsForUnit, formatDecimal, formatFigureValue, formatNarratedDecimals } from './format';
+import { formatEngineProse, formatNumber, formatMoney, formatPercent, formatPercentCompact, formatDate, formatDateLong, formatDateNumeric, formatMeasureAmount, formatMeasureShare, formatMeasureText, formatPeriod, decimalsForUnit, formatDecimal, formatFigureValue, formatNarratedDecimals } from './format';
 
 describe('format (U03 µ1)', () => {
   describe('formatNumber', () => {
@@ -269,5 +269,19 @@ describe('formatMeasure — numeri delle misure della Tavola', () => {
     expect(formatMeasureText('5430')).toBe('5.430');
     expect(formatMeasureText('41.6')).toBe('41,6');
     expect(formatMeasureText('Regioni montane')).toBe('Regioni montane');
+  });
+});
+
+describe('formatEngineProse — il testo del motore in italiano', () => {
+  it('decimali con virgola e interi di 4–6 cifre raggruppati, anni e date intatti', () => {
+    expect(formatEngineProse('debito 108.7% del PIL, 7105 uomini, 365.4/365.2, 1.5× la nostra'))
+      .toBe('debito 108,7% del PIL, 7.105 uomini, 365,4/365,2, 1,5× la nostra');
+    expect(formatEngineProse('anno 2000, 2000-01-01, 61.000 uomini, pax-org-74152'))
+      .toBe('anno 2000, 2000-01-01, 61.000 uomini, pax-org-74152');
+  });
+  it('le unità di conteggio non hanno decimali (7.105 uomini)', () => {
+    expect(decimalsForUnit('uomini')).toBe(0);
+    expect(decimalsForUnit('%')).toBe(1);
+    expect(decimalsForUnit('mld')).toBe(2);
   });
 });

@@ -83,6 +83,15 @@ const equipmentInputs = (
     </label>
   ));
 
+/** L'anteprima corrisponde ancora ai valori attuali? (conferma solo se sì) */
+export function previewIsFresh(
+  previewKey: string | null,
+  preview: OrganizationImpactPayload | null,
+  request: OrganizationRequest | null,
+): boolean {
+  return Boolean(request && preview && previewKey !== null && previewKey === JSON.stringify(request) && !preview.blocked);
+}
+
 export function ForzeOrganize({ arsenal, regions = [], onOrganize }: ForzeOrganizeProps) {
   const units = arsenal?.unitDetails ?? [];
   const labels = React.useMemo(() => new Map((arsenal?.catalog ?? []).map(item => [item.id, item.name])), [arsenal?.catalog]);
@@ -93,6 +102,11 @@ export function ForzeOrganize({ arsenal, regions = [], onOrganize }: ForzeOrgani
   const [action, setAction] = React.useState<Action>('rename');
   const [form, setForm] = React.useState({ name: '', men: '', target: '', equipment: ZERO as Record<string, number> });
   const [preview, setPreview] = React.useState<OrganizationImpactPayload | null>(null);
+  // Impronta della richiesta che ha prodotto l'anteprima: se i valori cambiano
+  // l'anteprima è vecchia e la conferma resta spenta finché non è ricalcolata.
+  const [previewKey, setPreviewKey] = React.useState<string | null>(null);
+  const [previewCard, setPreviewCard] = React.useState<'create' | 'unit' | 'merge' | null>(null);
+  const keyOf = (request: OrganizationRequest): string => JSON.stringify(request);
   const [mergeUnits, setMergeUnits] = React.useState<string[]>([]);
   const [mergeInto, setMergeInto] = React.useState('');
   const [busy, setBusy] = React.useState(false);
@@ -106,17 +120,21 @@ export function ForzeOrganize({ arsenal, regions = [], onOrganize }: ForzeOrgani
     ? { op: 'mergeMany', unitIds: mergeSelection.map(item => item.id), intoUnitId: mergeTarget }
     : null;
 
-  const run = async (request: OrganizationRequest, confirm: boolean) => {
+  const run = async (request: OrganizationRequest, confirm: boolean, card: 'create' | 'unit' | 'merge') => {
     setBusy(true);
     setMessage(null);
     try {
       if (!confirm) {
         const result = await onOrganize({ ...request, dryRun: true });
         setPreview(result);
+        setPreviewKey(keyOf(request));
+        setPreviewCard(card);
         if (result.blocked) setMessage(result.blockedReason);
       } else {
         const result = await onOrganize({ ...request, dryRun: false });
         setPreview(result);
+        setPreviewKey(null);
+        setPreviewCard(null);
         setMessage(result.blocked ? result.blockedReason : result.note);
         if (result.applied) {
           setForm({ name: '', men: '', target: '', equipment: ZERO });
@@ -137,6 +155,14 @@ export function ForzeOrganize({ arsenal, regions = [], onOrganize }: ForzeOrgani
       action, unitId: unit.id, name: form.name, men: form.men, target: form.target, equipment: form.equipment,
     })
     : null);
+
+  const unitRequest = unitPayload();
+  const mergeRequest = mergePayload();
+  const createFresh = previewIsFresh(previewKey, preview, createPayload);
+  const unitFresh = previewIsFresh(previewKey, preview, unitRequest);
+  const mergeFresh = previewIsFresh(previewKey, preview, mergeRequest);
+  const previewedRequest = previewCard === 'create' ? createPayload : previewCard === 'unit' ? unitRequest : previewCard === 'merge' ? mergeRequest : null;
+  const previewStale = Boolean(preview && previewKey !== null && (!previewedRequest || keyOf(previewedRequest) !== previewKey));
 
   return (
     <section className="forze-organize" aria-label="Organizza forze">
@@ -170,8 +196,8 @@ export function ForzeOrganize({ arsenal, regions = [], onOrganize }: ForzeOrgani
             {equipmentInputs(depot, labels, create.equipment, equipment => setCreate({ ...create, equipment }))}
           </div>
           <div className="forze-organize-actions">
-            <button type="button" disabled={busy || !regionId} onClick={() => { void run(createPayload, false); }}>Anteprima</button>
-            <button type="button" className="forze-primary" disabled={busy || !regionId} onClick={() => { void run(createPayload, true); }}>Crea divisione</button>
+            <button type="button" disabled={busy || !regionId} onClick={() => { void run(createPayload, false, 'create'); }}>Anteprima</button>
+            <button type="button" className="forze-primary" disabled={busy || !regionId || !createFresh} onClick={() => { void run(createPayload, true, 'create'); }}>Crea divisione</button>
           </div>
         </article>
 
@@ -235,12 +261,12 @@ export function ForzeOrganize({ arsenal, regions = [], onOrganize }: ForzeOrgani
                 </div>
               )}
               <div className="forze-organize-actions">
-                <button type="button" disabled={busy} onClick={() => { const payload = unitPayload(); if (payload) void run(payload, false); }}>Anteprima</button>
+                <button type="button" disabled={busy} onClick={() => { const payload = unitPayload(); if (payload) void run(payload, false, 'unit'); }}>Anteprima</button>
                 <button
                   type="button"
                   className={action === 'dissolve' ? 'forze-danger' : 'forze-primary'}
-                  disabled={busy}
-                  onClick={() => { const payload = unitPayload(); if (payload) void run(payload, true); }}
+                  disabled={busy || !unitFresh}
+                  onClick={() => { if (unitRequest && unitFresh) void run(unitRequest, true, 'unit'); }}
                 >
                   {action === 'dissolve' ? 'Conferma scioglimento' : 'Conferma'}
                 </button>
@@ -284,13 +310,18 @@ export function ForzeOrganize({ arsenal, regions = [], onOrganize }: ForzeOrgani
             </label>
           )}
           <div className="forze-organize-actions">
-            <button type="button" disabled={busy || !mergePayload()} onClick={() => { const payload = mergePayload(); if (payload) void run(payload, false); }}>Anteprima</button>
-            <button type="button" className="forze-primary" disabled={busy || !mergePayload()} onClick={() => { const payload = mergePayload(); if (payload) void run(payload, true); }}>Fondi selezionati</button>
+            <button type="button" disabled={busy || !mergePayload()} onClick={() => { const payload = mergePayload(); if (payload) void run(payload, false, 'merge'); }}>Anteprima</button>
+            <button type="button" className="forze-primary" disabled={busy || !mergeFresh} onClick={() => { if (mergeRequest && mergeFresh) void run(mergeRequest, true, 'merge'); }}>Fondi selezionati</button>
           </div>
         </article>
       </div>
 
       {message && <p className="forze-message" role="status">{message}</p>}
+      {previewStale && (
+        <p className="forze-hint forze-preview-stale" role="alert">
+          Valori cambiati: ricalcola l’anteprima prima di confermare. La conferma resta disabilitata finché l’anteprima non corrisponde ai valori attuali.
+        </p>
+      )}
       {preview && (
         <div className="forze-preview" role="group" aria-label="Anteprima prima e dopo">
           <table className="forze-table">

@@ -1,3 +1,4 @@
+import { itNumber } from '../../utils/italian-format';
 /**
  * World Story — Le anime del governo
  * ==================================
@@ -156,20 +157,20 @@ export function governmentSnapshot(
     ? {
         lever: 'difesa', direction: 'alza',
         title: 'Riarmo: portare la spesa militare al 4% del PIL',
-        detail: `Oggi la difesa vale il ${round1(defenceBurdenPct)}% del PIL. Lo Stato maggiore chiede più mezzi, riserve addestrate e scorte.`,
+        detail: `Oggi la difesa vale il ${itNumber(defenceBurdenPct, 1)}% del PIL. Lo Stato maggiore chiede più mezzi, riserve addestrate e scorte.`,
         urgency: clamp(round0((3.6 - defenceBurdenPct) * 28)),
       }
     : defenceBurdenPct > 8
       ? {
           lever: 'difesa', direction: 'mantieni',
           title: 'Difendere il bilancio militare',
-          detail: `La difesa è già al ${round1(defenceBurdenPct)}% del PIL: i comandi temono tagli e chiedono continuità.`,
+          detail: `La difesa è già al ${itNumber(defenceBurdenPct, 1)}% del PIL: i comandi temono tagli e chiedono continuità.`,
           urgency: 25,
         }
       : {
           lever: 'difesa', direction: 'alza',
           title: 'Più fondi ai comandi',
-          detail: `La difesa vale il ${round1(defenceBurdenPct)}% del PIL: i comandi chiedono un rafforzamento moderato.`,
+          detail: `La difesa vale il ${itNumber(defenceBurdenPct, 1)}% del PIL: i comandi chiedono un rafforzamento moderato.`,
           urgency: 40,
         };
 
@@ -179,13 +180,13 @@ export function governmentSnapshot(
     ? {
         lever: 'tasse', direction: 'abbassa',
         title: 'Sgravi a imprese e produzione',
-        detail: `Il prelievo effettivo è al ${round1(taxRatePct)}% del PIL: l'industria chiede aliquote più basse e meno oneri.`,
+        detail: `Il prelievo effettivo è al ${itNumber(taxRatePct, 1)}% del PIL: l'industria chiede aliquote più basse e meno oneri.`,
         urgency: clamp(round0((taxRatePct - 10.5) * 22)),
       }
     : {
         lever: 'infrastrutture', direction: 'alza',
         title: 'Più infrastrutture per l\'industria',
-        detail: `Porti, ferrovie e energia assorbono il ${round1(infraShare)}% delle uscite: l'industria ne vuole di più.`,
+        detail: `Porti, ferrovie e energia assorbono il ${itNumber(infraShare, 1)}% delle uscite: l'industria ne vuole di più.`,
         urgency: 45,
       };
 
@@ -194,7 +195,7 @@ export function governmentSnapshot(
   const labourDemand: FactionDemand = {
     lever: 'welfare', direction: 'alza',
     title: 'Welfare: più sanità e sostegno sociale',
-    detail: `Sanità e sostegno valgono il ${round1(budget.socialBurdenPct)}% del PIL: i sindacati chiedono salari, tutele e servizi.`,
+    detail: `Sanità e sostegno valgono il ${itNumber(budget.socialBurdenPct, 1)}% del PIL: i sindacati chiedono salari, tutele e servizi.`,
     urgency: clamp(round0(100 - labourSatisfaction)),
   };
 
@@ -203,7 +204,7 @@ export function governmentSnapshot(
   const techDemand: FactionDemand = {
     lever: 'istruzione', direction: 'alza',
     title: 'Istruzione e ricerca: più atenei e laboratori',
-    detail: `Scuola e ricerca assorbono il ${round1(educationShare)}% delle uscite: gli atenei chiedono più fondi e personale.`,
+    detail: `Scuola e ricerca assorbono il ${itNumber(educationShare, 1)}% delle uscite: gli atenei chiedono più fondi e personale.`,
     urgency: clamp(round0(100 - techSatisfaction)),
   };
 
@@ -221,14 +222,14 @@ export function governmentSnapshot(
         lever: 'debito', direction: 'abbassa',
         title: highDebt ? 'Ridurre il debito pubblico' : 'Risana i conti: ridurre il disavanzo',
         detail: highDebt
-          ? `Il debito pubblico vale il ${round1(debtBurdenPct)}% del PIL: i creditori chiedono di ridurlo prima che gli interessi divorino il bilancio.`
-          : `Il saldo mensile è ${round1(balance)} mld: la finanza teme nuovo debito e chiede di chiudere il disavanzo.`,
+          ? `Il debito pubblico vale il ${itNumber(debtBurdenPct, 1)}% del PIL: i creditori chiedono di ridurlo prima che gli interessi divorino il bilancio.`
+          : `Il saldo mensile è ${itNumber(balance, 1)} mld: la finanza teme nuovo debito e chiede di chiudere il disavanzo.`,
         urgency: clamp(round0(100 - financeSatisfaction)),
       }
     : {
         lever: 'debito', direction: 'mantieni',
         title: 'Mantenere il pareggio',
-        detail: `Il bilancio è in attivo e il debito al ${round1(debtBurdenPct)}% del PIL: la finanza chiede prudenza e nessuna spesa fuori controllo.`,
+        detail: `Il bilancio è in attivo e il debito al ${itNumber(debtBurdenPct, 1)}% del PIL: la finanza chiede prudenza e nessuna spesa fuori controllo.`,
         urgency: 30,
       };
 

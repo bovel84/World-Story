@@ -233,11 +233,16 @@ export function useFeed({ gameId, setTimeline }: UseFeedOptions): Feed {
     };
     void refreshTimeline();
     const timer = window.setInterval(() => void refreshTimeline(), 15_000);
+    // Un'operazione del motore (Forze, chat) chiede subito la cronaca: la voce
+    // compare nella stessa sessione senza aspettare il prossimo turno o il poll.
+    const onRefresh = () => { void refreshTimeline(); };
+    window.addEventListener('ws:feed-refresh', onRefresh);
     return () => {
       cancelled = true;
       timelineInFlightRef.current = false;
       timelineRequestRef.current += 1;
       window.clearInterval(timer);
+      window.removeEventListener('ws:feed-refresh', onRefresh);
     };
   }, [gameId, setTimeline, feedRevision, actionTextFor]);
 

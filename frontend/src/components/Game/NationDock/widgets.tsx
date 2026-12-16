@@ -9,7 +9,7 @@ import type {
   BudgetLine, CrisisRisk, CrisisSnapshot, GovernmentFaction,
   Commitment, NaturalResourceSummary, PeacetimePressure, PowerAgenda, SovereignDebtTranche,
 } from '../../../services/api';
-import { formatDateLong, formatNumber, formatPercent } from '../../../utils/format';
+import { formatDateLong, formatEngineProse, formatNumber, formatPercent } from '../../../utils/format';
 import { money as formatMld, index } from './format';
 import { sparkPoints, trendLabel, type Trend, type TrendTone } from '../accountTrend';
 import { CRISIS_LEVEL_LABEL, crisisDaysText } from '../crisisPanel';
@@ -360,8 +360,8 @@ export function CrisisBlock({ crisis }: { crisis?: CrisisSnapshot | null }) {
   const { state, finished, ending, collapseDays } = crisis;
   return (
     <div className="nation-crisis">
-      <p className={`nation-crisis-headline level-${state.level}`}>{state.headline}</p>
-      <p className="nation-crisis-summary">{state.summary}</p>
+      <p className={`nation-crisis-headline level-${state.level}`}>{formatEngineProse(state.headline)}</p>
+      <p className="nation-crisis-summary">{formatEngineProse(state.summary)}</p>
       <ul className="nation-crisis-risks">
         {state.risks.map((risk: CrisisRisk) => {
           const days = Number(state.criticalDays?.[risk.dimension] ?? 0);
@@ -380,8 +380,8 @@ export function CrisisBlock({ crisis }: { crisis?: CrisisSnapshot | null }) {
               >
                 <span style={{ width: `${Math.min(100, Math.max(0, risk.score))}%` }} />
               </div>
-              <p>{risk.detail}</p>
-              <span className="nation-crisis-drivers">{risk.drivers.join(' · ')}</span>
+              <p>{formatEngineProse(risk.detail)}</p>
+              <span className="nation-crisis-drivers">{formatEngineProse(risk.drivers.join(' · '))}</span>
               {risk.level !== 'calm' && (
                 <span className={`nation-crisis-streak${risk.level === 'watch' ? ' is-watch' : ''}`}>
                   {crisisDaysText(risk, days, collapseDays ?? state.collapseDays ?? 90)}
@@ -393,7 +393,7 @@ export function CrisisBlock({ crisis }: { crisis?: CrisisSnapshot | null }) {
       </ul>
       {finished && ending && (
         <p className="nation-crisis-ending">
-          La partita è finita: {ending.title}. {ending.summary}
+          La partita è finita: {formatEngineProse(ending.title)}. {formatEngineProse(ending.summary)}
         </p>
       )}
     </div>
