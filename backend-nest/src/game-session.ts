@@ -85,6 +85,7 @@ import { WorldStateEngine, type NationalAccount } from './core/simulation/WorldS
 import { clampTaxRatePct, DEFAULT_FISCAL_POLICY, describeFiscalEffects, fiscalShockModifier, FISCAL_MAX_PCT, FISCAL_MIN_PCT, fiscalLabel, type FiscalPolicy } from './core/simulation/FiscalPolicy';
 import { composePressureEffects, arePressureOptionsCompatible, type PressureEffect, type PressureOption } from './core/simulation/PeacetimePressures';
 import { CABINET_SEATS, SEAT_LABEL, SEAT_READS, type CabinetAddress, type CabinetSession, type CabinetSeat } from './core/government/Cabinet';
+import { loadHistoricalSheet, renderHistoricalSheet } from './scenario/historical-sheet';
 import { type CrisisEnding, type CrisisState } from './core/simulation/NationCrisis';
 import { governmentSnapshot } from './core/simulation/GovernmentFactions';
 import { readCabinetSession, readGovernmentAgenda } from './game/GovernmentReadings';
@@ -2803,6 +2804,9 @@ export class GameSession {
   /** Read model GameData per il motore di prompt (implementazione in GameDataService). */
   private buildGameData(focusTexts: string[] = [], currentActions: CurrentReactionAction[] = []): any {
     const data = this.gameData.build(focusTexts, currentActions);
+    data.historicalSheet = renderHistoricalSheet(
+      loadHistoricalSheet(scenarioDirectoryForWorld(this.worldId)), this.playerPolityId, this.historicalStartDate || this.currentDate,
+    );
     const own = this.cachedHistoricalBaseline(this.playerPolityId);
     return { ...data, world: { ...data.world, startDate: this.historicalStartDate || data.world.startDate },
       polityHistoricalBaselines: own ? [own] : [] };
@@ -5510,7 +5514,7 @@ export class GameSession {
     const gameData = this.buildGameData();
     gameData.polityHistoricalBaselines = baselines;
     const vars = new PromptBuilder(gameData).buildVariables();
-    const world = buildMinisterWorldContext({ vars, worldName: vars.WORLD_NAME, seat, signedActs: renderSignedActs(this.getVerifiedWorldSnapshot()), concerns: renderRealityConcerns(this.getVerifiedWorldSnapshot()), historicalBaseline: renderPolityHistoricalBaselines(gameData.polityHistoricalBaselines, seat) });
+    const world = buildMinisterWorldContext({ vars, worldName: vars.WORLD_NAME, seat, signedActs: renderSignedActs(this.getVerifiedWorldSnapshot()), concerns: renderRealityConcerns(this.getVerifiedWorldSnapshot()), historicalBaseline: renderPolityHistoricalBaselines(gameData.polityHistoricalBaselines, seat), historicalSheet: gameData.historicalSheet });
     let memory = '';
     if (getJevConfig().enabled) {
       const { buildMinisterContext } = await import('./core/government/jev/jev-memory.service');

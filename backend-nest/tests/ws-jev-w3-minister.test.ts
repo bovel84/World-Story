@@ -175,7 +175,9 @@ describe('JEV-W3: estensione della memoria ministro', () => {
     await engine.getAdvisor(data, 'consiglio sulle tasse', Array.from({ length: 500 }, (_, n) => ({ role: 'assistant', content: `SCAMBIO_${n} ${'dialogo '.repeat(30)}` })));
     const prompt = captured[0];
     expect(prompt).toContain('NON ridurre le tasse'); expect(prompt).not.toContain('RAW_0'); expect(prompt).not.toContain('SCAMBIO_0');
-    expect(Math.ceil(Buffer.byteLength(prompt, 'utf8') / 4)).toBeLessThan(5000);
+    // La scheda storica di scenario aggiunge ~620 token di fatti verificati al
+    // contesto del ministro: il tetto resta stretto e non contiene la cronologia.
+    expect(Math.ceil(Buffer.byteLength(prompt, 'utf8') / 4)).toBeLessThan(6000);
     const disabled = vi.spyOn(jevRepo, 'listMemory');
     process.env.JEV_MEMORY_ENABLED = 'false';
     const plain = session.buildGameData();

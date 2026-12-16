@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "scenario": "millennium_dawn",
+  "asOf": "2000-01-01",
+  "provenance": "Sintesi di fatti storici largamente documentati al 1º gennaio 2000. Valori arrotondati: sono ordini di grandezza, non misure puntuali. Nessun dato qui è ricavato dal motore.",
+  "countries": {
+    "ITA": {
+      "name": "Italia",
+      "population": "circa 57 milioni",
+      "gdp": "PIL nominale intorno a 1.100–1.250 miliardi di dollari; reddito pro capite circa 20.000 dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 109% del PIL",
+      "growthPct": "crescita del PIL reale nel 2000 intorno al +3,5–4%",
+      "currency": "lira italiana in circolazione; euro introdotto nel 1999 per i mercati e in contanti dal 2002",
+      "memberships": "membro fondatore della CEE/UE, della NATO, dell'ONU, dell'OCSE e del G7",
+      "institutions": "Repubblica parlamentare; Presidente della Repubblica Carlo Azeglio Ciampi; governo in carica di centro-sinistra (D'Alema II fino ad aprile 2000, poi Amato II)",
+      "health": "Servizio sanitario nazionale istituito con la legge 833 del 1978, universalistico e a finanziamento fiscale; regioni competenti sull'organizzazione",
+      "education": "scuola pubblica con obbligo scolastico fino a 15 anni (riforma del 1999), esame di maturità quinquennale; università statali a numero aperto salvo facoltà programmate",
+      "military": {
+        "conscription": "servizio militare obbligatorio di leva, 10 mesi; legge 331 del 2000 avvia la sospensione della leva e la professionalizzazione, applicata dal 2005",
+        "strength": "circa 250.000 uomini in armi complessivi, con Esercito, Marina, Aeronautica e Arma dei Carabinieri",
+        "nuclear": "nessun armamento nucleare proprio; basi NATO sul territorio (Aviano, Sigonella, Ghedi)",
+        "airbases": ["Pratica di Mare", "Sigonella", "Gioia del Colle", "Ghedi", "Istrana", "Cervia", "Decimomannu", "Aviano (USAF)"],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno all'1,8–2% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 6.400 km di autostrade, con la A1 Milano–Napoli, la A4 Torino–Trieste e la A14 Bologna–Taranto come assi portanti; rete gestita da concessionarie under concessione pubblica",
+        "railways": "circa 16.000 km di rete ferroviaria delle Ferrovie dello Stato, con l'Alta velocità ancora in progetto tra Roma e Napoli",
+        "seaPorts": ["Genova", "Trieste", "Livorno", "Napoli", "Gioia Tauro", "Taranto", "Venezia", "Ravenna", "La Spezia", "Civitavecchia"],
+        "airports": ["Roma Fiumicino", "Milano Malpensa", "Milano Linate", "Venezia Tessera", "Napoli Capodichino", "Bologna Borgo Panigale", "Palermo Punta Raisi", "Catania Fontanarossa"],
+        "energy": "dipendenza da importazioni di petrolio e gas; nucleare civile chiuso dopo il referendum del 1987",
+        "digital": "telefonia mobile diffusa (GSM dal 1995), internet su doppino; banda larga ancora sperimentale"
+      },
+      "knownBottlenecks": [
+        "divario infrastrutturale Nord–Sud su ferrovia e strade secondarie",
+        "congestione dei nodi urbani di Milano, Roma e Napoli",
+        "porti con collegamenti ferroviari incompleti verso l'entroterra",
+        "rete autostradale satura sui tratti padani"
+      ],
+      "sources": [
+        "ISTAT, contabilità nazionale e popolazione residente al 1º gennaio 2000",
+        "Banca d'Italia, debito delle amministrazioni pubbliche 2000",
+        "Ministero delle Infrastrutture e dei Trasporti, annuari AISCAT e FS 2000",
+        "legge 23 dicembre 1978 n. 833 (SSN); legge 31 dicembre 2000 n. 331 (sospensione della leva)"
+      ]
+    },
+    "DEU": {
+      "name": "Germania",
+      "population": "circa 82 milioni",
+      "gdp": "PIL nominale intorno a 1.900–2.000 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 59–60% del PIL",
+      "growthPct": "crescita del PIL reale nel 2000 intorno al +3%",
+      "currency": "marco tedesco in circolazione; euro introdotto nel 1999 e in contanti dal 2002",
+      "memberships": "membro fondatore della CEE/UE, della NATO, dell'ONU, dell'OCSE e del G7",
+      "institutions": "Repubblica federale parlamentare; Cancelliere Gerhard Schröder dal 1998; capitale a Berlino dal 1999",
+      "health": "assicurazione sanitaria sociale obbligatoria (Gesetzliche Krankenversicherung) con casse malattia e medici convenzionati",
+      "education": "istruzione federale per Land, con Gymnasium, Realschule e Hauptschule; università statali a bassa retta",
+      "military": {
+        "conscription": "servizio militare obbligatorio (Wehrpflicht) di 10 mesi nel 2000, ridotto a 9 mesi dal 2001",
+        "strength": "circa 320.000 uomini in armi della Bundeswehr, in corso di riduzione dopo la fine della Guerra fredda",
+        "nuclear": "nessun armamento nucleare proprio; condivisione nucleare NATO con basi americane (Büchel)",
+        "airbases": ["Ramstein (USAF)", "Spangdahlem (USAF)", "Büchel", "Laage", "Rostock", "Jever", "Neuburg", "Nörvenich"],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno all'1,5% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 11.500 km di Autobahn, rete federale in larga parte priva di pedaggio per le auto",
+        "railways": "circa 36.000–38.000 km di rete ferroviaria, Deutsche Bahn nata nel 1994 dalla fusione delle due reti",
+        "seaPorts": ["Amburgo", "Bremerhaven", "Brema", "Wilhelmshaven", "Rostock", "Lubecca", "Kiel"],
+        "airports": ["Francoforte", "Monaco di Baviera", "Düsseldorf", "Berlino Tegel", "Berlino Schönefeld", "Amburgo", "Stoccarda", "Colonia/Bonn"],
+        "energy": "carbone e lignite ancora rilevanti, gas importato dalla Russia, uscita dal nucleare decisa nel 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino; DSL in espansione dal 1999"
+      },
+      "knownBottlenecks": [
+        "divario economico Est–Ovest dopo la riunificazione",
+        "rinnovo della rete ferroviaria dell'Est",
+        "congestione dei nodi autostradali della Ruhr",
+        "accesso ai porti del Mare del Nord per il traffico dell'Est"
+      ],
+      "sources": [
+        "Statistisches Bundesamt, Bevölkerung und Volkswirtschaftliche Gesamtrechnungen 2000",
+        "Bundesministerium der Finanzen, Schuldenstand 2000",
+        "Bundesministerium für Verkehr, Verkehr in Zahlen 2000",
+        "Sozialgesetzbuch V (assicurazione sanitaria sociale); Wehrpflichtgesetz"
+      ]
+    }
+  }
+}

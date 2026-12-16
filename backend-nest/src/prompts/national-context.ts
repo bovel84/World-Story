@@ -91,6 +91,8 @@ export interface MinisterWorldContext {
   /** WS-GOV-ADVISOR-CHIEF-OF-STAFF — segnali verificati del momento (senza opzioni). */
   concerns?: string;
   historicalBaseline?: string;
+  /** Scheda storica autorata: base di verità quando un registro è vuoto. */
+  historicalSheet?: string;
 
   relevantStrategicContext?: string;
 }
@@ -140,6 +142,8 @@ export interface MinisterWorldContextInput {
   /** Segnali verificati del momento: rimpiazzano il vecchio blocco Pressure. */
   concerns?: string;
   historicalBaseline?: string;
+  /** Scheda storica autorata dello scenario: base di verità sui registri vuoti. */
+  historicalSheet?: string;
 }
 
 /**
@@ -177,6 +181,7 @@ export function buildMinisterWorldContext(input: MinisterWorldContextInput): Min
     ...(input.signedActs ? { signedActs: input.signedActs } : {}),
     ...(input.concerns ? { concerns: input.concerns } : {}),
     ...(input.historicalBaseline ? { historicalBaseline: input.historicalBaseline } : {}),
+    ...(input.historicalSheet ? { historicalSheet: clip(input.historicalSheet, 2_400) } : {}),
     ...(strategic ? { relevantStrategicContext: clip(strategic, MINISTER_WORLD_BUDGET.strategicContext) } : {}),
   };
 }
@@ -196,7 +201,7 @@ ${world.simulationRules}`;
 export function renderNationalContext(world: MinisterWorldContext, seat?: string): string {
   const emphasis = seat ? SEAT_WORLD_EMPHASIS[seat] : undefined;
   return `[CONTESTO DEL PAESE]
-Paese: ${world.country}${world.historicalBaseline ? `\n${world.historicalBaseline}` : '\n[HISTORICAL BASELINE — non disponibile] Usa stato corrente e storia della partita, non inventare un passato sostitutivo.'}
+Paese: ${world.country}${world.historicalSheet ? `\n${world.historicalSheet}` : ''}${world.historicalBaseline ? `\n${world.historicalBaseline}` : '\n[HISTORICAL BASELINE — non disponibile] Usa stato corrente e storia della partita, non inventare un passato sostitutivo.'}
 Situazione nazionale:
 ${world.nationalContext}
 Eventi recenti rilevanti:

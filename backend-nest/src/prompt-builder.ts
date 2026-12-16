@@ -47,6 +47,7 @@ import { getJevConfig } from './core/government/jev/jev.config';
 import { repairReactionDecisions, validateReactionDecisions, describeReactionShape, completeEventReactions, completeEventReactionsList, type ReactionDecisionIssue, type ReactionEventLike } from './core/simulation/ReactionDecisions';
 import type { ReactionContext, WorldReactionCause } from './core/simulation/ReactionContext';
 import { compactReactionContext } from './prompts/simulation/orchestration';
+import { stripDerivedInfrastructureFacts } from './scenario/historical-sheet';
 import { buildNationalDecisionContext, buildActionElaborationGuard, buildMinisterWorldContext, renderWorldIdentity, renderNationalContext, renderMinisterWorldContext } from './prompts/national-context';
 import { SEAT_LABEL, CABINET_SEATS, type CabinetSeat } from './core/government/Cabinet';
 import { ministerDossierFrom } from './core/government/MinisterChat';
@@ -78,6 +79,8 @@ interface GameData {
    */
   advisorBriefingMemory?: { previous: PaxBriefingMemory | null; current: PaxBriefingMemory | null };
   polityHistoricalBaselines?: PolityHistoricalBaseline[];
+  /** Scheda storica autorata dello scenario (base di verità sui registri). */
+  historicalSheet?: string;
   ministerDialogueSeat?: CabinetSeat;
   /** Request-local, server-derived identity; never serialized into deterministic world state. */
   ministerMemoryRequest?: { scope: MinisterMemoryScope; query: string; verifiedState?: string };
@@ -398,7 +401,7 @@ function ministerWorldBlockFor(vars: PromptVariables, game: GameData, message: s
   if (!isMinisterRequest(game, message)) return null;
   const seat = ministerSeatFor(game, message, false);
   return renderMinisterWorldContext(
-    buildMinisterWorldContext({ vars, worldName: vars.WORLD_NAME, seat, signedActs: signedActsFor(game), concerns: concernsFor(game), historicalBaseline: renderPolityHistoricalBaselines(game.polityHistoricalBaselines ?? [], message) }),
+    buildMinisterWorldContext({ vars, worldName: vars.WORLD_NAME, seat, signedActs: signedActsFor(game), concerns: concernsFor(game), historicalBaseline: renderPolityHistoricalBaselines(game.polityHistoricalBaselines ?? [], message), historicalSheet: game.historicalSheet }),
     seat,
   );
 }
@@ -419,7 +422,7 @@ async function prepareMinisterDialogue(builder: PromptBuilder, game: GameData, m
   if (question.startsWith('RIUNIONE DI GOVERNO')) return null;
   const request = currentMinisterDialogueRequest(game.id, dossier.seat);
   const recentHistory = dialogueHistory(history);
-  const worldContext = buildMinisterWorldContext({ vars, worldName: vars.WORLD_NAME, seat: dossier.seat, signedActs: signedActsFor(game), concerns: concernsFor(game), historicalBaseline: renderPolityHistoricalBaselines(game.polityHistoricalBaselines ?? [], question) });
+  const worldContext = buildMinisterWorldContext({ vars, worldName: vars.WORLD_NAME, seat: dossier.seat, signedActs: signedActsFor(game), concerns: concernsFor(game), historicalBaseline: renderPolityHistoricalBaselines(game.polityHistoricalBaselines ?? [], question), historicalSheet: game.historicalSheet });
   const memory = /\[MEMORY\]\n([\s\S]*?)(?=\n\[DIALOGUE STYLE\])/.exec(dossierText)?.[1];
   const verified = realityContextFor(game);
   // WS-GOV-NARRATIVE-CONTEXT-COMPILER — anche il Consiglio legacy riceve la
@@ -444,7 +447,7 @@ async function prepareMinisterDialogue(builder: PromptBuilder, game: GameData, m
   const ministerPrompt = preset ? `[REGISTRO DEL PRESET — lo stile e le regole ministeriali seguenti prevalgono]\n${preset}\n\n${dialoguePrompt}` : dialoguePrompt;
   // The dossier already owns world/memory/history. Add only the canonical fact
   // registry for issue proposals, never a second dump of raw turn narration.
-  const prompt = `${ministerPrompt}\n\n[VERIFIED WORLD SNAPSHOT — server-side fact registry]\n${JSON.stringify({ facts: verified.verifiedWorldSnapshot.facts, unavailable: verified.verifiedWorldSnapshot.unavailable })}\n\n${COUNCIL_ISSUE_PROTOCOL}`;
+  const prompt = `${ministerPrompt}\n\n[VERIFIED WORLD SNAPSHOT — server-side fact registry]\n${JSON.stringify({ facts: stripDerivedInfrastructureFacts(verified.verifiedWorldSnapshot.facts as Record<string, any>), unavailable: verified.verifiedWorldSnapshot.unavailable })}\n\n${COUNCIL_ISSUE_PROTOCOL}`;
   return { brief, prompt };
 }
 
@@ -573,7 +576,7 @@ export class PromptBuilder {
     // WS-GOV-MINISTER-WORLD-CONTEXT: lo stesso mondo per ogni ministro, in
     // sezioni immutabili. Il `verifiedState` resta separato (e ultimo).
     const seat = request.scope.seat;
-    const world = buildMinisterWorldContext({ vars, worldName: vars.WORLD_NAME, seat, signedActs: signedActsFor(this.game), concerns: concernsFor(this.game), historicalBaseline: renderPolityHistoricalBaselines(this.game.polityHistoricalBaselines ?? [], request.query) });
+    const world = buildMinisterWorldContext({ vars, worldName: vars.WORLD_NAME, seat, signedActs: signedActsFor(this.game), concerns: concernsFor(this.game), historicalBaseline: renderPolityHistoricalBaselines(this.game.polityHistoricalBaselines ?? [], request.query), historicalSheet: this.game.historicalSheet });
     return buildMinisterContext({
       scope: request.scope,
       query: request.query,
