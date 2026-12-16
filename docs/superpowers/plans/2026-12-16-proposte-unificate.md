@@ -25,7 +25,7 @@
 4. Chat interrotta o domanda fattuale non scrive, risposta valida non può essere registrata su un ramo cambiato (T3).
 5. Un ID vecchio ma ancora aperto non è nascosto dal limite cronologico; tutte le proiezioni usano lo stesso ID e conteggio (T1, T4).
 
-## T1 — Registro versionato e rewind
+### Task 1 — Registro versionato e rewind
 
 **File:** `backend-nest/src/core/government/{CouncilProposal,CouncilProposalView}.ts`, `backend-nest/src/repositories/council-proposal.repository.ts`, `backend-nest/src/database.ts`, `backend-nest/src/game-session.ts`, `backend-nest/src/game/GamePersistenceService.ts`; nuovo codec `backend-nest/src/repositories/council-proposal-snapshot.ts`; test `backend-nest/tests/{council-proposal-journal,council-proposal-snapshot}.test.ts`.
 
@@ -36,7 +36,7 @@
 - [ ] Aggiungere metadati e codec, usando migrazione additiva e separando `withdrawn` visibile da `archived_at` del ramo scartato. Il codec valida date, campo opzionale e scope; non legge proposte dal futuro per colmare dati mancanti. Se si rimappa un ID non firmato, conservare l'attribuzione e non accettare richieste rimaste aperte prima del ripristino.
 - [ ] Ripetere i test e `npm run typecheck:tests` in `backend-nest`; commit `feat(governo): persisti revisione e checkpoint delle proposte`.
 
-## T2 — Salienza e rivalutazione al punto stabile
+### Task 2 — Salienza e rivalutazione al punto stabile
 
 **File:** nuovi `backend-nest/src/core/government/CouncilProposalPolicy.ts`, `backend-nest/src/game/CouncilProposalService.ts`; modificare `game-session.ts`, `session-registry.ts` e i punti di completamento in `game/{TurnPipelineService,PlaybackService}.ts` se non già coperti dalla callback comune; test `backend-nest/tests/council-proposal-policy.test.ts` e test dei due percorsi avanzamento.
 
@@ -47,7 +47,7 @@
 - [ ] Collegare le fonti per sedia elencate nella spec riusando agenda, stato verificato e le quote del motore. Un fallback legacy di preflight resta dichiarato come stima del motore, non prova di costo esatto; mai usarlo per Forze o rimborso tipizzato. Scegliere al massimo una spontanea aperta per sedia, e non riempire quote con azioni inventate. Persistenza della spiegazione del nuovo stato nello stesso commit della modifica, senza notizie di esecuzione.
 - [ ] Ripetere le spec mirate e il typecheck backend; commit `feat(governo): rivaluta le proposte dopo gli avanzamenti`.
 
-## T3 — Richiesta in chat, vista aggregata e firma
+### Task 3 — Richiesta in chat, vista aggregata e firma
 
 **File:** `backend-nest/src/routes/games/{council-proposals,advisor,actions}.routes.ts`, `backend-nest/src/game-session.ts`, `backend-nest/src/game/{CouncilProposalService,OrderExecutionService}.ts`, `backend-nest/src/core/government/CouncilProposalView.ts`, `frontend/src/services/api.ts`; test `backend-nest/tests/council-proposals-{routes,retirement}.test.ts` e `force-chat-session.test.ts`.
 
@@ -58,7 +58,7 @@
 - [ ] Collegare chat HTTP/SSE al journal solo dopo validazione completa e recheck del fence; aggiornare i tipi API mantenendo la compatibilità. Usare il percorso firmato esistente, generalizzando l'ammissione in base alla fattibilità, non alla sedia. Non convertire il preflight militare rifiutato in ordine generico.
 - [ ] Ripetere test e typecheck; commit `feat(governo): unifica richieste, letture e firma delle proposte`.
 
-## T4 — Governo, seduta, Tavola e collaudo
+### Task 4 — Governo, seduta, Tavola e collaudo
 
 **File:** `frontend/src/components/Game/{GovernmentOffice,CouncilProposalCard,CouncilRoomView,CouncilRoomBoard,OrderRegister}.tsx`, `councilProposalCard.css`, `councilRoom.ts`, eventuale hook `frontend/src/hooks/useCouncilProposals.ts`; test Vitest esistenti del Consiglio e nuova `e2e/tests/proposte-unificate.real.spec.mjs`. Report `docs/implementation/PROPOSTE-UNIFICATE-report.md`.
 

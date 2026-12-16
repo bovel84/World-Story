@@ -121,6 +121,7 @@ const COUNCIL_ERRORS: Readonly<Record<CouncilProposalErrorCode, CouncilErrorShap
   stale_version: { status: 409, message: 'La proposta è cambiata: ricarica e riprova.' },
   stale_anchor: { status: 409, message: 'La richiesta si riferisce a un turno o a una revisione superati.' },
   invalid_transition: { status: 409, message: 'La proposta non è in uno stato compatibile con questa azione.' },
+  review_required: { status: 409, message: 'La proposta deve essere verificata o approvata nuovamente.' },
   already_signed: { status: 409, message: 'La proposta è già stata firmata.' },
   duplicate_action: { status: 409, message: 'L’ordine è già collegato a un’altra proposta.' },
   enqueue_failed: { status: 409, message: 'Non è stato possibile accodare l’ordine.' },

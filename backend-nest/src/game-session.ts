@@ -92,6 +92,7 @@ import { briefingFor, openingMessage } from './core/government/MinisterChat';
 import { mandateFor, type MinisterMemory, type MinisterMemoryScope } from './core/government/MinisterMemory';
 import { ministerMemoryRepository } from './repositories/minister-memory.repository';
 import { councilProposalRepository } from './repositories/council-proposal.repository';
+import { captureCouncilProposalSnapshot, type CouncilProposalSnapshot } from './repositories/council-proposal-snapshot';
 import { getJevConfig } from './core/government/jev/jev.config';
 import type { FactionMemoryEvent } from './core/simulation/FactionMemory';
 import { commitmentsWorthAttention, type Commitment } from './core/simulation/Commitments';
@@ -374,6 +375,8 @@ export interface SaveData {
   /** Ordini futuri: un salvataggio deve ripristinare anche la coda. Con
    * un playback in pausa include anche quelli presi in carico dal run. */
   pendingActions?: PendingAction[];
+  /** Registro non firmato del checkpoint; le ricevute degli atti restano uniche. */
+  councilProposals?: CouncilProposalSnapshot;
   /** Run «awaiting_next» a cui appartiene questo checkpoint: il playback
    * scaglionato sopravvive a save/load/restore (§9.3). */
   pausedSimulationId?: string;
@@ -4198,6 +4201,7 @@ export class GameSession {
     // letto dalla primitiva esportata da B1. Nessuna scrittura: se una riga non
     // sarebbe ripristinabile, il campo resta assente (percorso legacy).
     const chats = chatRepository.snapshotGameChats(this.id);
+    const councilProposals = captureCouncilProposalSnapshot(this.id, branchId);
     const transitConsultation = strict
       ? undefined
       : captureTransitConsultationSnapshot(this.id, branchId, {
@@ -4222,6 +4226,7 @@ export class GameSession {
       pausedSimulationId: this.pausedRun?.runId,
       chats,
       ongoingProcesses: gameRepository.snapshotOngoingProcesses(this.id),
+      ...(councilProposals.rows.length ? { councilProposals } : {}),
       economicState: captureEconomicSnapshot(this.id, branchId),
       ...(legacyTreasury ? { legacyTreasury } : {}),
       ...(transitConsultation ? { transitConsultation } : {}),
