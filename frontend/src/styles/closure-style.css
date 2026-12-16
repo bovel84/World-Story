@@ -261,6 +261,15 @@ html body .nation-dock .nation-agenda-head,
 html body .nation-dock .arms-item-head b,
 html body .nation-dock .op-domain-headline,
 html body .nation-dock .nation-equipment-name { color: var(--ink) !important; -webkit-text-fill-color: var(--ink) !important; }
+html body .nation-dock :is(.nation-synthesis-source, .nation-synthesis-urgency, .nation-badge, .nation-lever, .nation-stance, .nation-pressure-kind, .op-status) {
+  box-sizing: border-box;
+  width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+  padding: 2px 8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 html body .nation-dock :is(.nation-badge, .nation-lever, .nation-synthesis-urgency, .nation-pressure-kind) {
   border: 1px solid var(--bronze) !important;
   border-radius: var(--radius-pill) !important;
@@ -1011,6 +1020,28 @@ html body .nation-dock .op-attention.tone-critical {
   border-radius: var(--radius-card) !important;
   color: var(--ink) !important;
 }
+html body .nation-dock .op-attention { padding: 10px 12px; }
+html body .nation-dock .op-attention > small {
+  color: var(--bronze) !important;
+  -webkit-text-fill-color: var(--bronze) !important;
+  font: 700 var(--label-size)/1.4 var(--font-mono);
+  letter-spacing: var(--label-tracking);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+html body .nation-dock .op-domain { border-block-start-color: var(--ink-2); }
+html body .nation-dock .op-domain.tone-warning { border-block-start-color: var(--bronze); }
+html body .nation-dock .op-domain.tone-positive { border-block-start-color: var(--primary); }
+html body .nation-dock .op-domain.tone-negative { border-block-start-color: var(--danger); }
+html body .nation-dock :is(.op-answer, .op-drivers li) { border-inline-start-color: var(--ink-2); }
+html body .nation-dock :is(.op-answer, .op-drivers li).tone-warning { border-inline-start-color: var(--bronze); }
+html body .nation-dock :is(.op-answer, .op-drivers li).tone-positive { border-inline-start-color: var(--primary); }
+html body .nation-dock :is(.op-answer, .op-drivers li).tone-negative { border-inline-start-color: var(--danger); }
+html body .nation-dock .nation-decision-live {
+  background: var(--surface);
+  border-color: var(--border);
+  border-inline-start-color: var(--bronze);
+}
 html body .nation-dock .op-attention li,
 html body .nation-dock .op-attention li.tone-warning,
 html body .nation-dock .op-attention li.tone-critical,
@@ -1233,6 +1264,10 @@ html body .diplomacy-chat-wrap :is(.chat-consultation, .consultation-box, .chat-
   border-radius: var(--radius-card) !important;
   color: var(--ink) !important;
 }
+html body .diplomacy-chat-wrap :is(.polity-pick-item.selected, .chat-item.active) {
+  background: var(--surface-2) !important;
+  color: var(--ink) !important;
+}
 html body .diplomacy-chat-wrap .chat-empty,
 html body .diplomacy-chat-wrap .chat-messages-empty { color: var(--ink-2) !important; -webkit-text-fill-color: var(--ink-2) !important; }
 
@@ -1349,7 +1384,9 @@ html body .time-desk-content { background: var(--surface) !important; color: var
 html body .time-desk-heading h2, html body .time-desk-heading h3 { font-family: var(--font-display) !important; color: var(--ink) !important; -webkit-text-fill-color: var(--ink) !important; }
 html body .time-desk-kicker { color: var(--bronze) !important; -webkit-text-fill-color: var(--bronze) !important; font-family: var(--font-mono) !important; font-size: var(--label-size) !important; letter-spacing: var(--label-tracking) !important; text-transform: uppercase !important; }
 html body .time-desk-heading p { color: var(--ink-2) !important; }
-html body .time-desk-checkpoint { color: var(--ink-2) !important; }
+html body .time-desk-checkpoint { color: var(--ink-2) !important; border-inline-start-color: var(--accent) !important; }
+html body .time-desk-rule::before,
+html body .time-desk-rule::after { background: var(--border); }
 html body .time-desk-context-item,
 html body .time-desk-plan,
 html body .time-desk-process-list {
@@ -1359,6 +1396,7 @@ html body .time-desk-process-list {
   color: var(--ink) !important;
   -webkit-text-fill-color: var(--ink) !important;
 }
+html body .time-desk .time-desk-process-list { border-inline-start: 4px solid var(--bronze) !important; }
 html body .time-desk-context-item :is(strong, b, span) { color: var(--ink) !important; -webkit-text-fill-color: var(--ink) !important; }
 html body .time-desk-context-item :is(small, em, p) { color: var(--ink-2) !important; -webkit-text-fill-color: var(--ink-2) !important; }
 html body .time-desk-council,
@@ -1556,6 +1594,11 @@ html body .hud-advance-btn {
   font-weight: 700 !important;
 }
 html body .hud-advance-btn:disabled { background: var(--surface-2) !important; color: var(--ink-2) !important; -webkit-text-fill-color: var(--ink-2) !important; }
+html body .hud-dispatch-toggle .hud-dispatch-icon { color: inherit !important; }
+html body .hud-dispatch-toggle .hud-dispatch-count {
+  background: var(--accent) !important;
+  border-radius: var(--radius-pill) !important;
+}
 html body :is(.hud-date-nav, .hud-date-display, .hud-date-btn, .hud-dispatch-btn, .hud-dispatch-toggle) {
   border-radius: var(--radius-control) !important;
   background: var(--surface) !important;
@@ -1567,7 +1610,16 @@ html body :is(.hud-date-nav, .hud-date-display, .hud-date-btn, .hud-dispatch-btn
 html body .hud-date-nav { width: 44px; min-width: 44px; }
 html body :is(.hud-bar, .hud) :is(button, input, select) { border-radius: var(--radius-control); }
 html body .hud-date-display input, html body input[type='date'] { border-radius: var(--radius-control) !important; }
-html body :is(.time-desk-content, .time-desk-custom input) :focus-visible { outline: 2px solid var(--bronze) !important; outline-offset: 2px; }
+html body .time-desk-content :focus-visible,
+html body .time-desk-custom input:focus,
+html body .forces-panel :is(input, select, textarea):focus {
+  outline: 2px solid var(--bronze) !important;
+  outline-offset: 2px;
+}
+html body .forces-panel :is(input, select, textarea):focus {
+  border-color: var(--bronze) !important;
+  box-shadow: none;
+}
 
 html body .nation-dock .resource-market-row .resource-trade-btn,
 html body .nation-dock .resource-market-row .resource-trade-btn:disabled {

@@ -59,6 +59,14 @@ export function MapTools({ regions, recentRegionIds, ready, hasPlayer, onLocate,
               document.getElementById(resultsId)?.querySelector<HTMLButtonElement>('li button')?.focus();
             }
           }} />
+        {query && (
+          <button type="button" className="map-search-clear" aria-label="Cancella ricerca"
+            disabled={!ready} onClick={() => { input.current?.focus(); setQuery(''); close(); }}>
+            <svg className="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="m6 6 12 12M18 6 6 18" />
+            </svg>
+          </button>
+        )}
       </form>
       <div className="map-shortcuts" aria-label="Navigazione rapida">
         <button type="button" onClick={onWorld} disabled={!ready} title="Mostra tutto il mondo (0 con il focus sulla mappa)">◎ Mondo</button>

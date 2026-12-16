@@ -139,7 +139,7 @@
 .diplomacy-chat-wrap .chat-item-archive {
   position: absolute; right: 26px; bottom: 13px; display: grid; place-items: center;
   width: 36px; height: 36px; padding: 0; border: 0; border-radius: 8px;
-  background: transparent; color: #c34174; cursor: pointer;
+  background: transparent; color: var(--ink); cursor: pointer;
 }
 .diplomacy-chat-wrap .chat-list-footer { flex: 0 0 auto; padding: 16px 22px calc(16px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--dip-rule); background: #fff; }
 .diplomacy-chat-wrap .btn-new-chat {
@@ -224,7 +224,6 @@
 .diplomacy-chat-wrap .picker-hint { margin: 12px 0; color: var(--dip-muted); font: 400 13px/1.5 system-ui, sans-serif; }
 .diplomacy-chat-wrap .polity-pick-list { max-height: none; overflow: visible; margin: 12px 0 0; }
 .diplomacy-chat-wrap .polity-pick-item { display: flex; align-items: center; gap: 10px; padding: 10px; min-height: 44px; cursor: pointer; border-radius: 10px; color: var(--dip-ink); }
-.diplomacy-chat-wrap .polity-pick-item.selected { background: #edf4f0; }
 .diplomacy-chat-wrap .polity-pick-item input { width: 18px; height: 18px; accent-color: #4a8c6e; }
 .diplomacy-chat-wrap .btn-create-group-chat {
   position: static; bottom: auto;

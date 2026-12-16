@@ -1110,11 +1110,6 @@
     overflow-y: hidden;
   }
 
-  /* Testata del Dossier più bassa sul telefono: le schede sticky seguono. */
-  .game-shell-desk > .nation-desk {
-    --ws-nation-header-h: 60px;
-  }
-
   .game-shell-rail .command-rail {
     flex-direction: row;
     align-items: center;
@@ -1654,20 +1649,35 @@
   height: 100%;
 }
 
-/* Moduli a corpo unico: tutta la colonna scorre (Ordini, Nazione/Dossier) */
-.game-shell-desk > .suggestions-content,
-.game-shell-desk > .nation-desk {
+/* Moduli a corpo unico: tutta la colonna scorre (Ordini). */
+.game-shell-desk > .suggestions-content {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
 }
 
-/* Il Dossier ha una testata sticky: le schede devono agganciarsi SOTTO di
-   essa, altrimenti la testata (z-index più alto) le copre e non si può più
-   cambiare sezione. L'altezza vive in una variabile, per breakpoint. */
-.game-shell-desk > .nation-desk {
-  --ws-nation-header-h: 66px;
+/* Testata e schede riservano la loro altezza reale, anche su più righe.
+   Solo il corpo scorre: non può finire sotto le schede. */
+.game-shell-desk > .nation-desk,
+.game-shell-desk > .nation-desk > .nation-dock {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.game-shell-desk > .nation-desk .nation-module-header,
+.game-shell-desk > .nation-desk .nation-dock-tabs {
+  position: static;
+  flex: none;
+}
+.game-shell-desk .nation-dock-body {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 12px 16px;
+  scroll-padding-block: 8px 16px;
 }
 
 /* Chat diplomatiche: testata e composer fissi, elenco/thread con scroll interno */

@@ -16,7 +16,7 @@
 }
 .world-map button, .world-map input { font-family: inherit; }
 .world-map button:focus-visible, .world-map input:focus-visible, .world-map .map-keyboard-surface:focus-visible {
-  outline: 3px solid var(--atlas-change) !important;
+  outline: 2px solid var(--atlas-change) !important;
   outline-offset: 2px;
 }
 .world-map .map-keyboard-surface:focus-visible { outline-offset: -3px; }
@@ -36,6 +36,20 @@
   background: transparent; color: var(--atlas-ink); font-size: 14px; padding: 8px 0;
 }
 .map-search input::placeholder { color: var(--atlas-muted); opacity: 1; }
+.map-search input::-webkit-search-cancel-button { display: none; }
+.map-search .map-search-clear {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--atlas-ink);
+  cursor: pointer;
+}
+.map-search .map-search-clear:hover { background: var(--atlas-raised); }
 .map-shortcuts { display: flex; gap: 5px; margin-top: 6px; flex-wrap: wrap; }
 .map-shortcuts button {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;

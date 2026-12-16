@@ -582,22 +582,22 @@ button:disabled { cursor: not-allowed; opacity: .5; }
     letter-spacing: -.02em !important;
   }
 
-  /* Toggle Dispacci: leggibile su notte, con conteggio evidente */
+  /* Toggle Dispacci: stessa superficie degli altri controlli HUD. */
   .game-shell-hud .hud-dispatch-toggle {
     display: inline-flex;
     align-items: center;
     gap: 8px;
     min-height: 38px;
     padding: 0 14px !important;
-    border: 1px solid rgba(248, 241, 229, .45) !important;
-    border-radius: 0 !important;
-    background: transparent !important;
-    color: #f8f1e5 !important;
-    -webkit-text-fill-color: #f8f1e5 !important;
+    border: 1px solid var(--border) !important;
+    border-radius: var(--radius-control) !important;
+    background: var(--surface) !important;
+    color: var(--ink) !important;
+    -webkit-text-fill-color: var(--ink) !important;
     font: 600 12.5px/1 var(--op-utility) !important;
     letter-spacing: .05em !important;
   }
-  .game-shell-hud .hud-dispatch-toggle:hover { background: #f8f1e5 !important; color: var(--op-night) !important; -webkit-text-fill-color: var(--op-night) !important; }
+  .game-shell-hud .hud-dispatch-toggle:hover { background: var(--surface-2) !important; border-color: var(--bronze) !important; }
   .game-shell-hud .hud-dispatch-icon { color: inherit !important; -webkit-text-fill-color: inherit !important; font-size: 15px; }
   .game-shell-hud .hud-dispatch-count {
     min-width: 20px;
@@ -605,8 +605,8 @@ button:disabled { cursor: not-allowed; opacity: .5; }
     padding: 0 5px;
     display: grid;
     place-items: center;
-    border-radius: 0 !important;
-    background: var(--op-red) !important;
+    border-radius: var(--radius-pill) !important;
+    background: var(--accent) !important;
     color: #fff8ec !important;
     -webkit-text-fill-color: #fff8ec !important;
     font: 700 11px/1 var(--op-utility) !important;

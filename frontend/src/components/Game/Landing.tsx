@@ -232,7 +232,11 @@ export function Landing(props: LandingProps) {
         <div className="landing-sections">
           {saves.length > 0 && (
             <section className="landing-section">
-              <h2 className="landing-section-title">📂 Continua partita</h2>
+              <h2 className="landing-section-title">
+                <svg className="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M3 19V5h6l2 3h10v3M3 19h16l3-8H6z" />
+                </svg>{' '}Continua partita
+              </h2>
               <LandingSavesGrid
                 saves={saves}
                 onResume={onResumeSave}
