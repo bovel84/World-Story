@@ -265,7 +265,7 @@ export function OpeningPanelContent({ briefing, onFinish, onSkip, initialPage = 
       </div>
 
       <footer className="opening-foot">
-        <button type="button" className="opening-skip" onClick={onSkip}>Salta il briefing</button>
+        <button type="button" className="opening-skip" onClick={onSkip}>Salta il rapporto</button>
         <div className="opening-nav">
           {page > 0 && (
             <button type="button" className="opening-back" onClick={goPrev} aria-label="Pagina precedente">←</button>

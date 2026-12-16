@@ -1,5 +1,5 @@
 /**
- * World Story — LW01: card del Briefing strategico
+ * World Story — LW01: card del Rapporto strategico
  * ===============================================
  * Presentazione pura di `StrategicBriefing`. Nessuna logica di gioco: la card
  * mostra le voci già derivate e ordinate dal read model.
@@ -32,10 +32,10 @@ export const StrategicBriefingCard: React.FC<StrategicBriefingCardProps> = ({
   const hidden = briefing.items.length - shown.length;
 
   return (
-    <section className={`strategic-briefing level-${briefing.level}`} aria-label="Briefing strategico">
+    <section className={`strategic-briefing level-${briefing.level}`} aria-label="Rapporto strategico">
       <header className="strategic-briefing-head">
         <div>
-          <p className="strategic-briefing-kicker">Briefing strategico</p>
+          <p className="strategic-briefing-kicker">Rapporto strategico</p>
           <h3 className="strategic-briefing-status">{briefing.statusLabel}</h3>
           {context && <p className="strategic-briefing-context">{context}</p>}
         </div>

@@ -42,7 +42,7 @@ test(`Diplomazia: «Apri trattativa» resta toccabile e il conteggio è al singo
   await page.setViewportSize({ width: 390, height });
   installMockApi(page);
   await reachHud(page);
-  try { await page.getByRole('button', { name: 'Salta il briefing' }).click({ timeout: 2_000 }); } catch { /* assente */ }
+  try { await page.getByRole('button', { name: 'Salta il rapporto' }).click({ timeout: 2_000 }); } catch { /* assente */ }
   await page.locator('.rail-btn[aria-label="Diplomazia"]').click();
   await page.locator('.btn-new-chat').click();
   await page.locator('#diplomatic-subject').fill('Accordo sui transiti');

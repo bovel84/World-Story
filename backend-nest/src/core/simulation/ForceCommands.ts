@@ -23,13 +23,14 @@ export type ForceIntent =
   | { kind: 'mergeMany'; units: string[]; into?: string }
   | { kind: 'split'; unit?: string; men?: number; parts?: number; equipment: EquipmentRequest[] }
   | { kind: 'dissolve'; unit?: string }
+  | { kind: 'rename'; from?: string; into: string }
   | { kind: 'move'; unit: string; place: string; equipment: EquipmentRequest[] }
   | { kind: 'produce'; mode: 'build' | 'buy'; equipment: string; quantity: number }
   | { kind: 'reinforce'; unit?: string; men?: number }
   /** `costMld`: il costo già dichiarato nell'atto firmato (stesso numero ovunque). */
   | { kind: 'recall'; men: number; costMld?: number };
 
-const IMPERATIVE = /\b(crea|creare|crei|creiamo|costituisci|costituire|istituisci|fondi|fondere|fonda|fusione|accorpa|accorpare|unisci|unire|unifica|unificare|sciogli|sciogliere|scioglila|dissolvi|dissolvere|sposta|spostare|spostala|trasferisci|trasferire|muovi|muovere|richiama|richiamare|recluta|arruola|produci|produrre|costruisci|importa|importare|compra|comprare|rinforza|rinforzare|dividi|dividere|dividila|spezza|suddividi)\b/;
+const IMPERATIVE = /\b(rinomina|rinominare|chiama|chiamare|intitola|intitolare|crea|creare|crei|creiamo|costituisci|costituire|istituisci|fondi|fondere|fonda|fusione|accorpa|accorpare|unisci|unire|unifica|unificare|sciogli|sciogliere|scioglila|dissolvi|dissolvere|sposta|spostare|spostala|trasferisci|trasferire|muovi|muovere|richiama|richiamare|recluta|arruola|produci|produrre|costruisci|importa|importare|compra|comprare|rinforza|rinforzare|dividi|dividere|dividila|spezza|suddividi)\b/;
 
 const STATE = /\b(quanti uomini|quante unità|quanti reparti|quanta riserva|riserva|massimo richiamabile|bacino|deposito|quali armi|che armi|dove sono|dove si trovano|stato delle forze|stato della forze|consistenza|organico|situazione delle forze)\b/;
 
@@ -197,6 +198,13 @@ export function parseForceIntent(text: string, options: { lastUnit?: string } = 
     return { kind: 'dissolve', unit: pronounUnit(body, options) ?? unitOf(body, 'sciogli|sciogliere|dissolvi|dissolvere|smantella') ?? options.lastUnit };
   }
 
+  const rename = body.match(/\b(?:rinomina|rinominare|chiama|chiamare|intitola|intitolare)\b\s+(?:il\s+|la\s+|l['’])?[«"']?(.+?)[»"']?\s+(?:in|come)\s+[«"']?(.+?)[»"']?\.?$/i);
+  if (rename) {
+    const from = rename[1].replace(/[«»"']/g, '').trim();
+    const into = rename[2].replace(/[«»"']/g, '').trim();
+    if (into) return { kind: 'rename', ...(from ? { from } : {}), into };
+  }
+
   if (/\b(sposta|spostare|spostala|trasferisci|trasferire|trasferiscila|muovi|muovere|marciare|marcia)\b/.test(lower)) {
     const place = placeOf(body);
     const unit = pronounUnit(body, options) ?? unitOf(body, 'sposta|spostare|trasferisci|trasferire|muovi|muovere');
@@ -305,7 +313,7 @@ const MILITARY_NOUN = /\b(divisione|divisioni|brigata|brigate|reggimento|reggime
 
 export function looksLikeForceOrder(text: string): boolean {
   const lower = String(text || '').toLowerCase();
-  const verb = /\b(fondi|fondere|fonda|fusione|accorpa|accorpare|unisci|unire|concentra|sciogli|sciogliere|scioglimento|dividi|dividere)\b/.test(lower);
+  const verb = /\b(fondi|fondere|fonda|fusione|accorpa|accorpare|unisci|unire|concentra|sciogli|sciogliere|scioglimento|dividi|dividere|rinomina|rinominare|chiama|intitola)\b/.test(lower);
   // Solo lessico militare: «una nuova formazione politica» o «un'unità
   // operativa» non sono reparti e restano al run narrativo.
   return verb && MILITARY_NOUN.test(lower);
@@ -318,6 +326,7 @@ export type ForceOperation =
   | { op: 'mergeMany'; unitIds: string[]; intoUnitId: string }
   | { op: 'split'; unitId: string; men: number; equipment: Record<string, number>; name?: string }
   | { op: 'dissolve'; unitId: string }
+  | { op: 'rename'; unitId: string; name: string }
   | { op: 'reallocate'; fromUnitId: string; toUnitId: string; men: number; equipment: Record<string, number> }
   | { op: 'establishment'; unitId: string; men: number }
   | { op: 'move'; unitId: string; regionId: string }

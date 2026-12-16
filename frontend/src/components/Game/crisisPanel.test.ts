@@ -24,7 +24,7 @@ describe('presentazione della crisi', () => {
 
   it('ha un’etichetta per ogni strada del collasso', () => {
     expect(CRISIS_DIMENSION_LABEL.revolt).toBe('Rivolta interna');
-    expect(CRISIS_DIMENSION_LABEL.insolvency).toBe('Default sul debito');
+    expect(CRISIS_DIMENSION_LABEL.insolvency).toBe('Insolvenza sul debito');
     expect(CRISIS_DIMENSION_LABEL.invasion).toBe('Invasione straniera');
   });
 

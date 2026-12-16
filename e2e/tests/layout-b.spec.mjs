@@ -37,7 +37,7 @@ const intersects = (a, b) => a.x < b.right - 1 && b.x < a.right - 1
 
 async function enterGame(page) {
   await reachHud(page);
-  const skip = page.getByRole('button', { name: 'Salta il briefing' });
+  const skip = page.getByRole('button', { name: 'Salta il rapporto' });
   try { await skip.click({ timeout: 2_000 }); } catch { /* nessun briefing */ }
 }
 

@@ -309,4 +309,20 @@ describe('rivolta e cibo: la produzione conta quanto il magazzino', () => {
     expect(revolt({ foodCoverageMonths: 1.2 }).drivers.join(' ')).toMatch(/cibo/);
     expect(revolt({ foodCoverageMonths: 5 }).drivers.join(' ')).not.toMatch(/cibo/);
   });
+
+  it('i numeri dei fattori di crisi sono in italiano (virgola, migliaia con il punto)', () => {
+    const { risks } = assessCrisis({
+      ...base,
+      debtRatioPct: 108.7,
+      debtServicePct: 15.1,
+      militaryPower: 365.4,
+      hostileNeighbours: [{ polityId: 'FRA', name: 'Francia', militaryPower: 365.2 }],
+    });
+    const text = risks.flatMap(risk => risk.drivers).join(' · ');
+    expect(text).toContain('debito 108,7% del PIL');
+    expect(text).toContain('servizio del debito 15,1% delle entrate');
+    expect(text).toContain('potenza militare propria 365,4');
+    expect(text).toContain('365,2');
+    expect(text).not.toMatch(/\d+\.\d/);
+  });
 });

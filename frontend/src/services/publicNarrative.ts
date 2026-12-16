@@ -1,3 +1,4 @@
+import { formatEngineProse } from '../utils/format';
 /** Filtro difensivo per cronache legacy o payload SSE di server precedenti. */
 export function publicNarrativeText(value: unknown, playerPolityName?: string): string {
   const nation = String(playerPolityName || '').trim() || 'la nazione controllata';
@@ -57,5 +58,7 @@ export function publicNarrativeText(value: unknown, playerPolityName?: string): 
   for (const [raw, label] of Object.entries(labels)) {
     text = text.replace(new RegExp(`\\b${raw}\\b`, 'gi'), label);
   }
-  return text.replace(/[ \t]+([,.;:!?])/g, '$1').replace(/[ \t]{2,}/g, ' ').trim();
+  // Unico formatter numerico: anche cronaca e dispacci in italiano (virgola,
+  // migliaia col punto), senza toccare anni, date o identificativi.
+  return formatEngineProse(text.replace(/[ \t]+([,.;:!?])/g, '$1').replace(/[ \t]{2,}/g, ' ').trim());
 }

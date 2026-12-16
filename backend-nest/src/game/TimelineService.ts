@@ -18,6 +18,8 @@
 import { gameRepository } from '../repositories';
 import { projectProgress } from '../core/simulation/MilitaryProduction';
 import { sanitizeEventRegionIds } from '../domain/event-regions';
+import { forceReceiptRepository } from '../repositories/force-receipt.repository';
+import { forceChronicleEvent } from '../core/simulation/ForceChronicle';
 
 export interface TimelineEventRecord {
   id: string;
@@ -136,8 +138,36 @@ export class TimelineService {
     const safeAfter = Number.isFinite(afterTurn) && afterTurn >= 0 ? Math.floor(afterTurn) : 0;
     const { rows, hasMore } = gameRepository.getTimelinePage(this.gameId, safeAfter, safeLimit);
     const timeline = this.buildEntries(rows as TimelineSource[]);
-    const last = timeline.at(-1);
-    return { timeline, hasMore, nextAfter: last ? last.turn : safeAfter };
+    // Gli ordini di forza eseguiti sono in cronaca SUBITO, senza aspettare il
+    // prossimo avanzamento: le ricevute non ancora confluite nei turni salvati
+    // entrano qui con lo stesso id `force-<ricevuta>` (niente doppioni).
+    const present = new Set(timeline.flatMap(entry => entry.events.map(event => event.id)));
+    let pending: Array<{ turn: number; date: string; events: TimelineEntry['events']; narration: string }> = [];
+    try {
+      const receipts = forceReceiptRepository.list(this.gameId, 200)
+        .filter(receipt => receipt.status !== 'respinto')
+        .map(receipt => forceChronicleEvent(receipt))
+        .filter(event => !present.has(event.id) && !timeline.some(entry => entry.date === event.date && entry.events.some(row => row.headline === event.headline)))
+        .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+      const lastTurn = timeline.at(-1)?.turn ?? 0;
+      pending = receipts.map(event => ({
+        turn: lastTurn,
+        date: event.date,
+        events: [{
+          id: event.id,
+          date: event.date,
+          headline: this.publicText(event.headline),
+          detail: this.publicText(event.detail),
+          source: 'world' as const,
+        }],
+        narration: '',
+      }));
+    } catch (error) {
+      console.warn('[Timeline] Ordini di forza non disponibili:', error);
+    }
+    const merged = [...pending, ...timeline].sort((a, b) => a.date.localeCompare(b.date) || a.turn - b.turn);
+    const last = merged.at(-1);
+    return { timeline: merged, hasMore, nextAfter: last ? last.turn : safeAfter };
   }
 
   /**

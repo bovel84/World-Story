@@ -55,7 +55,7 @@ test('apertura: 5 pagine, porte d’ingresso, non missioni', async ({ page }) =>
   await expect(page.locator('.government-office')).toBeVisible({ timeout: 10_000 });
 });
 
-test('apertura: «Salta il briefing» e «Rivedi introduzione» dal menu', async ({ page }) => {
+test('apertura: «Salta il rapporto» e «Rivedi introduzione» dal menu', async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   installMockApi(page, { showOpening: true });
   await reachHud(page);

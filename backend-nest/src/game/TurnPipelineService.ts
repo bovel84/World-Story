@@ -75,7 +75,7 @@ export interface TurnPipelineContext {
   /** P0 — esegue gli atti firmati che sono ordini di forza e restituisce il resto. */
   applySignedForceOrders?(actions: PendingAction[]): { remaining: PendingAction[] };
   /** Ricevute Forze non ancora in cronaca: da riportare nel turno che si persiste. */
-  claimForceChronicle?(turn: number): Array<{ date: string; headline: string; detail: string }>;
+  claimForceChronicle?(turn: number): Array<{ id: string; date: string; headline: string; detail: string }>;
   outcomesByActionId(...args: any[]): any;
   advanceWorldState(...args: any[]): string[];
   applyFrontierPlacements(...args: any[]): RegionState[];
@@ -1139,6 +1139,13 @@ export class TurnPipelineService {
         voidedHeadlines,
         sourceActionIdsByHeadline: sourceActionsByHeadline,
         simulationId: simulationRunId || undefined,
+      });
+      // La voce di un ordine di forza porta l'id stabile `force-<ricevuta>`: la
+      // timeline la legge subito e non la ripete quando il turno è salvato.
+      const forceById = new Map(forceChronicle.map(entry => [entry.headline, entry.id]));
+      turnResult.timelineEvents = turnResult.timelineEvents.map(row => {
+        const id = forceById.get(row.headline);
+        return id ? { ...row, id } : row;
       });
       for (const [index, change] of persistedRelationshipChanges.entries()) {
         turnResult.timelineEvents.push({

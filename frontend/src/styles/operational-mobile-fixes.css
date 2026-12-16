@@ -967,3 +967,326 @@
     padding-right: 12px !important;
   }
 }
+
+/* ==========================================================================
+   Audit 16/12 notte — Nazione e Rapporti strategici a 390 px.
+   Testi sotto WCAG AA sul fondo reale (carta chiara o carta interna) corretti
+   con coppie misurate; le regole stanno qui perché questo foglio è caricato
+   dopo la palette chiara e dopo i moduli.
+   ========================================================================== */
+
+/* Rapporti strategici: la card del dossier torna carta chiara, non testo
+   scuro su gradiente notturno. */
+.game-shell .strategic-briefing,
+.strategic-briefing {
+  background: #fff9ea !important;
+  color: #26382f !important;
+  border-color: #d6c49d !important;
+  border-left-color: var(--sb-accent, #426b54) !important;
+  box-shadow: 0 5px 20px rgb(44 63 44 / 12%) !important;
+}
+.game-shell .strategic-briefing.level-critical,
+.strategic-briefing.level-critical { --sb-accent: #a64435; border-left-color: #a64435 !important; }
+.game-shell .strategic-briefing.level-attention,
+.strategic-briefing.level-attention { --sb-accent: #ad7b29; border-left-color: #ad7b29 !important; }
+.game-shell .strategic-briefing.level-stable,
+.strategic-briefing.level-stable { --sb-accent: #426b54; border-left-color: #426b54 !important; }
+.game-shell .strategic-briefing .strategic-briefing-kicker,
+.strategic-briefing .strategic-briefing-kicker {
+  color: #4b3a8f !important;
+  -webkit-text-fill-color: #4b3a8f !important;
+}
+.game-shell .strategic-briefing .strategic-briefing-status,
+.strategic-briefing .strategic-briefing-status {
+  color: #1f2b26 !important;
+  -webkit-text-fill-color: #1f2b26 !important;
+}
+.game-shell .strategic-briefing.level-critical .strategic-briefing-status,
+.strategic-briefing.level-critical .strategic-briefing-status { color: #9b2c2c !important; -webkit-text-fill-color: #9b2c2c !important; }
+.game-shell .strategic-briefing.level-attention .strategic-briefing-status,
+.strategic-briefing.level-attention .strategic-briefing-status { color: #7a5400 !important; -webkit-text-fill-color: #7a5400 !important; }
+.game-shell .strategic-briefing.level-stable .strategic-briefing-status,
+.strategic-briefing.level-stable .strategic-briefing-status { color: #1f6b3a !important; -webkit-text-fill-color: #1f6b3a !important; }
+.game-shell .strategic-briefing :is(.strategic-briefing-context, .strategic-briefing-more),
+.strategic-briefing :is(.strategic-briefing-context, .strategic-briefing-more) {
+  color: #4f5d55 !important;
+  -webkit-text-fill-color: #4f5d55 !important;
+}
+.game-shell .strategic-briefing .strategic-briefing-pill,
+.strategic-briefing .strategic-briefing-pill {
+  background: #efe3c8 !important;
+  color: #1f2b26 !important;
+  -webkit-text-fill-color: #1f2b26 !important;
+}
+.game-shell .strategic-briefing .strategic-briefing-item,
+.strategic-briefing .strategic-briefing-item {
+  background: #fbf4e4 !important;
+  border-color: #d6c49d !important;
+}
+.game-shell .strategic-briefing .strategic-briefing-item.is-critical,
+.strategic-briefing .strategic-briefing-item.is-critical { background: #f7e4e0 !important; border-color: #c08a83 !important; }
+.game-shell .strategic-briefing .strategic-briefing-item.is-warning,
+.strategic-briefing .strategic-briefing-item.is-warning { background: #f6ecd6 !important; border-color: #c3a967 !important; }
+.game-shell .strategic-briefing .strategic-briefing-item.is-opportunity,
+.game-shell .strategic-briefing .strategic-briefing-item.is-positive,
+.strategic-briefing .strategic-briefing-item.is-opportunity,
+.strategic-briefing .strategic-briefing-item.is-positive { background: #e6f2e8 !important; border-color: #94b8a2 !important; }
+.game-shell .strategic-briefing .strategic-briefing-text b,
+.strategic-briefing .strategic-briefing-text b { color: #1f2b26 !important; -webkit-text-fill-color: #1f2b26 !important; }
+.game-shell .strategic-briefing .strategic-briefing-text small,
+.strategic-briefing .strategic-briefing-text small { color: #4f5d55 !important; -webkit-text-fill-color: #4f5d55 !important; }
+.game-shell .strategic-briefing .strategic-briefing-empty,
+.strategic-briefing .strategic-briefing-empty { color: #34463c !important; -webkit-text-fill-color: #34463c !important; }
+
+/* Striscia compatta: stesse coppie leggibili, con il fill esplicito per WebKit. */
+.game-shell .compact-briefing {
+  background: #fff9ea !important;
+  color: #294739 !important;
+  border-color: #d6c49d !important;
+}
+.game-shell .compact-briefing :is(.compact-briefing-status, .compact-briefing-label, .compact-briefing-list li),
+.game-shell .compact-briefing.level-critical .compact-briefing-status,
+.game-shell .compact-briefing.level-attention .compact-briefing-status,
+.game-shell .compact-briefing.level-stable .compact-briefing-status {
+  color: #604a23 !important;
+  -webkit-text-fill-color: #604a23 !important;
+}
+.game-shell .compact-briefing-list li.tone-critical .compact-briefing-label { color: #9d3d30 !important; -webkit-text-fill-color: #9d3d30 !important; }
+.game-shell .compact-briefing-list li.tone-warning .compact-briefing-label { color: #79551d !important; -webkit-text-fill-color: #79551d !important; }
+.game-shell .compact-briefing-list li.tone-opportunity .compact-briefing-label,
+.game-shell .compact-briefing-list li.tone-positive .compact-briefing-label { color: #1f6b3a !important; -webkit-text-fill-color: #1f6b3a !important; }
+.game-shell .compact-briefing-open {
+  background: #fdfbf4 !important;
+  color: #31543e !important;
+  -webkit-text-fill-color: #31543e !important;
+  border-color: #aabda8 !important;
+}
+.game-shell .compact-briefing-dismiss { color: #566951 !important; -webkit-text-fill-color: #566951 !important; }
+
+/* Nazione — testi che stavano direttamente sulla carta con i colori del tema
+   scuro (azzurro chiaro o viola su crema). */
+:is(.nation-dock, .nation-desk) :is(.nation-section-voice, .nation-block-desc, .nation-footnote, .nation-crisis-summary, .nation-government-status) {
+  color: #34463c !important;
+  -webkit-text-fill-color: #34463c !important;
+}
+/* Il suggerimento della metrica vive dentro la scheda scura: resta chiaro. */
+:is(.nation-dock, .nation-desk) .nation-metric-hint {
+  color: #8fa0bc !important;
+  -webkit-text-fill-color: #8fa0bc !important;
+}
+:is(.nation-dock, .nation-desk) .nation-footnote { color: #4f5d55 !important; -webkit-text-fill-color: #4f5d55 !important; }
+:is(.nation-dock, .nation-desk) .nation-footnote b { color: #4b3a8f !important; -webkit-text-fill-color: #4b3a8f !important; }
+:is(.nation-dock, .nation-desk) :is(.nation-group-head, .nation-subhead) { color: #26382f !important; -webkit-text-fill-color: #26382f !important; }
+:is(.nation-dock, .nation-desk) .nation-group-head { color: #4b3a8f !important; -webkit-text-fill-color: #4b3a8f !important; }
+:is(.nation-dock, .nation-desk) .nation-government-status { color: #4f5d55 !important; -webkit-text-fill-color: #4f5d55 !important; }
+:is(.nation-dock, .nation-desk) .nation-government-status.is-error { color: #8d2f27 !important; -webkit-text-fill-color: #8d2f27 !important; }
+:is(.nation-dock, .nation-desk) .nation-technology-owned,
+:is(.nation-dock, .nation-desk) .nation-technology-owned b { color: #26382f !important; -webkit-text-fill-color: #26382f !important; }
+:is(.nation-dock, .nation-desk) .nation-technology-owned b { color: #1f2b26 !important; -webkit-text-fill-color: #1f2b26 !important; }
+
+/* Stati vuoti (Nazione e pannelli del desk): testo scuro su carta. */
+.nation-empty {
+  color: #34463c !important;
+  -webkit-text-fill-color: #34463c !important;
+  border-color: #b8af9d !important;
+  background: transparent !important;
+}
+
+/* Crisi: intestazione e riepilogo direttamente sulla carta; l'epilogo resta
+   una scheda chiara con testo scuro. */
+:is(.nation-dock, .nation-desk) .nation-crisis-headline { color: #1f2b26 !important; -webkit-text-fill-color: #1f2b26 !important; }
+:is(.nation-dock, .nation-desk) .nation-crisis-headline.level-watch { color: #7a5400 !important; -webkit-text-fill-color: #7a5400 !important; }
+:is(.nation-dock, .nation-desk) .nation-crisis-headline.level-critical { color: #9b2c2c !important; -webkit-text-fill-color: #9b2c2c !important; }
+:is(.nation-dock, .nation-desk) .nation-crisis-ending {
+  background: #f7e4e0 !important;
+  border-color: #c08a83 !important;
+  color: #7a231e !important;
+  -webkit-text-fill-color: #7a231e !important;
+}
+
+/* APPROFONDIMENTI e dettagli richiudibili: fondo carta e inchiostro scuro. */
+:is(.nation-dock, .nation-desk) .nation-deepdive { border-top-color: #d6c9b2 !important; }
+:is(.nation-dock, .nation-desk) :is(.nation-deepdive, .nation-synthesis-detail) > summary {
+  background: #f3ecdd !important;
+  border-color: #b8af9d !important;
+  color: #26382f !important;
+  -webkit-text-fill-color: #26382f !important;
+}
+:is(.nation-dock, .nation-desk) :is(.nation-deepdive, .nation-synthesis-detail) > summary:hover,
+:is(.nation-dock, .nation-desk) :is(.nation-deepdive, .nation-synthesis-detail) > summary:focus-visible {
+  background: #e9e0cd !important;
+  color: #1f2b26 !important;
+  -webkit-text-fill-color: #1f2b26 !important;
+}
+
+/* Politica fiscale e prestito: controlli e note sulla carta. */
+:is(.nation-dock, .nation-desk) .nation-tax-control label span { color: #4f5d55 !important; -webkit-text-fill-color: #4f5d55 !important; }
+:is(.nation-dock, .nation-desk) .nation-tax-control label b { color: #1f2b26 !important; -webkit-text-fill-color: #1f2b26 !important; }
+:is(.nation-dock, .nation-desk) .nation-tax-scale { color: #4f5d55 !important; -webkit-text-fill-color: #4f5d55 !important; }
+:is(.nation-dock, .nation-desk) .nation-tax-scale em { color: #4b3a8f !important; -webkit-text-fill-color: #4b3a8f !important; }
+:is(.nation-dock, .nation-desk) .nation-tax-effects li { color: #26382f !important; -webkit-text-fill-color: #26382f !important; }
+:is(.nation-dock, .nation-desk) .nation-tax-actions em { color: #4f5d55 !important; -webkit-text-fill-color: #4f5d55 !important; }
+:is(.nation-dock, .nation-desk) .nation-tax-actions button {
+  background: #245c43 !important;
+  border-color: #1c4934 !important;
+  color: #fffdf7 !important;
+  -webkit-text-fill-color: #fffdf7 !important;
+}
+:is(.nation-dock, .nation-desk) .nation-tax-actions button:disabled {
+  background: #dfe6dc !important;
+  border-color: #aeb7ad !important;
+  color: #35403a !important;
+  -webkit-text-fill-color: #35403a !important;
+  opacity: 1 !important;
+}
+:is(.nation-dock, .nation-desk) .nation-debt-overdraft { color: #6b4a12 !important; -webkit-text-fill-color: #6b4a12 !important; }
+:is(.nation-dock, .nation-desk) .nation-borrow {
+  background: #101d31 !important;
+  border-color: #3c5274 !important;
+}
+
+/* Bilancio materiale, risorse e arsenale: le schede traslucide diventano carte
+   opache sul foglio, così i testi chiari restano sopra ≥ 4,5:1. */
+:is(.nation-dock, .nation-desk) .material-balance-title { color: #4f5d55 !important; -webkit-text-fill-color: #4f5d55 !important; }
+:is(.nation-dock, .nation-desk) .material-balance-row {
+  background: #101d31 !important;
+  border-color: #354966 !important;
+}
+:is(.nation-dock, .nation-desk) .material-balance-empty { color: #34463c !important; -webkit-text-fill-color: #34463c !important; }
+:is(.nation-dock, .nation-desk) .resource-chips li {
+  background: #13241f !important;
+  border-color: #3f735a !important;
+}
+:is(.nation-dock, .nation-desk) .resource-chips li.depleted {
+  background: #2b1b19 !important;
+  border-color: #a9564b !important;
+}
+:is(.nation-dock, .nation-desk) .resource-market-head { color: #4f5d55 !important; -webkit-text-fill-color: #4f5d55 !important; }
+:is(.nation-dock, .nation-desk) .resource-market-row {
+  padding: 8px 10px !important;
+  border: 1px solid #354966 !important;
+  border-radius: 8px !important;
+  background: #101d31 !important;
+}
+:is(.nation-dock, .nation-desk) .arms-production-item {
+  background: #101d31 !important;
+  border-color: #354966 !important;
+}
+:is(.nation-dock, .nation-desk) .arms-production-item.status-failed {
+  background: #271418 !important;
+  border-color: #a95656 !important;
+}
+:is(.nation-dock, .nation-desk) .arms-domains li,
+:is(.nation-dock, .nation-desk) .arms-domain li,
+:is(.nation-dock, .nation-desk) .arms-list li {
+  background: #101d31 !important;
+  border-color: #354966 !important;
+}
+:is(.nation-dock, .nation-desk) .arms-domain h4 { color: #4b3a8f !important; -webkit-text-fill-color: #4b3a8f !important; }
+:is(.nation-dock, .nation-desk) .arms-summary-line { color: #26382f !important; -webkit-text-fill-color: #26382f !important; }
+:is(.nation-dock, .nation-desk) .arms-legend p { color: #34463c !important; -webkit-text-fill-color: #34463c !important; }
+:is(.nation-dock, .nation-desk) .arms-legend b { color: #1f2b26 !important; -webkit-text-fill-color: #1f2b26 !important; }
+:is(.nation-dock, .nation-desk) .arms-legend i { color: #4b3a8f !important; -webkit-text-fill-color: #4b3a8f !important; }
+:is(.nation-dock, .nation-desk) .arms-actions button:disabled {
+  opacity: 1 !important;
+  background: #1a2334 !important;
+  border-color: #354966 !important;
+  color: #9aa6bd !important;
+  -webkit-text-fill-color: #9aa6bd !important;
+}
+:is(.nation-dock, .nation-desk) .resource-trade-btn:disabled,
+:is(.nation-dock, .nation-desk) .nation-borrow button:disabled {
+  opacity: 1 !important;
+  background: #1a2334 !important;
+  border-color: #354966 !important;
+  color: #9aa6bd !important;
+  -webkit-text-fill-color: #9aa6bd !important;
+}
+
+/* Filoni del mondo: scheda opaca, testi chiari sul fondo scuro. */
+:is(.nation-dock, .nation-desk) .storyline-item { background: #101d31 !important; }
+
+/* Quadro d'insieme: verdetto e attenzioni seguono la carta delle altre schede. */
+:is(.game-shell-desk, .nation-dock, .nation-desk) .op-verdict {
+  background: #fffdf7 !important;
+  border-color: #cdd6c9 !important;
+  color: #26382f !important;
+}
+:is(.game-shell-desk, .nation-dock, .nation-desk) .op-verdict b { color: #1f2b26 !important; -webkit-text-fill-color: #1f2b26 !important; }
+:is(.game-shell-desk, .nation-dock, .nation-desk) .op-verdict em { color: #4f5d55 !important; -webkit-text-fill-color: #4f5d55 !important; }
+:is(.game-shell-desk, .nation-dock, .nation-desk) .op-attention > small { color: #4f5d55 !important; -webkit-text-fill-color: #4f5d55 !important; }
+:is(.game-shell-desk, .nation-dock, .nation-desk) .op-attention li {
+  background: #101d31 !important;
+  border-color: #354966 !important;
+}
+:is(.game-shell-desk, .nation-dock, .nation-desk) .op-drivers b { color: #1f2b26 !important; -webkit-text-fill-color: #1f2b26 !important; }
+:is(.game-shell-desk, .nation-dock, .nation-desk) .op-drivers em { color: #4f5d55 !important; -webkit-text-fill-color: #4f5d55 !important; }
+:is(.game-shell-desk, .nation-dock, .nation-desk) .op-goto {
+  background: #eef3e9 !important;
+  border-color: #9ab3a0 !important;
+  color: #28563b !important;
+  -webkit-text-fill-color: #28563b !important;
+}
+:is(.game-shell-desk, .nation-dock, .nation-desk) .op-detail-block h4 {
+  color: #1f2b26 !important;
+  -webkit-text-fill-color: #1f2b26 !important;
+  opacity: 1 !important;
+}
+:is(.game-shell-desk, .nation-dock, .nation-desk) .op-detail-list li { color: #26382f !important; }
+:is(.game-shell-desk, .nation-dock, .nation-desk) .op-detail-list li > span {
+  color: #34463c !important;
+  -webkit-text-fill-color: #34463c !important;
+  opacity: 1 !important;
+}
+:is(.game-shell-desk, .nation-dock, .nation-desk) .op-detail-list li > small {
+  color: #4f5d55 !important;
+  -webkit-text-fill-color: #4f5d55 !important;
+  opacity: 1 !important;
+}
+:is(.game-shell-desk, .nation-dock, .nation-desk) .op-detail-list li > em {
+  color: #4f5d55 !important;
+  -webkit-text-fill-color: #4f5d55 !important;
+  opacity: 1 !important;
+}
+:is(.game-shell-desk, .nation-dock, .nation-desk) .op-detail-note {
+  color: #4f5d55 !important;
+  -webkit-text-fill-color: #4f5d55 !important;
+  opacity: 1 !important;
+}
+:is(.game-shell-desk, .nation-dock, .nation-desk) .op-detail-note.tone-negative {
+  color: #8d2f27 !important;
+  -webkit-text-fill-color: #8d2f27 !important;
+}
+
+/* Pressioni (Questioni): le liste sul foglio usano inchiostro scuro. */
+:is(.nation-dock, .nation-desk) .nation-pressure-dossier {
+  background: #0c1626 !important;
+  border-color: #2c3f5c !important;
+}
+:is(.nation-dock, .nation-desk) .nation-pressure-recent { color: #34463c !important; -webkit-text-fill-color: #34463c !important; }
+:is(.nation-dock, .nation-desk) .nation-pressure-recent summary { color: #4b3a8f !important; -webkit-text-fill-color: #4b3a8f !important; }
+:is(.nation-dock, .nation-desk) .nation-pressure-recent b { color: #1f2b26 !important; -webkit-text-fill-color: #1f2b26 !important; }
+:is(.nation-dock, .nation-desk) .nation-pressure-recent span { color: #4f5d55 !important; -webkit-text-fill-color: #4f5d55 !important; }
+
+/* Processi: le intestazioni di gruppo stanno sulla carta, non sul notturno. */
+:is(.nation-dock, .nation-desk) .nation-process-category { color: #34463c !important; -webkit-text-fill-color: #34463c !important; }
+:is(.nation-dock, .nation-desk) .nation-process-group.is-completed .nation-process-category { color: #1f6b3a !important; -webkit-text-fill-color: #1f6b3a !important; }
+
+/* La voce della fazione in attesa: il battito non deve scendere sotto AA. */
+:is(.nation-dock, .nation-desk) .nation-faction-speaking { color: #c6d3e6 !important; -webkit-text-fill-color: #c6d3e6 !important; }
+@keyframes nation-speaking-light {
+  0%, 100% { opacity: .85; }
+  50% { opacity: 1; }
+}
+:is(.nation-dock, .nation-desk) .nation-faction-speaking { animation-name: nation-speaking-light; }
+@media (prefers-reduced-motion: reduce) {
+  :is(.nation-dock, .nation-desk) .nation-faction-speaking { animation: none !important; opacity: .9 !important; }
+}
+
+/* Audit 16/12 — badge di qualità del catalogo armi sulle schede scure (#101d31):
+   testo chiaro ad alto contrasto (≥ 4,5:1) e bordi visibili. */
+.arms-tier { color: #e8eef5; border-color: rgba(232, 238, 245, 0.45); }
+.arms-tier.tone-neutral { color: #e8eef5; border-color: rgba(232, 238, 245, 0.45); }
+.arms-tier.tone-positive { color: #a7e6c4; border-color: rgba(167, 230, 196, 0.6); }
+.arms-tier.tone-warning { color: #f4d08a; border-color: rgba(244, 208, 138, 0.6); }
+.arms-tier.tone-negative { color: #f5b0b0; border-color: rgba(245, 176, 176, 0.6); }

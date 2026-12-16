@@ -215,6 +215,11 @@ export interface NationSnapshot {
   acknowledgeMandateDecision: (mandateId: string, kind: string) => Promise<void>;
 }
 
+
+/** Chiede alla cronaca di rileggere subito (voce immediata dopo un'operazione). */
+function requestFeedRefresh() {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('ws:feed-refresh'));
+}
 export function useNationSnapshot({
   gameId,
   currentTurn,
@@ -566,6 +571,7 @@ export function useNationSnapshot({
       if (result.financedMln > 0) {
         notify(`Spesa finanziata a debito: ${formatMoney(result.financedMln / 1000, { currency: 'mld', decimals: 3 })} (debito ${formatMoney(result.debtMld, { currency: 'mld', decimals: 2 })}).`, 'info');
       }
+      requestFeedRefresh();
       const [arms, national] = await Promise.all([
         gameApi.arsenal(gameId),
         gameApi.nationalState(gameId),
@@ -656,6 +662,7 @@ export function useNationSnapshot({
         return result;
       }
       notify(result.note, 'success');
+      requestFeedRefresh();
       const [arms, national] = await Promise.all([
         gameApi.arsenal(gameId),
         gameApi.nationalState(gameId),
@@ -696,6 +703,7 @@ export function useNationSnapshot({
         return result;
       }
       notify(result.blockedReason || result.note, result.blocked ? 'info' : 'success');
+      requestFeedRefresh();
       const [arms, national] = await Promise.all([
         gameApi.arsenal(gameId),
         gameApi.nationalState(gameId),
@@ -740,6 +748,7 @@ export function useNationSnapshot({
       return result;
     }
     notify((result as ForceRecallResult).note || 'Richiamo eseguito.', 'success');
+    requestFeedRefresh();
     const [arms, national] = await Promise.all([gameApi.arsenal(gameId), gameApi.nationalState(gameId), refreshMilitaryState()]);
     if (epoch === snapshotEpoch.current) {
       setNationalArms(arms);

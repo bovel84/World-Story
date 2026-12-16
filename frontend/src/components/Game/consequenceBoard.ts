@@ -11,7 +11,7 @@
  *
  * Quattro regole, le stesse del progetto:
  *  - la plancia è un **read model puro**: legge bozza, strada e verifica del
- *    motore; **non** tocca salvataggi, risorse, turno, code eventi o RNG;
+ *    motore; **non** tocca salvataggi, risorse, turno, code eventi o sorteggi;
  *  - **i costi della preview sono gli stessi che il motore applica**: la stima
  *    arriva dalla verifica di fattibilità (`checkFeasibility`), che usa la
  *    stessa funzione di costo dell'esecuzione; qui non si ricalcola niente;
@@ -105,7 +105,7 @@ export interface ConsequenceBoard {
 }
 
 const PREVIEW_NOTE =
-  'La plancia è una lettura: non modifica salvataggi, risorse, turno, code eventi o RNG. '
+  'La plancia è una lettura: non modifica salvataggi, risorse, turno, code eventi o sorteggi. '
   + 'I costi sono quelli che il motore applica all’esecuzione, nelle stesse condizioni.';
 
 /**

@@ -1,3 +1,4 @@
+import { forceChronicleEvent } from './core/simulation/ForceChronicle';
 /**
  * World Story — Game Session
  * ========================
@@ -5535,7 +5536,7 @@ export class GameSession {
   private forceReceiptTitle(operations: ForceOperation[]): string {
     const labels: Record<string, string> = {
       create: 'Nuova divisione', merge: 'Fusione di reparti', mergeMany: 'Fusione di reparti', split: 'Divisione di un reparto',
-      dissolve: 'Scioglimento', reallocate: 'Riassegnazione', establishment: 'Organico autorizzato', move: 'Movimento',
+      dissolve: 'Scioglimento', rename: 'Rinomina', reallocate: 'Riassegnazione', establishment: 'Organico autorizzato', move: 'Movimento',
       reinforce: 'Rinforzo', reequip: 'Riequipaggiamento', produce: 'Produzione', recall: 'Richiamo dal bacino',
     };
     const unique = [...new Set(operations.map(operation => labels[operation.op] || 'Ordine di forza'))];
@@ -5593,7 +5594,7 @@ export class GameSession {
    * il rollback riporta le ricevute a «non ancora in cronaca» e nessuna voce
    * va persa né viene scritta due volte.
    */
-  claimForceChronicle(turn: number): Array<{ date: string; headline: string; detail: string }> {
+  claimForceChronicle(turn: number): Array<{ id: string; date: string; headline: string; detail: string }> {
     let receipts: ForceReceipt[] = [];
     try {
       receipts = forceReceiptRepository.unchronicled(this.id);
@@ -5603,21 +5604,7 @@ export class GameSession {
     }
     if (receipts.length === 0) return [];
     forceReceiptRepository.markChronicled(this.id, receipts.map(receipt => receipt.id), turn);
-    const number = (row: { unit: string }, value: number) => row.unit === 'mld'
-      ? `${value.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} mld`
-      : Math.round(value).toLocaleString('it-IT');
-    return receipts.map(receipt => {
-      const changed = receipt.rows.filter(row => row.before !== row.after).slice(0, 6);
-      const diff = changed.map(row => `${row.label} ${number(row, row.before)} → ${number(row, row.after)}`).join(' · ');
-      const cost = receipt.costMld > 0 ? `costo ${receipt.costMld.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 3 })} mld` : 'costo 0';
-      const origin = receipt.source === 'chat' ? 'ordine dal Ministro della Guerra' : receipt.source === 'atto' ? 'atto firmato' : 'modulo Forze';
-      const stateLabel = receipt.status === 'parziale' ? ' (parziale)' : receipt.status === 'in_corso' ? ' (in corso)' : '';
-      return {
-        date: receipt.gameDate,
-        headline: `Forze — ${receipt.title}${stateLabel}: ${receipt.summary} Verifica: ${diff || 'nessuna variazione numerica'}. ${cost[0].toUpperCase()}${cost.slice(1)}, ${receipt.timing} (${origin}).`,
-        detail: `${receipt.summary}\n\nVerifica del motore: ${diff || 'nessuna variazione numerica'}.\n${cost}, ${receipt.timing}. Origine: ${origin}, ${receipt.gameDate}.`,
-      };
-    });
+    return receipts.map(receipt => forceChronicleEvent(receipt));
   }
 
   /**

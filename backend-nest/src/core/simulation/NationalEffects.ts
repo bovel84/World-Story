@@ -1,3 +1,4 @@
+import { itNumber } from '../../utils/italian-format';
 import type { MaterialNeeds, ResourceKind, ResourceStock } from './MaterialEconomy';
 import { creditLimit, debtOf, storageCapacity } from './MaterialEconomy';
 import type { NationalAccount } from './WorldStateEngine';
@@ -315,7 +316,7 @@ export function applyDebtBurdenToAccounts(
 export function describeNationalEffects(effects: NationalEffect[]): string[] {
   const lines: string[] = [];
   for (const effect of effects) {
-    if (effect.kind === 'stock') lines.push(`${effect.resource} ${effect.delta > 0 ? '+' : ''}${Math.round(effect.delta * 100) / 100}: ${effect.reason}`);
+    if (effect.kind === 'stock') lines.push(`${effect.resource} ${effect.delta > 0 ? '+' : ''}${itNumber(effect.delta, 2)}: ${effect.reason}`);
     else if (effect.kind === 'arsenal') lines.push(`${effect.equipmentId} ${effect.delta > 0 ? '+' : ''}${effect.delta} unità: ${effect.reason}`);
     else if (effect.kind === 'modifier') lines.push(`${effect.field} ${effect.delta > 0 ? '+' : ''}${effect.delta}: ${effect.reason}`);
     else if (effect.kind === 'economy') lines.push(`entrate/crescita modificate: ${effect.reason}`);

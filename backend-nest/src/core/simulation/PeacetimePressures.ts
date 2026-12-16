@@ -1,3 +1,4 @@
+import { itNumber } from '../../utils/italian-format';
 /**
  * World Story — Pressioni di pace
  * ===============================
@@ -385,7 +386,7 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-const pct = (value: number) => `${Math.round(value * 10) / 10}%`;
+const pct = (value: number) => `${itNumber(value, 1)}%`;
 
 function pickNeighbour(
   neighbours: PressureNeighbour[],
@@ -680,7 +681,7 @@ const EXTERNAL_TEMPLATES: Builder[] = [
     if (!neighbour) return null;
     const ratio = neighbour.militaryPower / own;
     const score = Math.min(2.8, Math.min(3, ratio - 1.1) * 1.6 + 0.6);
-    const ratioText = ratio >= 10 ? 'oltre dieci volte' : `${ratio.toFixed(1)} volte`;
+    const ratioText = ratio >= 10 ? 'oltre dieci volte' : `${itNumber(ratio, 1)} volte`;
     return candidate({
       id: 'external:neighbour-buildup',
       kind: 'external',

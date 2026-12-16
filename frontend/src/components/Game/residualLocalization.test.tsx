@@ -7,6 +7,8 @@ import { nationalSynthesis } from './nationalSynthesis';
 import { treasuryAct } from './treasuryAct';
 import { nationalVerdict } from './governmentDossier';
 import { formatDateLong, formatMeasureAmount, formatMeasureShare, formatMeasureText } from '../../utils/format';
+import { trendLabel } from './accountTrend';
+import { CRISIS_DIMENSION_LABEL } from './crisisPanel';
 import type { NationalProcess } from './nationDossier';
 
 describe('Residui 15/12 — date italiane, numeri coerenti', () => {
@@ -66,5 +68,44 @@ describe('Residui 15/12 — date italiane, numeri coerenti', () => {
     expect(text).toContain('interessi 41,6% delle entrate');
     expect(text).toContain('Crescita annua +1,8%');
     expect(text).not.toMatch(/108\.4|41\.6|1\.8/);
+  });
+});
+
+
+describe('Residui 16/12 — Nazione e rapporti senza gergo inglese né «vs»', () => {
+  const read = (file: string) => fs.readFileSync(path.resolve(__dirname, file), 'utf8');
+  // I commenti non sono visibili: il divieto vale per etichette e testi resi.
+  const withoutComments = (source: string) => source
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^\s*\/\/.*$/gm, '');
+
+  it('nessuna etichetta visibile usa «vs», «RNG», «briefing» o «default»', () => {
+    const checks: Array<[string, RegExp]> = [
+      ['LiveNationalDossier.tsx', /attuale\s+vs|vs\s+inizio/i],
+      ['consequenceBoard.ts', /\bRNG\b/],
+      ['GameOpeningBriefing.tsx', /Salta il briefing/i],
+      ['StrategicBriefingCard.tsx', /Briefing strategico/i],
+      ['CompactBriefing.tsx', /Briefing strategico|Nascondi il briefing/i],
+      ['NationDock.tsx', /rivolta,\s*default/i],
+      ['accountTrend.ts', /'vs\s/i],
+      ['GameOverOverlay.tsx', /Default sovrano|Default sul debito/],
+      ['crisisPanel.ts', /Default sul debito/],
+    ];
+    for (const [file, forbidden] of checks) {
+      expect(withoutComments(read(file)), `${file} espone ancora «${forbidden}»`).not.toMatch(forbidden);
+    }
+  });
+
+  it('usa le etichette italiane concordate', () => {
+    expect(read('LiveNationalDossier.tsx')).toContain("confronto con l'inizio");
+    expect(read('LiveNationalDossier.tsx')).not.toContain('attuale vs inizio');
+    expect(read('consequenceBoard.ts')).toContain('o sorteggi.');
+    expect(read('GameOpeningBriefing.tsx')).toContain('Salta il rapporto');
+    expect(read('StrategicBriefingCard.tsx')).toContain('Rapporto strategico');
+    expect(read('CompactBriefing.tsx')).toContain('Rapporto strategico');
+    expect(read('NationDock.tsx')).toContain('rivolta, insolvenza, invasione');
+    expect(trendLabel(['1951-01-01', '1951-02-01'])).toBe('rispetto al mese scorso');
+    expect(trendLabel(['1951-01-01'])).toBe('rispetto alla rilevazione precedente');
+    expect(CRISIS_DIMENSION_LABEL.insolvency).toBe('Insolvenza sul debito');
   });
 });

@@ -210,13 +210,61 @@ describe('P0 Consigliere di guerra — dalla chat al motore', () => {
       count: units(session).length,
     };
     const preview = (await ask(session, 'Concentra tutte le forze terrestri in un’unica divisione')).forceOrder;
-    // Una sola operazione: la stessa «Fondi selezionati» dell'interfaccia.
-    expect(preview.operations).toHaveLength(1);
+    // Concentrazione = una fusione (la stessa «Fondi selezionati») + il nome da
+    // divisione proposto quando il risultato supera la formazione d'epoca.
     expect(preview.operations[0].op).toBe('mergeMany');
     expect(preview.operations[0].unitIds).toHaveLength(before.count);
     execute(session, preview);
     expect(units(session).length).toBe(1);
     expect(units(session)[0].personnel).toBe(before.men);
+  });
+
+  it('26: la concentrazione totale propone un nome da divisione, modificabile nell’atto', async () => {
+    const session = ready();
+    brigades(session);
+    const before = units(session).length;
+    const men = units(session).reduce((sum: number, unit: any) => sum + unit.personnel, 0);
+    const preview = (await ask(session, 'Concentra tutte le forze terrestri in una divisione')).forceOrder;
+    expect(preview.blockers).toEqual([]);
+    expect(preview.operations.map((op: any) => op.op)).toEqual(['mergeMany', 'rename']);
+    expect(preview.operations[1].name).toMatch(/Divisione/);
+    expect(preview.summary).toContain('nome proposto');
+    expect(preview.focusUnitName).toBe(preview.operations[1].name);
+    const text = session.military.forceOperationsText(preview.operations);
+    expect(text).toContain('Rinomina «');
+    expect(text).toContain(`in «${preview.operations[1].name}»`);
+    // Il nome proposto si può cambiare nella bozza prima della firma.
+    const edited = text.replace(`in «${preview.operations[1].name}»`, 'in «Divisione Alpina»');
+    await signAndAdvance(session, `Ordine di forza: ${edited}`);
+    expect(units(session).length).toBe(1);
+    expect(units(session)[0].personnel).toBe(men);
+    expect(byName(session, 'Divisione Alpina')).toBeTruthy();
+    expect(before).toBe(3);
+  });
+
+  it('27: un reparto con meno uomini della formazione d’epoca resta brigata', async () => {
+    const session = ready();
+    for (const unit of units(session)) military(session).organizeForces({ op: 'dissolve', unitId: unit.id });
+    execute(session, (await ask(session, 'Crea la Brigata Piccola a Torino con 2.000 uomini')).forceOrder);
+    const preview = (await ask(session, 'Concentra tutte le forze terrestri in una divisione')).forceOrder;
+    // Un solo reparto: nulla da concentrare, nessun nome da divisione inventato.
+    expect(preview.blockers.length).toBeGreaterThan(0);
+    expect(preview.operations).toEqual([]);
+  });
+
+  it('28: la voce di cronaca di un’operazione Forze è visibile subito, senza avanzare', () => {
+    const session = ready();
+    const outcome = session.organizeForces({ op: 'create', men: 3_000, equipment: {}, name: 'Brigata Subito', regionId: `${WORLD_ID}_TUR` });
+    expect(outcome.blocked).toBe(false);
+    const page = session.getTimelinePage(0, 50);
+    const live = page.timeline.flatMap((entry: any) => entry.events).filter((event: any) => /Brigata Subito/.test(event.headline));
+    expect(live).toHaveLength(1);
+    expect(live[0].id).toMatch(/^force-/);
+    // Dopo l'avanzamento la voce è persistita con lo stesso id: mai due volte.
+    return session.processAllPendingActions(7).then(() => {
+      const after = session.getTimelinePage(0, 50).timeline.flatMap((entry: any) => entry.events).filter((event: any) => /Brigata Subito/.test(event.headline));
+      expect(after).toHaveLength(1);
+    });
   });
 
   it('8: l’atto firmato esegue il motore e non riceve il costo generico', () => {

@@ -1,3 +1,4 @@
+import { itNumber } from '../utils/italian-format';
 /**
  * World Story — LiveTickService
  * =============================
@@ -89,7 +90,7 @@ export class LiveTickService {
         ? `${playerName}: aggiornamento dei conti nazionali`
         : 'Settimana senza svolte nel teatro di gioco';
       const quietDispatch = playerAccount
-        ? `Il ministero delle Finanze di ${playerName} stima una crescita annua del ${(playerAccount.annualGrowthRate * 100).toFixed(1)}%. Il saldo pubblico mensile resta ${balance >= 0 ? 'positivo' : 'negativo'} per ${Math.abs(balance).toFixed(2)} miliardi di dollari.`
+        ? `Il ministero delle Finanze di ${playerName} stima una crescita annua del ${itNumber(playerAccount.annualGrowthRate * 100, 1)}%. Il saldo pubblico mensile resta ${balance >= 0 ? 'positivo' : 'negativo'} per ${itNumber(Math.abs(balance), 2)} miliardi di dollari.`
         : 'I governi mantengono le posizioni e non emergono nuove svolte politiche o territoriali.';
       const worldEvents = [...conflictEvents, ...randomEvents];
       const events = (worldEvents.length > 0 ? worldEvents : [quietHeadline]).map(event => this.ctx.publicText(event));

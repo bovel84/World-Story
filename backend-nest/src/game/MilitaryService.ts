@@ -210,6 +210,22 @@ function organizationCostNote(ops: OrganizationOp[]): string {
 }
 
 /**
+ * Nome da divisione per un reparto che supera la formazione d'epoca:
+ * «5ª Brigata di fanteria» → «5ª Divisione di fanteria»; «1ª Brigata corazzata»
+ * → «1ª Divisione corazzata»; un nome senza tipo resta com'è con «Divisione».
+ */
+export function divisionNameFor(name: string): string {
+  const clean = String(name || '').trim();
+  if (/\bdivisione\b/i.test(clean)) return clean;
+  const swapped = clean.replace(/\b(brigata|reggimento|battaglione|gruppo)\b/i, match => {
+    const lower = match.toLowerCase();
+    return lower === 'brigata' ? 'Divisione' : lower === 'reggimento' ? 'Divisione' : lower === 'battaglione' ? 'Divisione' : 'Divisione';
+  });
+  if (swapped !== clean) return swapped;
+  return /\d/.test(clean) ? clean.replace(/^(\S+)\s+/, '$1 Divisione ') : `Divisione ${clean}`;
+}
+
+/**
  * Il costo scritto nell'atto firmato vale solo se coincide con quello del
  * motore entro l'arrotondamento: un testo modificato a mano non abbassa il conto.
  */
@@ -1082,6 +1098,7 @@ export class MilitaryService {
       mergeMany: 'Fusione di reparti',
       split: 'Divisione di un reparto',
       dissolve: 'Scioglimento di un reparto',
+      rename: 'Rinomina di un reparto',
       move: 'Movimento di un reparto',
       produce: 'Produzione o importazione',
       reinforce: 'Rinforzo di un reparto',
@@ -1211,6 +1228,21 @@ export class MilitaryService {
       });
     }
 
+    if (intent.kind === 'rename') {
+      const unit = this.forceUnit(intent.from) || focus;
+      if (!unit) return blocked('Indica il reparto da rinominare: «Rinomina «5ª Divisione di fanteria» in «Divisione Alpina»».');
+      const name = intent.into.replace(/[.]+$/, '').trim();
+      if (!name) return blocked('Indica il nuovo nome del reparto.');
+      return finish({
+        operations: [{ op: 'rename', unitId: unit.id, name }],
+        rows: [{ label: 'Nome del reparto', before: 0, after: 0, unit: 'numero' }],
+        notes: [`Il reparto «${unit.name}» prende il nome «${name}». Nessuna spesa: effetto immediato.`],
+        summary: `«${unit.name}» rinominata «${name}».`,
+        costMld: 0, timeDays: 0,
+        focusUnitId: String(unit.id), focusUnitName: name,
+      });
+    }
+
     if (intent.kind === 'reinforce') {
       const unit = this.forceUnit(intent.unit) || focus;
       if (!unit) return blocked(`Reparto «${intent.unit || 'indicato'}» non trovato: servono il nome esatto o l’ultimo reparto toccato.`);
@@ -1275,9 +1307,20 @@ export class MilitaryService {
       }
       organizationOps.push({ op: 'mergeMany', unitIds: members.map(unit => String(unit.id)), intoUnitId: String(target!.id) });
       const totalMen = members.reduce((sum, unit) => sum + Math.round(unit.personnel || 0), 0);
+      // Concentrazione totale: se il risultato supera la formazione d'epoca il
+      // reparto è una divisione, non una brigata. Il nome è proposto ed è
+      // modificabile nell'atto prima della firma.
+      const threshold = Math.max(1, Math.round(Number(manpower.menPerFormation) || 0));
+      const proposed = intent.kind === 'mergeAll' && totalMen >= threshold
+        ? divisionNameFor(target!.name)
+        : null;
+      if (proposed && proposed.toLowerCase() !== String(target!.name).toLowerCase()) {
+        organizationOps.push({ op: 'rename', unitId: String(target!.id), name: proposed });
+      }
       preview.focusUnitId = String(target!.id);
-      preview.focusUnitName = target!.name;
-      preview.summary = `${members.length} reparti confluiscono in «${target!.name}»: ${members.map(unit => `«${unit.name}» ${Math.round(unit.personnel || 0).toLocaleString('it-IT')}`).join(' + ')} = ${totalMen.toLocaleString('it-IT')} uomini.`;
+      preview.focusUnitName = proposed ?? target!.name;
+      preview.summary = `${members.length} reparti confluiscono in «${target!.name}»: ${members.map(unit => `«${unit.name}» ${Math.round(unit.personnel || 0).toLocaleString('it-IT')}`).join(' + ')} = ${totalMen.toLocaleString('it-IT')} uomini.`
+        + (proposed && proposed !== target!.name ? ` Con ${totalMen.toLocaleString('it-IT')} uomini è una divisione: nome proposto «${proposed}», modificabile nell’atto.` : '');
     } else if (intent.kind === 'split') {
       const unit = this.forceUnit(intent.unit) || focus;
       if (!unit) return blocked('Indica il reparto da dividere: «Dividi la 1ª Brigata in due».');
@@ -1411,6 +1454,8 @@ export class MilitaryService {
         lines.push(`Dividi «${unitName(operation.unitId)}» in due con ${Math.round(operation.men).toLocaleString('it-IT')} uomini.`);
       } else if (operation.op === 'dissolve') {
         lines.push(`Sciogli «${unitName(operation.unitId)}».`);
+      } else if (operation.op === 'rename') {
+        lines.push(`Rinomina «${unitName(operation.unitId)}» in «${operation.name}».`);
       } else if (operation.op === 'move') {
         lines.push(`Sposta «${unitName(operation.unitId)}» a ${regionName(operation.regionId)}.`);
       } else if (operation.op === 'reinforce') {
@@ -1495,6 +1540,9 @@ export class MilitaryService {
       if (outcome.createdUnitId) {
         focusUnitId = outcome.createdUnitId;
         focusUnitName = outcome.unit?.name ?? null;
+      } else if (operation.op === 'rename') {
+        focusUnitId = operation.unitId;
+        focusUnitName = operation.name;
       } else if ('intoUnitId' in operation) {
         focusUnitId = operation.intoUnitId;
         focusUnitName = this.forceUnit(operation.intoUnitId)?.name ?? null;
