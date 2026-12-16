@@ -73,7 +73,7 @@ commit di questo intervento, pubblicata con backend e frontend allineati.
 
 ## Verifica
 
-- Backend 354 file / 4332 test; frontend 254 file / 2322 test (2323 con 1 saltato);
+- Backend 354 file / 4332 test; frontend 254 file / 2323 test;
   typecheck puliti.
 - Browser 390 px su copia isolata del DB: Nazione Crisi e Rapporto strategico senza
   testi sotto 4,5:1 e senza decimali col punto; Forze senza numeri grezzi;
