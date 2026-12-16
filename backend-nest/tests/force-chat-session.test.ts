@@ -621,4 +621,51 @@ describe('P0 Consigliere di guerra — dalla chat al motore', () => {
     const created = (await ask(session, 'Crea la Divisione Nuova a Torino con 1.000 uomini')).forceOrder;
     expect(created.notes.join(' ')).toContain('Si spostano uomini dalla riserva');
   });
+
+  // ── P0 16/12 — la concentrazione non regredisce più ────────────────────────
+  // Tre giri di fila hanno toccato la stessa operazione: il caso ora è un test
+  // obbligatorio del percorso completo chat → atto → motore → cronaca.
+  it('29: concentrazione totale, percorso completo: anteprima, atto, stato, cronaca', async () => {
+    const session = ready();
+    brigades(session);
+    const start = units(session);
+    const men = start.reduce((sum: number, unit: any) => sum + unit.personnel, 0);
+    const reply = await ask(session, 'Concentra tutte le forze terrestri in una divisione');
+    // 1. Anteprima strutturata del motore, non prosa.
+    expect(reply.forceOrder).toBeTruthy();
+    expect(reply.forceOrder.blockers).toEqual([]);
+    expect(reply.forceOrder.operations.map((op: any) => op.op)).toEqual(['mergeMany', 'rename']);
+    expect(Number(reply.forceOrder.costMld ?? 0)).toBe(0);
+    // 2. La Tavola legge lo stesso atto che il Presidente firma, con lo stesso costo.
+    const actText = `Ordine di forza: ${session.military.forceOperationsText(reply.forceOrder.operations)}`;
+    const preview = session.previewForceAct(actText);
+    expect(preview).toBeTruthy();
+    expect(preview!.blockers).toEqual([]);
+    expect(Number(preview!.costMld ?? 0)).toBe(0);
+    expect(preview!.timing).toContain('immediato');
+    // 3. Firma + avanzamento: un solo reparto, uomini conservati al centesimo.
+    await signAndAdvance(session, actText);
+    expect(units(session)).toHaveLength(1);
+    expect(units(session)[0].personnel).toBe(men);
+    // 4. Cronaca e stato non divergono.
+    expectChronicleMatchesState(session);
+  });
+
+  it('30: un atto che parla di reparti ma non è eseguibile non arriva al narratore', async () => {
+    const session = ready();
+    brigades(session);
+    const before = units(session).length;
+    const men = units(session).reduce((sum: number, unit: any) => sum + unit.personnel, 0);
+    // Atto in prosa, come quelli che il modello riscrive: lessico militare,
+    // nessuna operazione risolvibile dal motore.
+    const prose = 'Ordine di forza: costituisci la divisione Centauro a Turin con tutte le forze terrestri.';
+    await signAndAdvance(session, prose);
+    // Lo stato non cambia e il reparto non esiste: nessuna divisione inventata.
+    expect(units(session)).toHaveLength(before);
+    expect(units(session).reduce((sum: number, unit: any) => sum + unit.personnel, 0)).toBe(men);
+    expect(units(session).some((unit: any) => /Centauro/i.test(String(unit.name)))).toBe(false);
+    // La ricevuta del rifiuto c'è: il giocatore sa perché non è successo.
+    const rejected = session.forceReceipts(200).filter((receipt: any) => receipt.status === 'respinto');
+    expect(rejected.length).toBeGreaterThan(0);
+  });
 });

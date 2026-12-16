@@ -18,6 +18,7 @@ import { loadSimulationCatalog } from '../../scenario/loader';
 import { scenarioDirectoryForGame } from '../../scenario/package-binding';
 import type { SimulationCatalog } from '../../scenario/types';
 import { normalizeOrderIntent } from '../../core/feasibility/intent';
+import { looksLikeForceOrder } from '../../core/simulation/ForceCommands';
 import { FeasibilityService } from '../../core/feasibility/FeasibilityService';
 import { AssessmentStore } from '../../core/feasibility/AssessmentStore';
 import { createCashflow, FinanceError } from '../../services/FinanceService';
@@ -153,7 +154,62 @@ function legacyWarPlan(session: any, text: string): { warPlan?: unknown[] } {
     return {};
   }
 }
+/**
+ * Il testo è un ordine sulle forze? Un solo segnale, quello del motore Forze:
+ * un verbo di riorganizzazione (fondere, sciogliere, creare, rinominare…)
+ * **insieme** a un sostantivo di reparto (divisione, brigata, reggimento…).
+ *
+ * Non si usa la classificazione dei costi: è deliberatamente larga (`arma`
+ * matcha «Armata») e serve a stimare, non a decidere se un ordine è militare.
+ * Un movimento è un'altra cosa: lo esegue `reconcileAcceptedMoves`, non il
+ * motore Forze.
+ */
+export function isMilitaryOrderText(text: string): boolean {
+  try {
+    return looksLikeForceOrder(String(text || ''));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Rifiuto esplicito di un ordine di forza che il motore non sa eseguire.
+ * Stessa forma di una verifica di fattibilità, ma senza numeri inventati:
+ * `feasible: false`, la causa e i reparti reali tra cui scegliere.
+ */
+export function militaryOrderRefusal(session: any, text: string): Record<string, unknown> {
+  let units: Array<{ name: string; personnel: number }> = [];
+  try {
+    const arsenal = session?.military?.getArsenal?.();
+    units = (arsenal?.unitDetails || []).map((unit: any) => ({
+      name: String(unit.name || ''),
+      personnel: Math.round(Number(unit.personnel) || 0),
+    })).filter((unit: { name: string }) => unit.name);
+  } catch {
+    units = [];
+  }
+  const list = units.slice(0, 16)
+    .map(unit => `«${unit.name}» — ${unit.personnel.toLocaleString('it-IT')} uomini`)
+    .join(', ');
+  const reason = `Questo è un ordine sulle forze: non si firma con una stima del conto nazionale. Il motore non sa tradurre «${text.slice(0, 120)}» in un’operazione sui reparti: indicane i nomi esatti.`;
+  return {
+    feasible: false,
+    costs: { timeDays: 0, inputs: [], upkeep: [], basis: 'none' },
+    prerequisites: [],
+    risks: [list ? `Reparti esistenti: ${list}.` : 'Nessun reparto registrato.'],
+    warnings: [],
+    summary: 'Ordine di forza non eseguibile: nessuna stima generica',
+    rawAssessment: { actionId: 'force-order-refused', status: 'blocked', blockers: [reason], warnings: [], alternatives: [] },
+  };
+}
+
 export function respondLegacyFeasibility(res: any, session: any, text: string): void {
+  // Un ordine sulle forze non passa mai dal conto nazionale: o lo esegue il
+  // motore Forze (gratis o con il suo costo), o non si firma.
+  if (isMilitaryOrderText(text)) {
+    res.json(militaryOrderRefusal(session, text));
+    return;
+  }
   const game = gameRepository.findById(session.id);
   const polity = session.getPlayer()?.polityId;
   if (!game || !polity) throw new Error('Identità politica del giocatore non disponibile');
