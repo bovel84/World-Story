@@ -11,7 +11,8 @@
 import React, { useMemo, useState } from 'react';
 import type { WorldTemplate, Country } from '../../types';
 import { displayPolityName } from '../../utils/displayNames';
-import { flagEmojiFor } from '../../utils/flagEmoji';
+import { FlagIcon } from './FlagIcon';
+import { flagImageUrlFor } from '../../utils/flagEmoji';
 import { formatDateNumeric } from '../../utils/format';
 import { WorldSelectMap } from './WorldSelectMap';
 
@@ -249,7 +250,6 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({ template, onSe
               aria-label="Cerca paese per nome o codice"
             />
             {filteredCountries.map((country) => {
-              const flag = flagEmojiFor(country.code, country.name);
               return (
                 <button
                   key={country.code}
@@ -260,7 +260,7 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({ template, onSe
                   onClick={() => setSelectedCode(country.code)}
                   aria-pressed={selectedCode === country.code}
                 >
-                  {flag && <span className="country-flag" aria-hidden="true">{flag}</span>}
+                  {flagImageUrlFor(country.code, country.name) && <span className="country-flag" aria-hidden="true"><FlagIcon code={country.code} name={country.name} /></span>}
                   <div className="country-name">{countryDisplayName(country)}</div>
                   {recommendedCodes.has(country.code.toUpperCase()) && (
                     <span className="country-recommended" title="Nazione consigliata per questo scenario">★</span>
@@ -274,7 +274,6 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({ template, onSe
 /* Fallback: vecchia griglia di card senza mappa */
         <div className="country-grid">
           {filteredCountries.map((country) => {
-            const flag = flagEmojiFor(country.code, country.name);
             return (
               <button
                 key={country.code}
@@ -285,7 +284,7 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({ template, onSe
                 onClick={() => setSelectedCode(country.code)}
                 aria-pressed={selectedCode === country.code}
               >
-                {flag && <span className="country-flag" aria-hidden="true">{flag}</span>}
+                {flagImageUrlFor(country.code, country.name) && <span className="country-flag" aria-hidden="true"><FlagIcon code={country.code} name={country.name} /></span>}
                 <div className="country-name">{countryDisplayName(country)}</div>
                 {recommendedCodes.has(country.code.toUpperCase()) && (
                   <span className="country-recommended" title="Nazione consigliata per questo scenario">★</span>
@@ -300,9 +299,9 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({ template, onSe
       {selectedCountry && (
         <div className="country-dossier" role="region" aria-label="Dossier paese">
           <div className="country-dossier-header">
-            {flagEmojiFor(selectedCountry.code, selectedCountry.name) && (
+            {flagImageUrlFor(selectedCountry.code, selectedCountry.name) && (
               <span className="country-dossier-flag" aria-hidden="true">
-                {flagEmojiFor(selectedCountry.code, selectedCountry.name)}
+                <FlagIcon code={selectedCountry.code} name={selectedCountry.name} className="flag-icon--lg" />
               </span>
             )}
             <div>

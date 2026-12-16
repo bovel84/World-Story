@@ -80,7 +80,7 @@ export function TimeDesk({
         <>
           {council && (
             <p className={`time-desk-council tone-${council.tone}`} title={council.detail}>
-              <span aria-hidden="true">🏛️</span> {council.headline}
+              <svg className="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M3 9l9-5 9 5H3zM5 9v8M9 9v8M15 9v8M19 9v8M3 20h18M5 17h14"/></svg> {council.headline}
             </p>
           )}
 

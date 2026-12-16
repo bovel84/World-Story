@@ -48,7 +48,7 @@ export const StrategicBriefingCard: React.FC<StrategicBriefingCardProps> = ({
         <ul className="strategic-briefing-list">
           {shown.map((item: BriefingItem) => (
             <li key={item.id} className={`strategic-briefing-item ${TONE_CLASS[item.severity]}`}>
-              <span className="strategic-briefing-icon" aria-hidden="true">{item.icon}</span>
+              <span className={`strategic-briefing-icon briefing-dot tone-${item.severity}`} aria-hidden="true" />
               <span className="strategic-briefing-text">
                 <b>{item.label}</b>
                 {item.detail && <small>{item.detail}</small>}

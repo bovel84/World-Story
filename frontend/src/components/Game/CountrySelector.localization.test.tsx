@@ -132,8 +132,10 @@ describe('CountrySelector — ricerca insensibile ad accenti, apostrofi e punteg
 describe('CountrySelector — bandiere senza segnaposto', () => {
   it('mostra la bandiera dell’Italia e non il cerchio colorato', () => {
     const html = render([country('ITA', 'Italy'), country('SMR', 'San Marino')]);
-    expect(html).toContain('🇮🇹');
-    expect(html).toContain('🇸🇲');
+    // Bandiere come immagini (non emoji), per i codici noti.
+    expect(html).toContain('https://flagcdn.com/w40/it.png');
+    expect(html).toContain('https://flagcdn.com/w40/sm.png');
+    expect(html).not.toContain('🇮🇹');
     expect(html).not.toContain('country-color');
     expect(html).not.toContain('background-color:#334455');
   });

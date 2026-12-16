@@ -54,7 +54,7 @@ import { buildObjectInspector, objectChangeEvidence } from './mapObjectPresentat
 import { isMapWork } from './workPresentation';
 import { isLabelFullyInsideMap, isMicrostateLabelHidden, layoutMapLabels, MAP_CONTROL_OBSTACLES, mapCityLabelBudget, mapLabelPadding, type MapLabelCandidate, type MapLabelRect } from './mapLabelLayout';
 import { displayPlaceName, displayPolityName } from '../../utils/displayNames';
-import { ISO3_TO_ISO2, flagEmojiFor, hasFlagCode } from '../../utils/flagEmoji';
+import { ISO3_TO_ISO2, flagImageUrlFor, hasFlagCode } from '../../utils/flagEmoji';
 import { formatDateLong, formatDecimal } from '../../utils/format';
 
 const EMPTY_EVENTS: FeedItem[] = [];
@@ -82,7 +82,7 @@ function writeRecentChangedRegions(scope: string, ids: string[]): void {
 // renderer e ricerca leggono lo **stesso** registro geografico, senza duplicati.
 
 // Le bandiere emoji vivono in `utils/flagEmoji`: solo codici noti, mai lettere o segnaposto.
-const codeToEmoji = (code: string, placeName?: string | null): string => flagEmojiFor(code, placeName);
+const flagImageUrl = (code: string, placeName?: string | null): string => flagImageUrlFor(code, placeName);
 
 // URL PNG della bandiera su flagcdn.com dal codice paese a 3 lettere
 const getFlagUrl = (code3: string, size: number = 40): string | null => {
@@ -157,11 +157,19 @@ const createObjectPopupContent = (
     currentDate,
   });
   const ownerCode = obj.owner ? String(obj.owner).toUpperCase() : '';
-  const ownerFlag = hasFlagCode(ownerCode) ? `${codeToEmoji(ownerCode)} ` : '';
-
   const title = document.createElement('strong');
   title.style.cssText = 'display:block;font-size:13px;line-height:1.35;overflow-wrap:anywhere;';
-  title.textContent = `${ownerFlag}${inspector.name}`;
+  const ownerFlagUrl = hasFlagCode(ownerCode) ? flagImageUrl(ownerCode) : '';
+  if (ownerFlagUrl) {
+    const flagImg = document.createElement('img');
+    flagImg.src = ownerFlagUrl;
+    flagImg.alt = '';
+    flagImg.loading = 'lazy';
+    flagImg.referrerPolicy = 'no-referrer';
+    flagImg.style.cssText = 'width:18px;height:12px;object-fit:cover;border-radius:2px;vertical-align:-1px;margin-right:6px;';
+    title.append(flagImg);
+  }
+  title.append(document.createTextNode(inspector.name));
   content.append(title);
 
   // Tipo leggibile (mai `construction_site → factory`), regione che pubblica
@@ -988,7 +996,7 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
         if (!point) return;
         regionAreas.current[region.id] = geometryAreaDeg2Client(geometry);
         previous?.marker.remove();
-        const flagEmoji = region.flag ? codeToEmoji(region.flag, region.name) : '';
+        const flagUrl = region.flag ? flagImageUrl(region.flag, region.name) : '';
         const el = document.createElement('div');
         el.className = 'openpax-map-label';
         el.dataset.regionId = region.id;
@@ -1006,7 +1014,17 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
           user-select: none;
         `;
         const regionLabel = displayPlaceName(region.name, region.flag || region.owner);
-        el.textContent = showFlags && flagEmoji ? `${flagEmoji} ${regionLabel}` : regionLabel;
+        if (showFlags && flagUrl) {
+          const img = document.createElement('img');
+          img.src = flagUrl;
+          img.alt = '';
+          img.loading = 'lazy';
+          img.referrerPolicy = 'no-referrer';
+          img.className = 'map-flag-icon';
+          el.append(img, document.createTextNode(` ${regionLabel}`));
+        } else {
+          el.textContent = regionLabel;
+        }
 
         const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
           .setLngLat(clampLngLat(point))
@@ -1688,7 +1706,13 @@ export const MapboxMapView: React.FC<MapboxMapViewProps> = ({
       if (isMilitary && hasFlagCode(obj.objectOwnerCode)) {
         const badge = document.createElement('span');
         badge.className = 'openpax-object-flag';
-        badge.textContent = codeToEmoji(obj.objectOwnerCode);
+        const badgeImg = document.createElement('img');
+        badgeImg.src = flagImageUrl(obj.objectOwnerCode);
+        badgeImg.alt = '';
+        badgeImg.loading = 'lazy';
+        badgeImg.referrerPolicy = 'no-referrer';
+        badgeImg.className = 'map-flag-icon';
+        badge.appendChild(badgeImg);
         el.appendChild(badge);
       }
 

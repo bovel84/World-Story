@@ -15,6 +15,20 @@ interface CommandRailProps {
   collapsed?: boolean;
 }
 
+
+/** Icone lineari dei moduli (mai emoji). */
+function RailGlyph({ id }: { id: string }) {
+  const common = { className: 'line-icon', viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, 'aria-hidden': true } as const;
+  switch (id) {
+    case 'orders': return <svg {...common}><path d="M3 9l9-5 9 5H3zM5 9v8M9 9v8M15 9v8M19 9v8M3 20h18"/></svg>;
+    case 'forze': return <svg {...common}><path d="M5 19L19 5M14 5h5v5M19 19L5 5M10 5H5v5"/></svg>;
+    case 'diplomacy': return <svg {...common}><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg>;
+    case 'news': return <svg {...common}><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>;
+    case 'nation': return <svg {...common}><path d="M4 11l8-7 8 7v9H4z"/><path d="M10 20v-6h4v6"/></svg>;
+    default: return null;
+  }
+}
+
 export function CommandRail({
   items,
   activeModule,
@@ -47,7 +61,7 @@ export function CommandRail({
               aria-label={item.badgeLabel ? `${item.label}: ${item.badgeLabel}` : item.label}
               title={item.badgeLabel ? `${item.label} — ${item.badgeLabel}` : item.label}
             >
-              <span className="rail-icon" aria-hidden="true">{item.icon}</span>
+              <span className="rail-icon" aria-hidden="true"><RailGlyph id={item.id} />{!["orders","forze","diplomacy","news","nation"].includes(item.id) ? item.icon : null}</span>
               {!collapsed && <span className="rail-label">{item.label}</span>}
               {!!item.badge && item.badge > 0 && !item.active && (
                 <span className="rail-badge" title={item.badgeLabel}>{item.badge > 99 ? '99+' : item.badge}</span>

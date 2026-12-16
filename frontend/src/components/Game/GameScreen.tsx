@@ -726,7 +726,7 @@ export function GameScreen({ nation, timeline, feed, orders, playback, advance, 
                 onClick={advance.handleIntervene}
                 title="Ferma la simulazione dopo l'evento corrente"
               >
-                ⏸ Intervieni
+                <svg className="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg> Intervieni
               </button>
             </div>
           )}

@@ -89,6 +89,24 @@ export function hasFlagCode(code?: string | null): boolean {
  * Il nome del luogo corregge i casi in cui la mappa usa il codice dell'Italia
  * per una provincia che è uno Stato: Vaticano e San Marino.
  */
+/** Codice ISO2 (minuscolo) per la bandiera, o '' se il paese non è noto. */
+export function flagIso2For(code?: string | null, placeName?: string | null): string {
+  const place = normalize(String(placeName || ''));
+  const rawCode = String(code || '').trim();
+  const iso3 = (rawCode.length === 3 ? rawCode : NAME_TO_ISO3[normalize(rawCode)] || '').toUpperCase();
+  if ((place === 'vatican' || place === 'vaticano' || place === 'città del vaticano' || place === 'citta del vaticano')
+    && (!iso3 || iso3 === 'ITA' || iso3 === 'VAT')) return ISO3_TO_ISO2.VAT;
+  if ((place === 'san marino' || place === 'città di san marino' || place === 'citta di san marino')
+    && (!iso3 || iso3 === 'ITA' || iso3 === 'SMR')) return ISO3_TO_ISO2.SMR;
+  return (iso3 && ISO3_TO_ISO2[iso3]) || '';
+}
+
+/** URL immagine della bandiera (flagcdn) per ISO noti; stringa vuota altrimenti. */
+export function flagImageUrlFor(code?: string | null, placeName?: string | null, width = 40): string {
+  const iso2 = flagIso2For(code, placeName);
+  return iso2 ? `https://flagcdn.com/w${width}/${iso2}.png` : '';
+}
+
 export function flagEmojiFor(code?: string | null, placeName?: string | null): string {
   const place = normalize(String(placeName || ''));
   const rawCode = String(code || '').trim();

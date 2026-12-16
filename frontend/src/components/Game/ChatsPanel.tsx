@@ -28,7 +28,7 @@ import { isBilateralConsultationChat } from './transitConsultation';
 import { useTransitConsultation } from '../../hooks/useTransitConsultation';
 import { WaitElapsed } from './WaitElapsed';
 import { displayPolityName } from '../../utils/displayNames';
-import { flagEmojiFor } from '../../utils/flagEmoji';
+import { flagImageUrlFor } from '../../utils/flagEmoji';
 import { diplomaticChatTitle } from './diplomaticChatTitle';
 
 interface ChatsPanelProps {
@@ -599,7 +599,7 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
 
   const flagForPolity = (polityId?: string, name?: string) => {
     const region = regions.find(r => r.owner === polityId || r.polityName === name || r.name === name);
-    return flagEmojiFor(region?.flag || polityId, region?.name || name);
+    return flagImageUrlFor(region?.flag || polityId, region?.name || name);
   };
   const messageMeta = (message: { turn?: number; gameDate?: string }) =>
     formatGameDate(message.gameDate) || 'Data non registrata';
@@ -633,7 +633,7 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
             return (
               <span className="chat-list-flags" aria-label={names}>
                 {flags.map(entry => (
-                  <span key={entry.key} className="chat-flag" title={entry.name}>{entry.flag}</span>
+                  <span key={entry.key} className="chat-flag" title={entry.name}><img className="flag-icon flag-icon--sm" src={entry.flag} alt="" loading="lazy" referrerPolicy="no-referrer" width={18} height={12} /></span>
                 ))}
                 {interlocutors.length > 3 && <span className="chat-flags-more">+{interlocutors.length - 3}</span>}
               </span>
@@ -706,7 +706,7 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
                 <div className="chat-participants">{activeChat?.participants?.map(p => {
                   const flag = flagForPolity(p.id, p.name);
                   return (
-                    <span key={p.id}>{flag && <span className="chat-flag">{flag}</span>} {participantName(p)}{p.role === 'player' ? ' (tu)' : ''}</span>
+                    <span key={p.id}>{flag && <span className="chat-flag"><img className="flag-icon flag-icon--sm" src={flag} alt="" loading="lazy" referrerPolicy="no-referrer" width={18} height={12} /></span>} {participantName(p)}{p.role === 'player' ? ' (tu)' : ''}</span>
                   );
                 })}</div>
                 <div className="chat-thread-actions">
@@ -875,7 +875,7 @@ export const ChatsPanel: React.FC<ChatsPanelProps> = ({ gameId, regions, playerP
               {polities.filter(p => p.search.toLocaleLowerCase('it').includes(countrySearch.toLocaleLowerCase('it'))).map(p => (
                 <label key={p.id} className={`polity-pick-item${selectedPolityIds.has(p.id) ? ' selected' : ''}`}>
                   <input type="checkbox" checked={selectedPolityIds.has(p.id)} onChange={() => togglePolitySelection(p.id)} disabled={creating} />
-                  {flagForPolity(p.id, p.name) && <span className="chat-flag">{flagForPolity(p.id, p.name)}</span>}<span>{p.name}</span>
+                  {flagForPolity(p.id, p.name) && <span className="chat-flag"><img className="flag-icon flag-icon--sm" src={flagForPolity(p.id, p.name)} alt="" loading="lazy" referrerPolicy="no-referrer" width={18} height={12} /></span>}<span>{p.name}</span>
                 </label>
               ))}
               {!polities.length && <p className="chats-empty">Nessun paese disponibile per le negoziazioni</p>}

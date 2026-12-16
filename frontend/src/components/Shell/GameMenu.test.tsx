@@ -54,7 +54,7 @@ const render = (disabled = false) =>
 describe('BUG 2 — GameMenu: struttura e stato chiuso', () => {
   it('a menu chiuso mostra solo l’ingranaggio, con aria-expanded=false', () => {
     const html = render();
-    expect(html).toContain('⚙');
+    expect(html).toContain('<svg');
     expect(html).toContain('aria-haspopup="menu"');
     expect(html).toContain('aria-expanded="false"');
     // Condizionale `{open && …}`: il dropdown non esiste finché non si apre.
