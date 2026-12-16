@@ -86,7 +86,15 @@ import { composePressureEffects, arePressureOptionsCompatible, type PressureEffe
 import { CABINET_SEATS, SEAT_LABEL, SEAT_READS, type CabinetAddress, type CabinetSession, type CabinetSeat } from './core/government/Cabinet';
 import { type CrisisEnding, type CrisisState } from './core/simulation/NationCrisis';
 import { governmentSnapshot } from './core/simulation/GovernmentFactions';
-import { readCabinetSession } from './game/GovernmentReadings';
+import { readCabinetSession, readGovernmentAgenda } from './game/GovernmentReadings';
+import { buildCouncilProposalSignals, refreshCouncilProposals } from './game/CouncilProposalService';
+import { buildTesoroPreparationProposal, buildTesoroRetirementContent, TESORO_PREPARATION_ACTION_TEXT } from './core/government/CouncilProposalCase';
+import { TESORO_RETIREMENT_INTENT_KEY, formatTreasuryRetirementActionText, parseTreasuryRetirementActionText } from './repositories/council-treasury-act.repository';
+import { canonicalOrderBlockers } from './core/feasibility/CanonicalOrderSafety';
+import { readCanonicalOrderWorld } from './game/CanonicalOrderFacts';
+import { semanticStateHash } from './domain/semantic-hash';
+import type { CouncilProposalQuote } from './core/government/CouncilProposalReview';
+import type { CouncilProposalSignal, CouncilSeatAssessment } from './core/government/CouncilProposalPolicy';
 import { readGovernmentDossier } from './core/government/GovernmentDossier';
 import { briefingFor, openingMessage } from './core/government/MinisterChat';
 import { mandateFor, type MinisterMemory, type MinisterMemoryScope } from './core/government/MinisterMemory';
@@ -124,7 +132,7 @@ import {
   marketQuote, tradePressureDelta,
   type ResourceLedger, type WorldMarket,
 } from './core/simulation/ResourceMarket';
-import { addDays, dateInPeriod, explicitDays } from './core/simulation/calendar';
+import { addDays, dateInPeriod, explicitDays, formatItalianDate } from './core/simulation/calendar';
 import { type StrictEffect } from './core/simulation/EffectValidator';
 import { runStrictTick } from './core/simulation/TurnOrchestrator';
 import type { IndustrialMaintenanceInput } from './core/simulation/IndustrialCapacity';
@@ -2964,6 +2972,125 @@ export class GameSession {
     });
   }
 
+  /** Un solo preventivo per la misura in esame; mai una stima generica per Forze o titoli. */
+  councilOrderQuote(text: string, civilEffect = '', allowPreparation = false): CouncilProposalQuote | null {
+    if (!text.trim()) return null;
+    const mld = (amount: number) => `${amount.toLocaleString('it-IT', { maximumFractionDigits: 3 })} mld USD`;
+    const priced = (cost: string, duration: string | null, effect: string, material: unknown) =>
+      ({ cost, duration, effect, fingerprint: semanticStateHash(material) });
+    const force = this.previewForceAct(text);
+    if (force) {
+      if (force.blockers.length || !force.operations.length || force.costMld == null) return null;
+      return priced(mld(force.costMld), force.timing, force.summary,
+        [force.operations, force.costMld, force.timeDays, force.timing, force.summary]);
+    }
+    const retirement = parseTreasuryRetirementActionText(text);
+    if (retirement != null) {
+      const current = this.getCouncilProposalContext('tesoro').measure;
+      if (!current || retirement > (current.maxAmountMld ?? current.amountMld)) return null;
+      const duration = `Prima chiusura utile dal ${formatItalianDate(current.earliestDate)}`;
+      const effect = `Debito lordo ridotto di ${mld(retirement)}; debito netto invariato.`;
+      return priced(mld(retirement), duration, effect, [retirement, current.earliestDate, effect]);
+    }
+    if (text === TESORO_PREPARATION_ACTION_TEXT) {
+      return allowPreparation ? priced('Nessuna spesa impegnata', 'Alla prossima elaborazione',
+        'Piano da discutere; nessun esborso né riduzione del debito.', [text]) : null;
+    }
+    if (isMilitaryOrderText(text) || this.isStrictGame()) return null;
+    const blockers = canonicalOrderBlockers(text, this.playerPolityId,
+      readCanonicalOrderWorld(this.id, this.worldId, this.canonicalOrderRegions(), this.playerPolityId));
+    if (blockers.length || !civilEffect) return null;
+    const estimate = this.estimateOrderCost(text);
+    if (!Number.isFinite(estimate.amountMld) || estimate.amountMld < 0 || !Number.isFinite(estimate.timeDays)) return null;
+    return priced(`${mld(estimate.amountMld)} (stima del motore)`, `${estimate.timeDays} giorni (stima)`,
+      civilEffect, [text, estimate.amountMld, estimate.timeDays, civilEffect]);
+  }
+
+  private councilRefreshKey = '';
+  private councilAssessments: CouncilSeatAssessment[] = [];
+  getCouncilAssessments(): readonly CouncilSeatAssessment[] {
+    return this.councilAssessments;
+  }
+
+  /** Stato già committato; letture senza materializzare scorte, nessun provider. */
+  refreshCouncilAtStablePoint(): void {
+    if (!this.playerPolityId) return;
+    try {
+      const branchId = gameRepository.getHeadBranch(this.id) ?? gameRepository.ensureMainBranch(this.id);
+      const anchor = { turn: this.currentTurn, date: this.currentDate, worldRevision: gameRepository.getWorldRevision(this.id) };
+      const key = JSON.stringify([branchId, anchor, this.getQueueVersion()]);
+      if (this.councilRefreshKey === key) return;
+      const polityId = this.playerPolityId;
+      const account = this.sessionAccounts(undefined, { repairStock: false })[polityId] ?? null;
+      const stock = this.peekResourceStock(polityId, { repair: false }) ?? null;
+      const gov = governmentSnapshot(account, this.nationState.governmentMemory());
+      const rows = councilProposalRepository.listByBranch(this.id, branchId)
+        .filter(row => row.scope.mandate === mandateFor(row.scope.seat, gov, polityId));
+      const data: VerifiedWorldGameData = {
+        id: this.id, playerPolityId: polityId, currentTurn: anchor.turn, currentDate: anchor.date,
+        playerPolityName: this.publicPolityName(polityId), world: { regions: Object.fromEntries(this.regions) },
+        worldState: { accounts: account ? { [polityId]: account } : {}, resources: stock ? { stock } : undefined },
+        relationships: this.getRelationships(), actions: this.actions, results: this.results,
+      };
+      const pending = this.getPendingActions().filter(action => action.status === 'pending' || action.status === 'processing');
+      const snapshot = buildVerifiedWorldSnapshot({ gameData: data, branchId,
+        operationalRows: operationalObjectRepository.list(this.id), commitments: this.commitments.all(),
+        previousSnapshot: readPreviousVerifiedWorldSnapshot(data, branchId),
+      });
+      const agenda = readGovernmentAgenda({ gameId: this.id, branchId, playerPolityId: polityId, government: gov, account, snapshot });
+      const fiscal = agenda.voices.find(voice => voice.id === 'debt_service' || voice.id === 'treasury_condition');
+      let treasury: CouncilProposalSignal | undefined;
+      if (fiscal && !this.isStrictGame()) {
+        const context = this.getCouncilProposalContext('tesoro');
+        const measure = context.measure;
+        const retirement = measure ? buildTesoroRetirementContent({ ...measure,
+          actionText: formatTreasuryRetirementActionText(measure.amountMld) }) : null;
+        const proposal = retirement ? { content: retirement, intentKey: TESORO_RETIREMENT_INTENT_KEY }
+          : buildTesoroPreparationProposal(context.metrics);
+        if (!('ok' in proposal) || proposal.ok) {
+          const content = proposal.content;
+          treasury = { seat: 'tesoro', subjectKey: 'treasury:debt', state: 'present', priority: fiscal.urgency === 'critica' ? 3 : 2,
+            evidenceKey: `${proposal.intentKey} ${fiscal.urgency}`, evidence: [fiscal.because.slice(0, 360)],
+            reason: fiscal.because.slice(0, 360),
+            proposal: { ...proposal, quote: this.councilOrderQuote(content.action, '', true) } };
+        }
+      }
+      const signals = buildCouncilProposalSignals({ agenda, snapshot, rows, treasury,
+        quoteCivil: (text, effect) => this.councilOrderQuote(text, effect),
+      });
+      const quotes = new Map<string, CouncilProposalQuote | null>();
+      for (const p of rows) {
+        if (!p.review || p.status === 'signed' || p.status === 'rejected' || p.review.disposition === 'withdrawn') continue;
+        const typed = p.scope.seat === 'tesoro' || p.scope.seat === 'guerra';
+        if (typed || p.review.origin === 'requested') {
+          quotes.set(p.id, this.councilOrderQuote(p.content.action, p.content.expectedEffect ?? '', p.scope.seat === 'tesoro'));
+        }
+        if (p.scope.seat === 'tesoro' && stock && typeof stock.money === 'number' && stock.money < 0.01
+          && parseTreasuryRetirementActionText(p.content.action) != null) {
+          const reason = 'La cassa misurata non copre più neppure il rimborso minimo.';
+          const i = signals.findIndex(s => s.seat === 'tesoro' && s.subjectKey === p.review!.subjectKey);
+          const invalid: CouncilProposalSignal = { seat: 'tesoro', subjectKey: p.review.subjectKey, state: 'blocked',
+            priority: 0, evidence: [reason], evidenceKey: 'treasury cash below minimum', reason };
+          if (i < 0) signals.push(invalid);
+          else signals[i] = invalid;
+        }
+      }
+      const result = refreshCouncilProposals({ date: anchor.date, rows, signals, anchor,
+        individualQuotes: quotes, signedTexts: pending.map(p => p.text),
+        scope: seat => ({ gameId: this.id, branchId, seat, mandate: mandateFor(seat, gov, polityId) }),
+        isCurrent: () => this.currentDate === anchor.date && this.currentTurn === anchor.turn
+          && gameRepository.getHeadBranch(this.id) === branchId && gameRepository.getWorldRevision(this.id) === anchor.worldRevision,
+      });
+      if (result) {
+        this.councilAssessments = result;
+        this.councilRefreshKey = key;
+      }
+    } catch (error) {
+      console.error(`[Consiglio] Rivalutazione non riuscita build=${backendBuildId()} per ${this.id}:`, error);
+      this.councilAssessments = CABINET_SEATS.map(seat => ({ seat, reason: 'Rivalutazione non disponibile. Riprova dopo il prossimo avanzamento.' }));
+    }
+  }
+
   /**
    * Task 2 — Il contesto caldo di una sedia per il registro delle proposte.
    *
@@ -4266,6 +4393,7 @@ export class GameSession {
   /** Autosave dopo un avanzamento concluso; una pausa non è un punto stabile. */
   private autoSaveAfterAdvance<T>(result: T): T {
     if (!result) return result;
+    this.refreshCouncilAtStablePoint();
     if (typeof result === 'object' && (result as { paused?: boolean }).paused) return result;
     try {
       this.persistence.autoSave();
@@ -4493,7 +4621,7 @@ export class GameSession {
       return this.playback.completePausedRunUnlocked(state, state.incomplete ? 'paused_budget' : 'completed');
     });
     if (result === null) throw new SimulationInProgressError();
-    return result;
+    return this.autoSaveAfterAdvance(result);
   }
 
   /** §9.3 «Intervieni qui»: chiude il salto al checkpoint mostrato. */
@@ -4517,7 +4645,7 @@ export class GameSession {
     });
     if (result === undefined) return null;
     if (result === null) throw new SimulationInProgressError();
-    return result;
+    return this.autoSaveAfterAdvance(result);
   }
 
   /** Stato del playback sospeso, per API e riconciliazione del client. */
@@ -5870,8 +5998,8 @@ export class GameSession {
       return this._processActionBatchUnlocked(jumpDays, [action]);
     });
     if (result === null) throw new SimulationInProgressError();
-    if (!Array.isArray(result)) return null; // §9.3: il run è in pausa su un checkpoint per-evento
     this.autoSaveAfterAdvance(result);
+    if (!Array.isArray(result)) return null; // §9.3: il run è in pausa su un checkpoint per-evento
     return result[0] || null;
   }
 

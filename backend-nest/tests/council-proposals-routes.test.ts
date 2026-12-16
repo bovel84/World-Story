@@ -302,6 +302,8 @@ describe('POST /games/:id/government/council-proposals — preparazione Tesoro',
   it('un fatto mancante del Tesoro produce uno stato esplicito, nessuna proposta', async () => {
     const { gameId, session } = await freshGame('Fatti mancanti');
     const context = await proposalContext(gameId);
+    const count = () => (db.prepare('SELECT COUNT(*) AS n FROM council_proposals WHERE game_id = ?').get(gameId) as { n: number }).n;
+    const before = count();
     const spy = vi.spyOn(session, 'getCouncilProposalContext').mockReturnValue({
       ...session.getCouncilProposalContext('tesoro'),
       metrics: { debtRatioPct: null, monthlyBalanceUsdBillions: 1, treasuryUsdBillions: 1 },
@@ -311,7 +313,7 @@ describe('POST /games/:id/government/council-proposals — preparazione Tesoro',
       expect(missing.status).toBe(409);
       expect(missing.body).toMatchObject({ code: 'council_proposal_facts_unavailable' });
       expect(missing.body.error).toMatch(/non sono misurati/i);
-      expect((db.prepare('SELECT COUNT(*) AS n FROM council_proposals WHERE game_id = ?').get(gameId) as { n: number }).n).toBe(0);
+      expect(count()).toBe(before);
     } finally {
       spy.mockRestore();
     }
