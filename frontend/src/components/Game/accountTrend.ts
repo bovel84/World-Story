@@ -78,7 +78,7 @@ export function deltaTone(delta: number, goodDirection: 'up' | 'down'): TrendTon
 
 /** Etichetta fattuale della variazione in base alla distanza fra le date. */
 export function trendLabel(dates: readonly string[]): string {
-  if (dates.length < 2) return 'vs rilevazione precedente';
+  if (dates.length < 2) return 'rispetto alla rilevazione precedente';
   const days = Math.round((Date.parse(dates[dates.length - 1]) - Date.parse(dates[dates.length - 2])) / 86_400_000);
-  return Number.isFinite(days) && days > 0 && days <= 45 ? 'vs mese scorso' : 'vs rilevazione precedente';
+  return Number.isFinite(days) && days > 0 && days <= 45 ? 'rispetto al mese scorso' : 'rispetto alla rilevazione precedente';
 }

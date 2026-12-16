@@ -16,7 +16,7 @@ export const CRISIS_LEVEL_LABEL: Record<CrisisLevel, string> = {
 
 export const CRISIS_DIMENSION_LABEL: Record<CrisisDimension, string> = {
   revolt: 'Rivolta interna',
-  insolvency: 'Default sul debito',
+  insolvency: 'Insolvenza sul debito',
   invasion: 'Invasione straniera',
 };
 

@@ -1,5 +1,5 @@
 /**
- * World Story — Dossier Nazionale vivo: blocchi «attuale vs inizio»
+ * World Story — Dossier Nazionale vivo: blocchi «confronto con l'inizio»
  * =================================================================
  * Presentazione del read model `buildNationalDossierLive`. Nessuna cifra è
  * calcolata qui: il componente impagina solo `current`, `initial`, `delta` già
@@ -119,7 +119,7 @@ function baselineNote(live: DossierLive): React.ReactNode {
 function ResourcesBlock({ live }: { live: DossierLive }) {
   const label = baselineLabel(live);
   return (
-    <DossierBlock title="Risorse strategiche — attuale vs inizio" description="Scorte del magazzino materiale, con riempimento rispetto alla capacità. I punti ricerca sono nella scheda «Tecnologia».">
+    <DossierBlock title="Risorse strategiche — confronto con l'inizio" description="Scorte del magazzino materiale, con riempimento rispetto alla capacità. I punti ricerca sono nella scheda «Tecnologia».">
       <MetricGrid>
         {live.resources.map((row: DossierLiveResourceRow) => {
           const fill = row.fillPct === null ? undefined : `Riempimento: ${formatPercent(row.fillPct, 1)}${row.capacity !== null ? ` su ${formatNumber(row.capacity)}` : ''}`;
@@ -212,7 +212,7 @@ export function NationalDossierLive({ live, part }: { live: DossierLive; part: D
     return (
       <>
         <MetricBlock
-          title="Stato nazionale — attuale vs inizio"
+          title="Stato nazionale — confronto con l'inizio"
           description="Popolazione, economia e tenuta sociale: il presente accanto al Turno 0."
           metrics={live.state}
           live={live}
@@ -237,7 +237,7 @@ export function NationalDossierLive({ live, part }: { live: DossierLive; part: D
     return (
       <>
         <MetricBlock
-          title="Finanze pubbliche — attuale vs inizio"
+          title="Finanze pubbliche — confronto con l'inizio"
           description="Tesoreria, flussi mensili e debito: quanto il paese può spendere oggi."
           metrics={live.finance}
           live={live}
@@ -256,7 +256,7 @@ export function NationalDossierLive({ live, part }: { live: DossierLive; part: D
     return (
       <>
         <MetricBlock
-          title="Forze armate — attuale vs inizio"
+          title="Forze armate — confronto con l'inizio"
           description="Personale, formazioni e qualità operativa pubblicati dal motore."
           metrics={[...live.military, ...live.quality]}
           live={live}
@@ -271,7 +271,7 @@ export function NationalDossierLive({ live, part }: { live: DossierLive; part: D
     return (
       <>
         <MetricBlock
-          title="Capacità nazionale — attuale vs inizio"
+          title="Capacità nazionale — confronto con l'inizio"
           description="Fabbriche, porti e università: capacità corrente a confronto con il Turno 0."
           metrics={live.capacity}
           live={live}

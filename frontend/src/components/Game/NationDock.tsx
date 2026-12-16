@@ -153,7 +153,7 @@ export const NationDock: React.FC<NationDockProps> = (props) => {
                 più grave della partita era la meno visibile. */}
             <DossierBlock
               title="Crisi della nazione"
-              description="Le tre strade del collasso — rivolta, default, invasione — calcolate dagli indicatori reali. Se una resta critica per troppi turni, la partita finisce."
+              description="Le tre strade del collasso — rivolta, insolvenza, invasione — calcolate dagli indicatori reali. Se una resta critica per troppi turni, la partita finisce."
             >
               <CrisisBlock crisis={crisis} />
             </DossierBlock>

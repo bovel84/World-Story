@@ -55,10 +55,10 @@ describe('deltaTone', () => {
 
 describe('trendLabel', () => {
   it('usa «mese scorso» per variazioni entro 45 giorni', () => {
-    expect(trendLabel(['1951-01-01', '1951-02-01'])).toBe('vs mese scorso');
+    expect(trendLabel(['1951-01-01', '1951-02-01'])).toBe('rispetto al mese scorso');
   });
   it('usa un\'etichetta generica per salti lunghi o incompleti', () => {
-    expect(trendLabel(['1951-01-01', '1951-06-01'])).toBe('vs rilevazione precedente');
-    expect(trendLabel(['1951-01-01'])).toBe('vs rilevazione precedente');
+    expect(trendLabel(['1951-01-01', '1951-06-01'])).toBe('rispetto alla rilevazione precedente');
+    expect(trendLabel(['1951-01-01'])).toBe('rispetto alla rilevazione precedente');
   });
 });

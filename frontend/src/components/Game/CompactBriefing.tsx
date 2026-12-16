@@ -33,7 +33,7 @@ export const CompactBriefing: React.FC<CompactBriefingProps> = ({
     <aside
       className={`compact-briefing level-${compact.level}`}
       role="status"
-      aria-label="Briefing strategico"
+      aria-label="Rapporto strategico"
     >
       <span className="compact-briefing-status">{compact.statusLabel}</span>
       <ul className="compact-briefing-list">
@@ -51,7 +51,7 @@ export const CompactBriefing: React.FC<CompactBriefingProps> = ({
         type="button"
         className="compact-briefing-dismiss"
         onClick={() => setDismissedKey(key)}
-        aria-label="Nascondi il briefing"
+        aria-label="Nascondi il rapporto"
         title="Nascondi"
       >
         ×

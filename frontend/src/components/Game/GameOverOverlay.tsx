@@ -14,13 +14,13 @@ import { formatDateLong } from '../../utils/format';
 
 const ENDING_LABEL: Record<GameEnding['kind'], string> = {
   revolution: 'Rivolta',
-  default: 'Default sovrano',
+  default: 'Insolvenza',
   invasion: 'Invasione',
 };
 
 const DIMENSION_LABEL: Record<CrisisDimension, string> = {
   revolt: 'Rivolta interna',
-  insolvency: 'Default sul debito',
+  insolvency: 'Insolvenza sul debito',
   invasion: 'Invasione straniera',
 };
 

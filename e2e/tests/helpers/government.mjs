@@ -24,7 +24,7 @@ export async function reachHud(page) {
 /** Apre l'Ufficio del Governo (schermata di scelta: registro + ministri). */
 export async function openGovernment(page) {
   // Il briefing d'apertura copre la barra: saltalo quando è presente.
-  const skip = page.getByRole('button', { name: 'Salta il briefing' });
+  const skip = page.getByRole('button', { name: 'Salta il rapporto' });
   try { await skip.click({ timeout: 2_000 }); } catch { /* già assente */ }
   await page.locator('.rail-btn[aria-label="Governo"]').click();
   const office = page.locator('.government-office');
