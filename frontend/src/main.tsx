@@ -12,6 +12,7 @@ import './styles/diplomacy-chat.css';
 // Allineamento alla home: token mancanti e superfici navy/viola rimaste.
 // Ultimo foglio di proposito — vince per specificità, non con !important.
 import './styles/home-alignment.css';
+import './styles/closure-style.css';
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

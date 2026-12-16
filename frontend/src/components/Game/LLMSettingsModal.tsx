@@ -250,7 +250,7 @@ export function LLMSettingsModal({ open, onClose, onSaved }: LLMSettingsModalPro
                 title={p.description}
               >
                 <span className="llm-provider-name">{p.label}</span>
-                {p.needsKey && <span className="llm-provider-key">🔑</span>}
+                {p.needsKey && <span className="llm-provider-key" aria-label="richiede una chiave API" title="Richiede una chiave API"><svg className="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="M11 12l8-8M16 7l2 2M14 9l2 2"/></svg></span>}
               </button>
             ))}
           </div>
@@ -374,7 +374,7 @@ export function LLMSettingsModal({ open, onClose, onSaved }: LLMSettingsModalPro
             onClick={runTest}
             disabled={testing || saving || !model.trim()}
           >
-            {testing ? 'Verifico…' : '⚡ Verifica modello'}
+            {testing ? 'Verifico…' : (<><svg className="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M13 3L5 14h6l-1 7 8-11h-6z"/></svg> Verifica modello</>)}
           </button>
           <div className="llm-footer-spacer" />
           <button type="button" className="llm-cancel-btn" onClick={onClose}>Annulla</button>

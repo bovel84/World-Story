@@ -39,7 +39,7 @@ export const CompactBriefing: React.FC<CompactBriefingProps> = ({
       <ul className="compact-briefing-list">
         {compact.items.map(item => (
           <li key={item.id} className={`tone-${item.severity}`}>
-            <span className="compact-briefing-icon" aria-hidden="true">{item.icon}</span>
+            <span className={`compact-briefing-icon briefing-dot tone-${item.severity}`} aria-hidden="true" />
             <span className="compact-briefing-label">{item.label}</span>
           </li>
         ))}

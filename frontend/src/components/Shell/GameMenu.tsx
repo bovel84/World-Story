@@ -71,27 +71,27 @@ export const GameMenu: React.FC<GameMenuProps> = ({
         title="Salva, carica e impostazioni"
         disabled={disabled}
       >
-        ⚙
+        <svg className="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v2.2M12 18.8V21M4.2 7.5l1.9 1.1M17.9 15.4l1.9 1.1M4.2 16.5l1.9-1.1M17.9 8.6l1.9-1.1M3 12h2.2M18.8 12H21M7.5 4.2l1.1 1.9M15.4 17.9l1.1 1.9M16.5 4.2l-1.1 1.9M8.6 17.9l-1.1 1.9"/></svg>
       </button>
       {open && (
         <div className="game-menu-dropdown" role="menu" aria-label="Salva, carica e impostazioni">
           <button type="button" role="menuitem" className="game-menu-item" onClick={choose(onSave)}>
-            <span aria-hidden="true">💾</span> Salva
+            <svg className="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></svg> Salva
           </button>
           <button type="button" role="menuitem" className="game-menu-item" onClick={choose(onLoad)}>
-            <span aria-hidden="true">📂</span> Carica
+            <svg className="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M3 7h6l2 2h10v10H3z"/></svg> Carica
           </button>
           <span className="game-menu-sep" role="separator" />
           <button type="button" role="menuitem" className="game-menu-item" onClick={choose(onEditWorld)}>
-            <span aria-hidden="true">🌍</span> Mondo
+            <svg className="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg> Mondo
           </button>
           {onReviewOpening && (
             <button type="button" role="menuitem" className="game-menu-item" onClick={choose(onReviewOpening)}>
-              <span aria-hidden="true">📖</span> Rivedi introduzione
+              <svg className="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M4 5h7a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4zM20 5h-7a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h7z"/></svg> Rivedi introduzione
             </button>
           )}
           <button type="button" role="menuitem" className="game-menu-item" onClick={choose(onEditModel)}>
-            <span aria-hidden="true">🧠</span> Modello
+            <svg className="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V4zM15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1V4z"/></svg> Modello
           </button>
         </div>
       )}

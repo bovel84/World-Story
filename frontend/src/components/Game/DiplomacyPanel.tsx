@@ -12,7 +12,7 @@ import { useSimulationStore } from '../../stores/simulationRuntime';
 import { findActiveBilateralChat } from './diplomaticChatNavigation';
 import type { Region } from '../../types';
 import { deriveDiplomacyPresence, type DiplomacyEntry } from './diplomacyPresence';
-import { flagEmojiFor } from '../../utils/flagEmoji';
+import { FlagIcon } from './FlagIcon';
 
 interface DiplomacyPanelProps {
   gameId: string;
@@ -217,7 +217,7 @@ export const DiplomacyPanel: React.FC<DiplomacyPanelProps> = ({
               {allies.map(e => (
                 <div key={e.id} className="diplomacy-entry">
                   <span className="diplomacy-status-dot" style={{ backgroundColor: REL_COLOR.ally }} />
-                  {flagEmojiFor(e.id, e.name) && <span className="diplomacy-flag" aria-hidden="true">{flagEmojiFor(e.id, e.name)}</span>}
+                  <FlagIcon code={e.id} name={e.name} className="flag-icon--sm" />
                   <span>{e.name}</span>
                   <button type="button" className="btn-negotiate"
                     disabled={!!openingChatId || gameId.startsWith('local_')}
@@ -238,7 +238,7 @@ export const DiplomacyPanel: React.FC<DiplomacyPanelProps> = ({
               {hostiles.map(e => (
                 <div key={e.id} className="diplomacy-entry">
                   <span className="diplomacy-status-dot" style={{ backgroundColor: REL_COLOR.hostile }} />
-                  {flagEmojiFor(e.id, e.name) && <span className="diplomacy-flag" aria-hidden="true">{flagEmojiFor(e.id, e.name)}</span>}
+                  <FlagIcon code={e.id} name={e.name} className="flag-icon--sm" />
                   <span>{e.name}</span>
                   <button type="button" className="btn-negotiate"
                     disabled={!!openingChatId || gameId.startsWith('local_')}

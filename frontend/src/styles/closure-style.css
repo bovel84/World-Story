@@ -1,0 +1,1584 @@
+/**
+ * World Story — Chiusura stile (16 dicembre 2026)
+ * ===============================================
+ * Ultimo foglio caricato: chiude le incoerenze residue di Nazione/Crisi,
+ * Notizie, Diplomazia, Impostazioni, Salva e overlay di avanzamento.
+ * Solo presentazione: token della home (--bg, --surface, --surface-2, --ink,
+ * --ink-2, --muted, --primary, --accent, --bronze, --border, --bg-dark),
+ * radius 12/16/20/999, titoli serif, etichette mono bronzo.
+ * Le regole usano `html body` + `!important` solo dove i fogli legacy vincono
+ * con `!important` (blocco mobile di index.css, light-palette).
+ */
+
+/* ══ 0. Base delle schermate chiuse ════════════════════════════════════════ */
+html body .nation-dock,
+html body .nation-module-header,
+html body .world-news-panel,
+html body .chats-panel,
+html body .chat-thread,
+html body .llm-modal,
+html body .save-modal {
+  font-family: var(--font-body);
+}
+
+/* ══ 1. Nazione, Crisi, Rapporto strategico, Approfondimenti ═══════════════ */
+html body .nation-module-header {
+  background: var(--surface-2) !important;
+  border-bottom: 1px solid var(--border) !important;
+}
+html body .nation-module-kicker {
+  color: var(--bronze) !important;
+  -webkit-text-fill-color: var(--bronze) !important;
+  font-family: var(--font-mono) !important;
+  font-size: var(--label-size) !important;
+  letter-spacing: var(--label-tracking) !important;
+  text-transform: uppercase !important;
+}
+html body .nation-module-title {
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+  font-family: var(--font-display) !important;
+  font-size: 26px !important;
+  letter-spacing: 0 !important;
+}
+html body .nation-module-close {
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-pill) !important;
+  width: 44px !important;
+  height: 44px !important;
+  min-width: 44px;
+  box-shadow: none !important;
+}
+html body .nation-module-close:hover { background: var(--surface-2) !important; border-color: var(--bronze) !important; color: var(--ink) !important; }
+
+html body .nation-dock { background: var(--bg) !important; color: var(--ink) !important; }
+html body .nation-dock-body { background: var(--bg) !important; color: var(--ink) !important; }
+html body .nation-dock :is(h1, h2, h3, h4) {
+  font-family: var(--font-display) !important;
+  color: var(--ink) !important;
+  letter-spacing: 0 !important;
+}
+html body .nation-dock :is(.nation-block-title, .nation-subhead) { color: var(--ink) !important; }
+html body .nation-dock :is(.nation-block-desc, .nation-section-voice, .nation-footnote, .nation-empty,
+  .nation-metric em, .nation-metric-hint, .nation-synthesis-domain, .nation-synthesis-urgency,
+  .nation-synthesis-action, .nation-synthesis-opportunities-note, .nation-crisis-summary,
+  .nation-crisis-drivers, .nation-verdict-signals, .nation-government-status, .nation-government-summary,
+  .nation-faction-demand, .material-balance-hint, .nation-borrow-hint, .nation-debt-meta,
+  .resource-market-name, .nation-budget-label, .material-balance-name, .nation-agenda-meta,
+  .nation-agenda-reason, .nation-agenda-goal, .op-detail-note, .op-facts dt, .op-facts dd,
+  .arms-item-role, .arms-legend, .arms-summary-line, .nation-pressure-dossier, .nation-tax-scale em,
+  .nation-pressure-recent summary) {
+  color: var(--ink-2) !important;
+  -webkit-text-fill-color: var(--ink-2) !important;
+}
+html body .nation-dock :is(.nation-group-head, .nation-voice-kicker, .nation-pressure-kind,
+  .nation-commitment-type, .nation-synthesis-source, .strategic-briefing-kicker,
+  .nation-verdict-kicker, .nation-equipment-head, .arms-tier, .op-domain-name) {
+  font-family: var(--font-mono) !important;
+  font-size: var(--label-size) !important;
+  letter-spacing: var(--label-tracking) !important;
+  text-transform: uppercase !important;
+  color: var(--bronze) !important;
+  -webkit-text-fill-color: var(--bronze) !important;
+}
+html body .nation-dock :is(.nation-metric small, .nation-borrow label, .nation-debt-meta em) {
+  color: var(--bronze) !important;
+  -webkit-text-fill-color: var(--bronze) !important;
+  font-family: var(--font-mono) !important;
+  letter-spacing: var(--label-tracking) !important;
+}
+
+/* Card statistiche e metriche: avorio, radius 16, barra semantica. */
+html body .nation-dock .nation-metric {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-card) !important;
+  color: var(--ink) !important;
+}
+html body .nation-dock .nation-metric::before { background: var(--border) !important; }
+html body .nation-dock .nation-metric.tone-positive::before { background: var(--success) !important; }
+html body .nation-dock .nation-metric.tone-negative::before { background: var(--danger) !important; }
+html body .nation-dock .nation-metric.tone-warning::before { background: var(--bronze) !important; }
+html body .nation-dock .nation-metric b { color: var(--ink) !important; -webkit-text-fill-color: var(--ink) !important; }
+html body .nation-dock .nation-metric.tone-positive b { color: var(--success) !important; -webkit-text-fill-color: var(--success) !important; }
+html body .nation-dock .nation-metric.tone-negative b { color: var(--danger) !important; -webkit-text-fill-color: var(--danger) !important; }
+html body .nation-dock .nation-metric.tone-warning b { color: var(--bronze) !important; -webkit-text-fill-color: var(--bronze) !important; }
+html body .nation-dock .nation-metric-hero { background: var(--surface-2) !important; }
+
+/* Sintesi, verdetto, opportunità. */
+html body .nation-dock .nation-synthesis,
+html body .nation-dock .nation-verdict {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-card) !important;
+  color: var(--ink) !important;
+}
+html body .nation-dock .nation-verdict { border-left: 4px solid var(--bronze) !important; }
+html body .nation-dock .nation-synthesis-verdict,
+html body .nation-dock .nation-synthesis-verdict.tone-positive,
+html body .nation-dock .nation-synthesis-verdict.tone-warning,
+html body .nation-dock .nation-synthesis-verdict.tone-negative {
+  background: var(--surface-2) !important;
+  border-radius: var(--radius-control) !important;
+  color: var(--ink) !important;
+}
+html body .nation-dock .nation-synthesis-verdict b,
+html body .nation-dock .nation-synthesis-head b,
+html body .nation-dock .nation-synthesis-opportunities-title { color: var(--ink) !important; -webkit-text-fill-color: var(--ink) !important; }
+html body .nation-dock .nation-synthesis-items li,
+html body .nation-dock .nation-synthesis-opportunities .nation-synthesis-items li,
+html body .nation-dock .nation-synthesis-opportunities .nation-synthesis-items li.tone-warning {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-control) !important;
+  color: var(--ink) !important;
+}
+html body .nation-dock .nation-synthesis-opportunities .nation-synthesis-source {
+  background: var(--surface-2) !important;
+  color: var(--bronze) !important;
+  -webkit-text-fill-color: var(--bronze) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-pill) !important;
+}
+html body .nation-dock .nation-synthesis-source {
+  background: var(--surface-2) !important;
+  color: var(--bronze) !important;
+  -webkit-text-fill-color: var(--bronze) !important;
+  border-radius: var(--radius-pill) !important;
+}
+html body .nation-dock .nation-synthesis-open {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-control) !important;
+  color: var(--primary) !important;
+  -webkit-text-fill-color: var(--primary) !important;
+  font-weight: 700 !important;
+}
+html body .nation-dock .nation-synthesis-open:hover { background: var(--surface) !important; border-color: var(--bronze) !important; }
+html body .nation-dock :is(.nation-synthesis-detail, .nation-deepdive) > summary {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-control) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+}
+
+/* Crisi: le tre strade del collasso su carta, non navy. */
+html body .nation-dock .nation-crisis-headline { color: var(--ink) !important; -webkit-text-fill-color: var(--ink) !important; }
+html body .nation-dock .nation-crisis-risk,
+html body .nation-dock .nation-crisis-risk.level-calm,
+html body .nation-dock .nation-crisis-risk.level-watch,
+html body .nation-dock .nation-crisis-risk.level-critical {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-left: 4px solid var(--border) !important;
+  border-radius: var(--radius-card) !important;
+  color: var(--ink) !important;
+}
+html body .nation-dock .nation-crisis-risk.level-calm { border-left-color: var(--success) !important; }
+html body .nation-dock .nation-crisis-risk.level-watch { border-left-color: var(--bronze) !important; }
+html body .nation-dock .nation-crisis-risk.level-critical { border-left-color: var(--danger) !important; }
+html body .nation-dock .nation-crisis-risk-head b { color: var(--ink) !important; -webkit-text-fill-color: var(--ink) !important; font-family: var(--font-display) !important; font-size: 17px !important; }
+html body .nation-dock .nation-crisis-badge,
+html body .nation-dock .nation-crisis-badge.level-calm,
+html body .nation-dock .nation-crisis-badge.level-watch,
+html body .nation-dock .nation-crisis-badge.level-critical {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-pill) !important;
+  color: var(--ink-2) !important;
+  -webkit-text-fill-color: var(--ink-2) !important;
+  font-family: var(--font-mono) !important;
+  font-size: var(--label-size) !important;
+  letter-spacing: var(--label-tracking) !important;
+  text-transform: uppercase !important;
+}
+html body .nation-dock .nation-crisis-badge.level-critical { border-color: var(--danger) !important; color: var(--danger) !important; -webkit-text-fill-color: var(--danger) !important; }
+html body .nation-dock .nation-crisis-badge.level-watch { border-color: var(--bronze) !important; color: var(--bronze) !important; -webkit-text-fill-color: var(--bronze) !important; }
+html body .nation-dock .nation-crisis-badge.level-calm { border-color: var(--primary) !important; color: var(--primary) !important; -webkit-text-fill-color: var(--primary) !important; }
+html body .nation-dock .nation-crisis-bar { background: var(--surface-2) !important; border: 1px solid var(--border) !important; }
+html body .nation-dock .nation-crisis-bar > span { background: var(--primary) !important; }
+html body .nation-dock .nation-crisis-risk.level-watch .nation-crisis-bar > span { background: var(--bronze) !important; }
+html body .nation-dock .nation-crisis-risk.level-critical .nation-crisis-bar > span { background: var(--accent) !important; }
+html body .nation-dock .nation-crisis-streak { color: var(--bronze) !important; font-family: var(--font-mono) !important; }
+html body .nation-dock .nation-crisis-ending { color: var(--danger) !important; }
+
+/* Governo, fazioni, leve, badge. */
+html body .nation-dock .nation-government-headline {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  border-left: 4px solid var(--primary) !important;
+  border-radius: var(--radius-control) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+}
+html body .nation-dock .nation-decision,
+html body .nation-dock .nation-decision-ack,
+html body .nation-dock .nation-process-list li,
+html body .nation-dock .nation-faction-card,
+html body .nation-dock .nation-pressure-card,
+html body .nation-dock .nation-commitment,
+html body .nation-dock .nation-budget-group,
+html body .nation-dock .nation-debt-row,
+html body .nation-dock .nation-borrow,
+html body .nation-dock .material-balance-row,
+html body .nation-dock .resource-market-row,
+html body .nation-dock .nation-agenda-power,
+html body .nation-dock .nation-agenda-progress,
+html body .nation-dock .nation-equipment-list li,
+html body .nation-dock .arms-catalog li,
+html body .nation-dock .nation-capacity-source {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-card) !important;
+  color: var(--ink) !important;
+}
+html body .nation-dock .nation-faction-card { border-left: 4px solid var(--border) !important; }
+html body .nation-dock .nation-faction-card.tone-positive { border-left-color: var(--success) !important; }
+html body .nation-dock .nation-faction-card.tone-warning { border-left-color: var(--bronze) !important; }
+html body .nation-dock .nation-faction-card.tone-negative { border-left-color: var(--danger) !important; }
+html body .nation-dock .nation-faction-card.tone-neutral { border-left-color: var(--ink-2) !important; }
+html body .nation-dock .nation-pressure-card.kind-internal { border-left: 4px solid var(--bronze) !important; }
+html body .nation-dock .nation-pressure-card.kind-external { border-left: 4px solid var(--ink-2) !important; }
+html body .nation-dock .nation-budget-group { border-left: 3px solid var(--primary) !important; }
+html body .nation-dock .nation-budget-group.nation-budget-expense { border-left-color: var(--bronze) !important; }
+html body .nation-dock .nation-faction-demand {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-control) !important;
+  color: var(--ink) !important;
+}
+html body .nation-dock .nation-faction-demand b,
+html body .nation-dock .nation-faction-head b,
+html body .nation-dock .nation-debt-head b,
+html body .nation-dock .nation-budget-head,
+html body .nation-dock .material-balance-name,
+html body .nation-dock .resource-market-name,
+html body .nation-dock .nation-agenda-head,
+html body .nation-dock .arms-item-head b,
+html body .nation-dock .op-domain-headline,
+html body .nation-dock .nation-equipment-name { color: var(--ink) !important; -webkit-text-fill-color: var(--ink) !important; }
+html body .nation-dock :is(.nation-badge, .nation-lever, .nation-synthesis-urgency, .nation-pressure-kind) {
+  border: 1px solid var(--bronze) !important;
+  border-radius: var(--radius-pill) !important;
+  background: var(--surface-2) !important;
+  color: var(--bronze) !important;
+  -webkit-text-fill-color: var(--bronze) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 10px !important;
+  letter-spacing: .08em !important;
+  text-transform: uppercase !important;
+}
+html body .nation-dock .nation-badge-dominant,
+html body .nation-dock .nation-badge-angriest { border-color: var(--primary) !important; color: var(--primary) !important; -webkit-text-fill-color: var(--primary) !important; }
+html body .nation-dock .nation-badge-angriest { border-color: var(--accent) !important; color: var(--accent) !important; -webkit-text-fill-color: var(--accent) !important; }
+html body .nation-dock :is(.nation-demand-order, .nation-decision-ack) {
+  background: var(--primary) !important;
+  border: 0 !important;
+  border-radius: var(--radius-control) !important;
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+  font-weight: 700 !important;
+  min-height: 44px !important;
+  padding: 8px 14px !important;
+}
+html body .nation-dock :is(.resource-trade-btn, .nation-borrow button, .nation-buy-btn) {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-control) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+  min-height: 44px !important;
+  font-weight: 700 !important;
+}
+html body .nation-dock :is(input, select, textarea) {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-control) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+  min-height: 44px;
+}
+html body .nation-dock :is(input, select, textarea):focus { border-color: var(--bronze) !important; outline: 2px solid var(--bronze) !important; outline-offset: 1px; }
+
+/* Approfondimenti / catalogo armi: intestazioni bronzo mono, testo chiaro. */
+html body .nation-dock .arms-catalog li {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-card) !important;
+  color: var(--ink) !important;
+}
+html body .nation-dock .arms-item-details summary,
+html body .nation-dock .arms-item-details summary::marker { color: var(--bronze) !important; -webkit-text-fill-color: var(--bronze) !important; font-family: var(--font-mono) !important; }
+html body .nation-dock .arms-item-role,
+html body .nation-dock .arms-item-cost,
+html body .nation-dock .arms-item-details p,
+html body .nation-dock .op-facts dt { color: var(--ink-2) !important; -webkit-text-fill-color: var(--ink-2) !important; }
+html body .nation-dock .op-facts dd { color: var(--ink) !important; -webkit-text-fill-color: var(--ink) !important; font-family: var(--font-mono) !important; }
+html body .nation-dock .arms-actions button,
+html body .nation-dock .op-goto {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-control) !important;
+  color: var(--primary) !important;
+  -webkit-text-fill-color: var(--primary) !important;
+  font-weight: 700 !important;
+  min-height: 44px !important;
+}
+html body .nation-dock .arms-actions button:last-child {
+  background: var(--primary) !important;
+  border-color: var(--primary) !important;
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+}
+
+/* Rapporto strategico (condivideva il sistema navy/viola). */
+html body .nation-dock .strategic-briefing {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-card) !important;
+  color: var(--ink) !important;
+}
+html body .nation-dock .strategic-briefing :is(.strategic-briefing-context, .strategic-briefing-text, .strategic-briefing-item) {
+  color: var(--ink-2) !important;
+  -webkit-text-fill-color: var(--ink-2) !important;
+}
+html body .nation-dock .strategic-briefing-pill,
+html body .nation-dock .strategic-briefing-icon {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-pill) !important;
+  color: var(--bronze) !important;
+  -webkit-text-fill-color: var(--bronze) !important;
+}
+
+/* ══ 2. Notizie: dispacci, cronaca, articolo, news flash ══════════════════ */
+html body .world-news-panel,
+html body .world-news-panel .event-feed,
+html body .world-news-panel .event-feed-list {
+  background: var(--bg) !important;
+  color: var(--ink) !important;
+  border-color: var(--border) !important;
+}
+html body .world-news-panel .event-feed-header {
+  background: var(--surface-2) !important;
+  border-bottom: 1px solid var(--border) !important;
+}
+html body .world-news-panel .event-feed-title {
+  font-family: var(--font-display) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+  letter-spacing: 0 !important;
+}
+html body .world-news-panel .event-feed-focus {
+  background: var(--surface) !important;
+  border-bottom: 1px solid var(--border) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+  font-family: var(--font-display) !important;
+  font-size: 16px !important;
+  padding: 10px 16px !important;
+}
+html body .world-news-panel .event-feed-focus::before,
+html body .world-news-panel .event-feed-focus::after {
+  color: var(--bronze) !important;
+  font-family: var(--font-mono) !important;
+  font-size: var(--label-size) !important;
+  letter-spacing: var(--label-tracking) !important;
+  text-transform: uppercase !important;
+}
+html body .world-news-panel .event-feed-unread-bar {
+  background: var(--surface-2) !important;
+  border-bottom: 1px solid var(--border) !important;
+  color: var(--ink-2) !important;
+  -webkit-text-fill-color: var(--ink-2) !important;
+}
+html body .world-news-panel .event-feed-item {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-left: 3px solid var(--primary) !important;
+  border-radius: var(--radius-card) !important;
+  color: var(--ink) !important;
+}
+html body .world-news-panel .event-feed-item:hover { background: var(--surface-2) !important; border-color: var(--bronze) !important; }
+html body .world-news-panel .event-feed-item.cat-war { border-left-color: var(--accent) !important; }
+html body .world-news-panel .event-feed-item.cat-diplomacy { border-left-color: var(--primary) !important; }
+html body .world-news-panel .event-feed-item.cat-economy { border-left-color: var(--bronze) !important; }
+html body .world-news-panel .event-feed-item.cat-politics { border-left-color: var(--ink-2) !important; }
+html body .world-news-panel .event-feed-item.cat-society,
+html body .world-news-panel .event-feed-item.cat-administration { border-left-color: var(--border) !important; }
+html body .world-news-panel .event-feed-item .feed-item-text,
+html body .world-news-panel .event-feed-item .feed-item-date,
+html body .world-news-panel .event-feed-item :is(strong, span, small) {
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+}
+html body .world-news-panel .event-feed-item .feed-item-date {
+  color: var(--bronze) !important;
+  -webkit-text-fill-color: var(--bronze) !important;
+  font-family: var(--font-mono) !important;
+  letter-spacing: 0 !important;
+}
+html body .world-news-panel .event-feed-item .feed-item-dot,
+html body .world-news-panel .event-feed-item::before {
+  background: var(--primary) !important;
+  color: var(--primary) !important;
+  border-color: var(--primary) !important;
+}
+html body .world-news-panel .feed-item-badge,
+html body .world-news-panel .feed-item-badge.cat-war,
+html body .world-news-panel .feed-item-badge.cat-diplomacy,
+html body .world-news-panel .feed-item-badge.cat-economy,
+html body .world-news-panel .feed-item-badge.cat-politics,
+html body .world-news-panel .feed-item-badge.cat-society,
+html body .world-news-panel .feed-item-badge.cat-administration {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--bronze) !important;
+  border-radius: var(--radius-pill) !important;
+  color: var(--bronze) !important;
+  -webkit-text-fill-color: var(--bronze) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 10px !important;
+  letter-spacing: var(--label-tracking) !important;
+  text-transform: uppercase !important;
+}
+html body .world-news-panel .feed-item-badge.cat-diplomacy { border-color: var(--primary) !important; color: var(--primary) !important; -webkit-text-fill-color: var(--primary) !important; }
+html body .world-news-panel .feed-item-badge.cat-war { border-color: var(--accent) !important; color: var(--accent) !important; -webkit-text-fill-color: var(--accent) !important; }
+html body .world-news-panel :is(.event-feed-readonly, .feed-item-readonly, .event-feed-mark-all) {
+  background: var(--surface) !important;
+  border: 1px solid var(--bronze) !important;
+  border-radius: var(--radius-pill) !important;
+  color: var(--bronze) !important;
+  -webkit-text-fill-color: var(--bronze) !important;
+  font-family: var(--font-mono) !important;
+  font-size: var(--label-size) !important;
+  letter-spacing: var(--label-tracking) !important;
+  text-transform: uppercase !important;
+  box-shadow: none !important;
+}
+html body .world-news-panel .feed-item-source-dates,
+html body .world-news-panel .event-feed-group-status,
+html body .world-news-panel .event-feed-empty { color: var(--ink-2) !important; -webkit-text-fill-color: var(--ink-2) !important; }
+
+/* News flash e articolo (cronaca del salto): carta avorio, non foglio navy. */
+html body .news-flash,
+html body .article-overlay .newspaper-article {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-sheet) !important;
+  color: var(--ink) !important;
+  box-shadow: 0 24px 60px rgb(23 53 42 / 28%) !important;
+}
+html body :is(.news-flash-header, .article-overlay .newspaper-article-header) {
+  background: var(--surface-2) !important;
+  border-bottom: 1px solid var(--border) !important;
+}
+html body .news-flash-kicker,
+html body .article-overlay .newspaper-article-kicker {
+  color: var(--bronze) !important;
+  -webkit-text-fill-color: var(--bronze) !important;
+  font-family: var(--font-mono) !important;
+  letter-spacing: var(--label-tracking) !important;
+  font-size: var(--label-size) !important;
+}
+html body .news-flash-date,
+html body .article-overlay .newspaper-article-meta,
+html body .article-overlay .newspaper-article-meta > span:not(.feed-item-badge),
+html body .article-overlay .newspaper-masthead,
+html body .article-overlay .newspaper-masthead * {
+  color: var(--ink-2) !important;
+  -webkit-text-fill-color: var(--ink-2) !important;
+}
+html body .news-flash-body h2,
+html body .article-overlay .newspaper-article-body h1 {
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+  font-family: var(--font-display) !important;
+  letter-spacing: 0 !important;
+}
+html body .news-flash-body p,
+html body .article-overlay .newspaper-article-lead,
+html body .article-overlay .newspaper-article-body,
+html body .article-overlay .newspaper-article-byline {
+  color: var(--ink-2) !important;
+  -webkit-text-fill-color: var(--ink-2) !important;
+}
+html body .article-overlay .newspaper-article-body { background: var(--surface) !important; }
+html body .article-overlay .newspaper-article-rule { background: var(--bronze) !important; }
+html body .news-flash-mark { color: var(--bronze) !important; }
+html body .news-flash-body,
+html body .news-flash-footer { background: var(--surface) !important; border-top-color: var(--border) !important; }
+html body .news-flash-order { border-left: 3px solid var(--bronze) !important; background: var(--surface-2) !important; color: var(--ink) !important; }
+html body .news-flash-pending { color: var(--ink-2) !important; }
+html body .news-flash button,
+html body .article-overlay .newspaper-article-close {
+  min-height: 44px !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-control) !important;
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+  font-family: var(--font-body) !important;
+  font-weight: 700 !important;
+  box-shadow: none !important;
+}
+html body .news-flash button:hover,
+html body .article-overlay .newspaper-article-close:hover { background: var(--surface-2) !important; border-color: var(--ink-2) !important; color: var(--ink) !important; }
+html body .news-flash .news-flash-next,
+html body .news-flash .news-flash-actions button:last-child {
+  background: var(--primary) !important;
+  border-color: var(--primary) !important;
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+}
+html body .news-flash .news-flash-next:hover { background: var(--ink) !important; }
+html body .news-flash-archive { color: var(--bronze) !important; -webkit-text-fill-color: var(--bronze) !important; }
+html body .article-overlay .feed-item-badge { background: var(--surface-2) !important; border: 1px solid var(--bronze) !important; color: var(--bronze) !important; -webkit-text-fill-color: var(--bronze) !important; }
+html body .article-overlay .newspaper-article-close {
+  background: var(--surface-2) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+  border-radius: var(--radius-pill) !important;
+}
+html body .article-overlay .btn-article-show-map {
+  background: var(--primary) !important;
+  border: 0 !important;
+  border-radius: var(--radius-control) !important;
+  color: #fff !important;
+  min-height: var(--control-height) !important;
+  font-weight: 700 !important;
+}
+html body .simulation-event-reader {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-sheet) !important;
+  color: var(--ink) !important;
+}
+html body .simulation-reader-header { background: var(--surface-2) !important; border-bottom: 1px solid var(--border) !important; }
+html body .simulation-reader-impact h4 { color: var(--bronze) !important; -webkit-text-fill-color: var(--bronze) !important; font-family: var(--font-mono) !important; }
+
+/* ══ 3. Diplomazia: elenco, nuova chat, chat ═════════════════════════════ */
+html body .chats-panel,
+html body .chats-list,
+html body .chat-thread,
+html body .chat-messages,
+html body .chat-composer,
+html body .chat-list-footer,
+html body .chat-list-footer.is-new-chat,
+html body .chat-input-row,
+html body .chat-thread-header,
+html body .chat-list-header {
+  background: var(--bg) !important;
+  color: var(--ink) !important;
+  border-color: var(--border) !important;
+}
+html body .chats-panel :is(.chat-list-header, .chat-thread-header) { background: var(--surface-2) !important; border-bottom: 1px solid var(--border) !important; }
+html body .chats-panel :is(h1, h2, h3) { font-family: var(--font-display) !important; color: var(--ink) !important; -webkit-text-fill-color: var(--ink) !important; letter-spacing: 0 !important; }
+html body .chats-panel .chat-item,
+html body .chats-panel .chat-item.unread {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-card) !important;
+  color: var(--ink) !important;
+  box-shadow: none !important;
+}
+html body .chats-panel .chat-item:hover { background: var(--surface-2) !important; border-color: var(--bronze) !important; }
+html body .chats-panel .chat-item-name { color: var(--ink) !important; -webkit-text-fill-color: var(--ink) !important; font-family: var(--font-display) !important; }
+html body .chats-panel .chat-item-last { color: var(--ink-2) !important; -webkit-text-fill-color: var(--ink-2) !important; }
+html body .chats-panel :is(.chat-date-divider, .chat-date-divider time, legend) {
+  color: var(--bronze) !important;
+  -webkit-text-fill-color: var(--bronze) !important;
+  font-family: var(--font-mono) !important;
+  font-size: var(--label-size) !important;
+  letter-spacing: var(--label-tracking) !important;
+}
+html body .chats-panel .chat-date-divider { background: transparent !important; }
+html body .chats-panel .chat-date-divider::before,
+html body .chats-panel .chat-date-divider::after { background: var(--border) !important; }
+html body .chats-panel .chat-flag { background: transparent !important; box-shadow: none !important; }
+html body .chats-panel .btn-new-chat {
+  min-height: var(--control-height) !important;
+  border: 0 !important;
+  border-radius: var(--radius-control) !important;
+  background: var(--primary) !important;
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+  font-weight: 700 !important;
+}
+html body .chats-panel .chat-list-footer.is-new-chat .btn-new-chat.btn-ghost,
+html body .chats-panel .btn-chat-back {
+  background: transparent !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-control) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+  text-decoration: none !important;
+  min-height: 44px !important;
+}
+html body .chats-panel :is(input, textarea, select) {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-control) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+}
+html body .chats-panel :is(input, textarea, select):focus {
+  border-color: var(--bronze) !important;
+  outline: 2px solid var(--bronze) !important;
+  outline-offset: 1px;
+}
+html body .chats-panel .chat-msg-wrap {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-card) !important;
+  box-shadow: none !important;
+}
+html body .chats-panel .chat-msg-wrap.player,
+html body .chats-panel .chat-msg-wrap.own { background: var(--surface-2) !important; }
+html body .chats-panel .chat-bubble,
+html body .chats-panel .chat-bubble.polity,
+html body .chats-panel .chat-bubble.player {
+  background: transparent !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+}
+html body .chats-panel .chat-typing {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-pill) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+}
+html body .chats-panel .typing-dot { background: var(--primary) !important; }
+html body .chats-panel .chat-turn-chip {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--bronze) !important;
+  border-radius: var(--radius-pill) !important;
+  color: var(--bronze) !important;
+  -webkit-text-fill-color: var(--bronze) !important;
+  font-family: var(--font-mono) !important;
+}
+html body .chats-panel :is(summary, .chat-thread-details-popover, details) {
+  background: var(--surface-2) !important;
+  color: var(--ink-2) !important;
+  border-color: var(--border) !important;
+}
+html body .chats-panel .chat-thread-details-popover { border-radius: var(--radius-card) !important; }
+html body .chats-panel .chat-composer,
+html body .chats-panel .chat-input-row {
+  background: var(--surface) !important;
+  border-top: 1px solid var(--border) !important;
+}
+html body .chats-panel .btn-chat-send,
+html body .chats-panel .chat-input-row button[type='submit'] {
+  min-height: 44px !important;
+  border: 0 !important;
+  border-radius: var(--radius-control) !important;
+  background: var(--primary) !important;
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+  font-weight: 700 !important;
+}
+html body .chats-panel .btn-chat-send:disabled { background: var(--surface-2) !important; color: var(--muted) !important; -webkit-text-fill-color: var(--muted) !important; }
+html body .chats-panel :is(.btn-consultation-propose, .consultation-day) {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-control) !important;
+  color: var(--ink) !important;
+}
+html body .chats-panel .chat-list-footer { border-top: 1px solid var(--border) !important; }
+html body .chats-panel .chat-error { border: 1px solid var(--danger) !important; border-radius: var(--radius-control) !important; background: var(--pill-urgent-bg) !important; color: var(--danger) !important; }
+
+/* ══ 4. Impostazioni tecniche (modale modello IA) ══════════════════════════ */
+html body .llm-modal,
+html body .save-modal {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-sheet) !important;
+  color: var(--ink) !important;
+  box-shadow: 0 24px 60px rgb(23 53 42 / 28%) !important;
+}
+html body :is(.llm-modal-header, .save-modal-header) {
+  background: var(--surface-2) !important;
+  border-bottom: 1px solid var(--border) !important;
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0 !important;
+  padding: 14px 16px !important;
+}
+html body :is(.llm-modal-header, .save-modal-header) :is(h1, h2, h3) {
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+  font-family: var(--font-display) !important;
+  font-size: 24px !important;
+  letter-spacing: 0 !important;
+}
+html body :is(.llm-modal-subtitle, .llm-modal-header p) {
+  color: var(--ink-2) !important;
+  -webkit-text-fill-color: var(--ink-2) !important;
+}
+html body :is(.llm-modal-header, .save-modal-header) :is(span, small) { color: var(--bronze) !important; -webkit-text-fill-color: var(--bronze) !important; }
+html body :is(.llm-modal-close, .save-modal-close) {
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-pill) !important;
+  width: 44px !important;
+  height: 44px !important;
+  min-width: 44px;
+  box-shadow: none !important;
+}
+html body :is(.llm-modal-close, .save-modal-close):hover { background: var(--surface-2) !important; border-color: var(--bronze) !important; }
+html body :is(.llm-modal-body, .save-modal-body, .save-modal-footer, .llm-modal-footer) {
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+}
+html body .llm-modal-body { background: var(--bg) !important; }
+html body :is(.llm-modal-footer, .save-modal-footer) {
+  border-top: 1px solid var(--border) !important;
+  background: var(--surface) !important;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom)) !important;
+}
+html body .llm-modal :is(.llm-field-label, label) {
+  color: var(--bronze) !important;
+  -webkit-text-fill-color: var(--bronze) !important;
+  font-family: var(--font-mono) !important;
+  font-size: var(--label-size) !important;
+  letter-spacing: var(--label-tracking) !important;
+  text-transform: uppercase !important;
+}
+html body .llm-modal :is(p, span, small, .llm-preset-hint, .llm-current, .llm-mechanic-name) {
+  color: var(--ink-2) !important;
+  -webkit-text-fill-color: var(--ink-2) !important;
+}
+html body .llm-modal a { color: var(--primary) !important; -webkit-text-fill-color: var(--primary) !important; font-weight: 600; text-decoration: underline; }
+html body .llm-modal :is(input, textarea, select) {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-control) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+  min-height: 44px;
+}
+html body .llm-modal :is(input, textarea, select):focus {
+  border-color: var(--bronze) !important;
+  outline: 2px solid var(--bronze) !important;
+  outline-offset: 1px;
+  box-shadow: none !important;
+}
+html body .llm-modal .llm-provider-chip {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-control) !important;
+  color: var(--ink) !important;
+  min-height: 52px;
+}
+html body .llm-modal .llm-provider-chip:hover { border-color: var(--bronze) !important; background: var(--surface-2) !important; }
+html body .llm-modal .llm-provider-chip.selected {
+  border-color: var(--primary) !important;
+  background: var(--pill-positive-bg) !important;
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+html body .llm-modal .llm-provider-chip :is(span, strong, small) {
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+}
+html body .llm-modal .llm-provider-key { color: var(--bronze) !important; -webkit-text-fill-color: var(--bronze) !important; }
+html body .llm-modal :is(.llm-secondary-btn, .llm-cancel-btn) {
+  min-height: var(--control-height) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-control) !important;
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+  font-weight: 600 !important;
+}
+html body .llm-modal :is(.llm-secondary-btn, .llm-cancel-btn):hover { background: var(--surface-2) !important; border-color: var(--ink-2) !important; }
+html body .llm-modal .llm-save-btn,
+html body .llm-modal-footer .llm-save-btn {
+  min-height: var(--control-height) !important;
+  border: 0 !important;
+  border-radius: var(--radius-control) !important;
+  background: var(--primary) !important;
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+  font-weight: 700 !important;
+  white-space: nowrap !important;
+  box-shadow: none !important;
+}
+html body .llm-modal .llm-save-btn:hover:not(:disabled) { background: var(--ink) !important; }
+html body .llm-modal-footer {
+  display: flex !important;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: stretch;
+}
+html body .llm-modal-footer > button {
+  flex: 1 1 calc(50% - 4px);
+  min-width: 0;
+  width: auto !important;
+  padding: 0 12px !important;
+  white-space: normal !important;
+}
+html body .llm-modal-footer > .llm-save-btn,
+html body .llm-modal-footer > button:last-child {
+  flex: 1 1 100% !important;
+  background: var(--primary) !important;
+  border: 0 !important;
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+}
+html body .llm-modal :is(.llm-advanced, .llm-mechanic-row) { border-color: var(--border) !important; color: var(--ink) !important; }
+html body .llm-modal .llm-advanced summary { color: var(--ink-2) !important; min-height: 44px; display: flex; align-items: center; }
+html body .llm-modal :is(.llm-test-result, .llm-modal-error) { border-radius: var(--radius-control) !important; }
+html body .llm-modal .llm-test-result.ok { background: var(--pill-positive-bg) !important; color: var(--ink) !important; border-color: var(--primary) !important; }
+html body .llm-modal .llm-test-result.fail,
+html body .llm-modal .llm-modal-error { background: var(--pill-urgent-bg) !important; color: var(--danger) !important; border-color: var(--danger) !important; }
+
+/* Dialogo Salva: primario pieno distinto da Annulla outline. */
+html body .save-modal-body { background: var(--bg) !important; }
+html body .save-modal :is(label, p, span) { color: var(--ink-2) !important; -webkit-text-fill-color: var(--ink-2) !important; }
+html body .save-modal-label {
+  color: var(--bronze) !important;
+  -webkit-text-fill-color: var(--bronze) !important;
+  font-family: var(--font-mono) !important;
+  font-size: var(--label-size) !important;
+  letter-spacing: var(--label-tracking) !important;
+  text-transform: uppercase !important;
+}
+html body .save-modal-input {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-control) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+  min-height: 48px;
+}
+html body .save-modal-input:focus { border-color: var(--bronze) !important; outline: 2px solid var(--bronze) !important; outline-offset: 1px; }
+html body .save-modal-footer { display: flex !important; flex-wrap: wrap; gap: 8px; }
+html body .save-modal-footer button {
+  flex: 1 1 45%;
+  min-height: var(--control-height) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-control) !important;
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+  font-weight: 600 !important;
+}
+html body .save-modal-footer .save-modal-cancel { background: transparent !important; }
+html body .save-modal-footer .save-modal-submit,
+html body .save-modal-footer button:last-child {
+  border: 0 !important;
+  background: var(--primary) !important;
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+  font-weight: 700 !important;
+}
+html body .save-modal-footer .save-modal-submit:hover:not(:disabled) { background: var(--ink) !important; }
+html body .save-modal-footer .save-modal-submit:disabled { background: var(--surface-2) !important; color: var(--muted) !important; -webkit-text-fill-color: var(--muted) !important; }
+html body .save-modal :is(.save-modal-hint, .save-modal-error, small) { color: var(--ink-2) !important; }
+html body .save-modal .save-modal-error { color: var(--danger) !important; }
+
+/* ══ 5. Overlay di avanzamento (time desk + lettore del salto) ════════════ */
+html body .time-desk-overlay,
+html body .time-desk {
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-sheet) !important;
+}
+html body .time-desk :is(h1, h2, h3) { font-family: var(--font-display) !important; color: var(--ink) !important; -webkit-text-fill-color: var(--ink) !important; }
+html body .time-desk :is(p, span, small, li) { color: var(--ink-2) !important; }
+html body .time-desk :is(.time-desk-plan, .time-desk-council, .time-desk-processes) {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-left: 4px solid var(--bronze) !important;
+  border-radius: var(--radius-card) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+}
+html body .time-desk .time-desk-council { border-left-color: var(--primary) !important; }
+html body .time-desk button {
+  min-height: 44px;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-control) !important;
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+}
+html body .time-desk .time-desk-next,
+html body .time-desk button[type='submit'] {
+  border: 0 !important;
+  background: var(--primary) !important;
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+  font-weight: 700 !important;
+}
+html body .time-desk .time-desk-close { border-radius: var(--radius-pill) !important; background: var(--surface-2) !important; }
+html body .time-desk :is(.time-desk-preset, .time-desk-presets button) { background: var(--surface-2) !important; border-color: var(--border) !important; }
+html body .time-desk :is(.time-desk-preset.active, .time-desk-presets button.active) { background: var(--primary) !important; color: #fff !important; -webkit-text-fill-color: #fff !important; }
+
+/* Avanzamento in corso: pannello crema, spinner e barra in palette, niente nero/navy. */
+html body :is(.turn-job, .simulation-progress, .advance-progress, .simulation-run-overlay, .advance-overlay) {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-card) !important;
+  color: var(--ink) !important;
+  box-shadow: 0 16px 40px rgb(23 53 42 / 22%) !important;
+}
+html body .time-desk-overlay *,
+html body [class*='advance'] { }
+
+/* ══ 6. Trasversali delle schermate chiuse ════════════════════════════════ */
+html body :is(.nation-module-close, .llm-modal-close, .save-modal-close, .chats-panel .desk-close-x, .diplomacy-chat-wrap > .desk-close-x) {
+  border-radius: var(--radius-pill) !important;
+}
+html body .nation-dock :is(button, a, input, select, textarea, summary):focus-visible,
+html body .world-news-panel :is(button, a, [tabindex]):focus-visible,
+html body .chats-panel :is(button, a, input, textarea, select, summary):focus-visible,
+html body :is(.llm-modal, .save-modal, .time-desk) :is(button, a, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--bronze) !important;
+  outline-offset: 2px !important;
+}
+
+
+/* ══ 7. Chiusure puntuali (specificità contro i fogli legacy con !important) ══ */
+html body .nation-dock .nation-footnote b {
+  color: var(--bronze) !important;
+  -webkit-text-fill-color: var(--bronze) !important;
+  font-family: var(--font-mono) !important;
+}
+html body .nation-dock .arms-domain h4 {
+  color: var(--bronze) !important;
+  -webkit-text-fill-color: var(--bronze) !important;
+  font-family: var(--font-mono) !important;
+  font-size: var(--label-size) !important;
+  letter-spacing: var(--label-tracking) !important;
+  text-transform: uppercase !important;
+}
+html body .nation-dock .arms-catalog i,
+html body .nation-dock .arms-catalog em,
+html body .nation-dock .arms-domain p { color: var(--ink-2) !important; -webkit-text-fill-color: var(--ink-2) !important; }
+html body .nation-dock .arms-actions button:disabled {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  color: var(--muted) !important;
+  -webkit-text-fill-color: var(--muted) !important;
+  opacity: 1 !important;
+}
+html body .nation-dock .nation-synthesis-evidence li {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-control) !important;
+  color: var(--ink) !important;
+}
+html body .nation-dock .nation-synthesis-evidence small { color: var(--bronze) !important; -webkit-text-fill-color: var(--bronze) !important; }
+html body .nation-dock .strategic-briefing .strategic-briefing-kicker {
+  color: var(--bronze) !important;
+  -webkit-text-fill-color: var(--bronze) !important;
+  font-family: var(--font-mono) !important;
+  letter-spacing: var(--label-tracking) !important;
+  text-transform: uppercase !important;
+}
+html body .world-news-panel .event-feed-list .event-feed-item .feed-item-badge,
+html body .world-news-panel .event-feed-list .event-feed-item .feed-item-badge.cat-war,
+html body .world-news-panel .event-feed-list .event-feed-item .feed-item-badge.cat-diplomacy,
+html body .world-news-panel .event-feed-list .event-feed-item .feed-item-badge.cat-economy,
+html body .world-news-panel .event-feed-list .event-feed-item .feed-item-badge.cat-politics,
+html body .world-news-panel .event-feed-list .event-feed-item .feed-item-badge.cat-society,
+html body .world-news-panel .event-feed-list .event-feed-item .feed-item-badge.cat-administration {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--bronze) !important;
+  color: var(--bronze) !important;
+  -webkit-text-fill-color: var(--bronze) !important;
+  font-family: var(--font-mono) !important;
+  letter-spacing: var(--label-tracking) !important;
+}
+html body .world-news-panel .event-feed-list .event-feed-item .feed-item-badge.cat-diplomacy { border-color: var(--primary) !important; color: var(--primary) !important; -webkit-text-fill-color: var(--primary) !important; }
+html body .world-news-panel .event-feed-list .event-feed-item .feed-item-badge.cat-war { border-color: var(--accent) !important; color: var(--accent) !important; -webkit-text-fill-color: var(--accent) !important; }
+html body .world-news-panel .event-feed-list .event-feed-item .feed-item-badge.cat-politics { border-color: var(--ink-2) !important; color: var(--ink-2) !important; -webkit-text-fill-color: var(--ink-2) !important; }
+
+/* ══ 8. Ultimi elementi navy/viola nelle sezioni Nazione ══════════════════ */
+html body .nation-dock .op-attention,
+html body .nation-dock .op-attention.tone-warning,
+html body .nation-dock .op-attention.tone-critical {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-left: 4px solid var(--bronze) !important;
+  border-radius: var(--radius-card) !important;
+  color: var(--ink) !important;
+}
+html body .nation-dock .op-attention li,
+html body .nation-dock .op-attention li.tone-warning,
+html body .nation-dock .op-attention li.tone-critical,
+html body .nation-dock .op-attention li.tone-neutral,
+html body .nation-dock .op-attention li.tone-positive,
+html body .nation-dock .op-attention li.tone-negative {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-control) !important;
+  color: var(--ink) !important;
+}
+html body .nation-dock .op-attention li :is(b, strong) { color: var(--ink) !important; -webkit-text-fill-color: var(--ink) !important; }
+html body .nation-dock .op-attention li :is(em, span, small, p) { color: var(--ink-2) !important; -webkit-text-fill-color: var(--ink-2) !important; }
+html body .nation-dock .arms-domains li {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-control) !important;
+  color: var(--ink) !important;
+}
+html body .nation-dock .arms-domains li b,
+html body .nation-dock .arms-domains li strong { color: var(--ink) !important; -webkit-text-fill-color: var(--ink) !important; }
+html body .nation-dock .arms-domains li :is(span, small, em, i) { color: var(--ink-2) !important; -webkit-text-fill-color: var(--ink-2) !important; }
+html body .nation-dock .arms-legend,
+html body .nation-dock .arms-legend i,
+html body .nation-dock .arms-legend em,
+html body .nation-dock .arms-legend p,
+html body .nation-dock .arms-legend p i,
+html body .nation-dock .nation-synthesis-detail .arms-legend i {
+  color: var(--ink-2) !important;
+  -webkit-text-fill-color: var(--ink-2) !important;
+}
+html body .nation-dock .arms-legend b { color: var(--ink) !important; -webkit-text-fill-color: var(--ink) !important; }
+
+/* ══ 9. Ultime chiusure: articolo, chat diplomacy (specificità legacy) ══════ */
+html body .article-overlay .newspaper-article .newspaper-masthead,
+html body .article-overlay .newspaper-article .newspaper-masthead *,
+html body .article-overlay .newspaper-article .newspaper-article-meta,
+html body .article-overlay .newspaper-article .newspaper-article-meta :is(span, time, small, div) {
+  color: var(--ink-2) !important;
+  -webkit-text-fill-color: var(--ink-2) !important;
+}
+html body .article-overlay .newspaper-article .newspaper-article-meta .feed-item-badge,
+html body .article-overlay .newspaper-article .newspaper-article-meta .feed-item-badge.cat-war,
+html body .article-overlay .newspaper-article .newspaper-article-meta .feed-item-badge.cat-diplomacy,
+html body .article-overlay .newspaper-article .newspaper-article-meta .feed-item-badge.cat-economy,
+html body .article-overlay .newspaper-article .newspaper-article-meta .feed-item-badge.cat-politics,
+html body .article-overlay .newspaper-article .newspaper-article-meta .feed-item-badge.cat-society,
+html body .article-overlay .newspaper-article .newspaper-article-meta .feed-item-badge.cat-administration {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--bronze) !important;
+  border-radius: var(--radius-pill) !important;
+  color: var(--bronze) !important;
+  -webkit-text-fill-color: var(--bronze) !important;
+}
+html body .article-overlay .newspaper-article .newspaper-article-meta .feed-item-badge.cat-politics { border-color: var(--ink-2) !important; color: var(--ink-2) !important; -webkit-text-fill-color: var(--ink-2) !important; }
+html body .article-overlay .newspaper-article .newspaper-article-meta .feed-item-badge.cat-diplomacy { border-color: var(--primary) !important; color: var(--primary) !important; -webkit-text-fill-color: var(--primary) !important; }
+html body .article-overlay .newspaper-article .newspaper-article-meta .feed-item-badge.cat-war { border-color: var(--accent) !important; color: var(--accent) !important; -webkit-text-fill-color: var(--accent) !important; }
+
+html body .diplomacy-chat-wrap .chats-panel .chats-list,
+html body .diplomacy-chat-wrap .chats-panel .chat-messages {
+  background: var(--bg) !important;
+  color: var(--ink) !important;
+}
+html body .diplomacy-chat-wrap .chats-panel .chat-list-footer,
+html body .diplomacy-chat-wrap .chats-panel .chat-list-footer.is-new-chat {
+  background: var(--surface) !important;
+  border-top: 1px solid var(--border) !important;
+}
+html body .diplomacy-chat-wrap .chats-panel .chat-composer,
+html body .diplomacy-chat-wrap .chats-panel .chat-input-row {
+  background: var(--surface) !important;
+  border-top: 1px solid var(--border) !important;
+}
+
+/* ══ 10. Chiusure 16/12 seconda passata ═══════════════════════════════════ */
+html body .game-shell-desk .nation-module-header .nation-module-kicker {
+  color: var(--bronze) !important;
+  -webkit-text-fill-color: var(--bronze) !important;
+  font-family: var(--font-mono) !important;
+  font-size: var(--label-size) !important;
+  letter-spacing: var(--label-tracking) !important;
+  text-transform: uppercase !important;
+}
+html body .game-shell-desk .nation-module-header .nation-module-title {
+  font-family: var(--font-display) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+}
+
+/* Articolo: titolo e corpo nel sistema editoriale, non giganti né navy. */
+html body .article-overlay .newspaper-article-body h1 {
+  font-family: var(--font-display) !important;
+  font-size: 28px !important;
+  line-height: 1.2 !important;
+  letter-spacing: 0 !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+}
+html body .article-overlay .newspaper-article-lead,
+html body .article-overlay .newspaper-article-body p {
+  font-family: var(--font-body) !important;
+  font-size: 16px !important;
+  line-height: 1.6 !important;
+  color: var(--ink-2) !important;
+  -webkit-text-fill-color: var(--ink-2) !important;
+}
+html body .article-overlay .newspaper-article-badge,
+html body .article-overlay .newspaper-article-close { font-family: var(--font-mono) !important; }
+
+/* Notizie: la striscia «cronaca internazionale» e «tempo manuale» sono etichette. */
+html body .world-news-panel .event-feed-readonly {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  color: var(--bronze) !important;
+  -webkit-text-fill-color: var(--bronze) !important;
+  font-family: var(--font-mono) !important;
+  font-size: var(--label-size) !important;
+  letter-spacing: var(--label-tracking) !important;
+  text-transform: uppercase !important;
+  box-shadow: none !important;
+}
+html body .world-news-panel .btn-feed-live {
+  background: var(--surface) !important;
+  border: 1px solid var(--bronze) !important;
+  border-radius: var(--radius-pill) !important;
+  color: var(--bronze) !important;
+  -webkit-text-fill-color: var(--bronze) !important;
+  font-family: var(--font-mono) !important;
+  font-size: var(--label-size) !important;
+  letter-spacing: var(--label-tracking) !important;
+  text-transform: uppercase !important;
+  padding: 6px 12px !important;
+  min-height: 32px;
+}
+
+/* Diplomazia — regole valide su tutto il wrap (elenco, nuova chat, thread). */
+html body .diplomacy-chat-wrap :is(.chat-thread, .chat-messages, .chat-composer, .chat-input-row) {
+  background: var(--bg) !important;
+  color: var(--ink) !important;
+  border-color: var(--border) !important;
+}
+html body .diplomacy-chat-wrap :is(.chat-thread-header, .chat-list-header) {
+  background: var(--surface-2) !important;
+  border-bottom: 1px solid var(--border) !important;
+}
+html body .diplomacy-chat-wrap .chat-thread-title {
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+  font-family: var(--font-display) !important;
+  font-size: 20px !important;
+  line-height: 1.2 !important;
+  text-decoration: none !important;
+  border-bottom: 0 !important;
+  background: transparent !important;
+}
+html body .diplomacy-chat-wrap :is(.chat-thread-header, .chat-list-header) :is(button, summary, span, small) { text-decoration: none !important; }
+html body .diplomacy-chat-wrap :is(button, summary) { text-decoration: none !important; }
+html body .diplomacy-chat-wrap .chat-composer,
+html body .diplomacy-chat-wrap .chat-input-row {
+  background: var(--surface) !important;
+  border-top: 1px solid var(--border) !important;
+}
+html body .diplomacy-chat-wrap .chat-input-row textarea,
+html body .diplomacy-chat-wrap :is(input, textarea, select) {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-control) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+}
+html body .diplomacy-chat-wrap .chat-input-row textarea:focus,
+html body .diplomacy-chat-wrap :is(input, textarea, select):focus {
+  border-color: var(--bronze) !important;
+  outline: 2px solid var(--bronze) !important;
+  outline-offset: 1px;
+}
+html body .diplomacy-chat-wrap .chat-input-row textarea::placeholder { color: var(--muted) !important; }
+html body .diplomacy-chat-wrap .btn-chat-send,
+html body .diplomacy-chat-wrap .chat-input-row button[type='submit'] {
+  background: var(--primary) !important;
+  border: 0 !important;
+  border-radius: var(--radius-control) !important;
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+  min-height: 44px !important;
+}
+html body .diplomacy-chat-wrap .btn-chat-send:disabled { background: var(--surface-2) !important; color: var(--muted) !important; -webkit-text-fill-color: var(--muted) !important; }
+html body .diplomacy-chat-wrap .btn-chat-back {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-pill) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+  min-height: 44px !important;
+  min-width: 44px !important;
+}
+html body .diplomacy-chat-wrap .chat-msg-wrap {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-card) !important;
+}
+html body .diplomacy-chat-wrap .chat-msg-wrap.player { background: var(--surface-2) !important; }
+html body .diplomacy-chat-wrap .chat-msg-wrap :is(.chat-bubble, p, .chat-bubble.polity, .chat-bubble.player) {
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+}
+html body .diplomacy-chat-wrap .chat-thread-details,
+html body .diplomacy-chat-wrap .chat-thread-details > summary {
+  background: var(--surface-2) !important;
+  color: var(--ink-2) !important;
+  -webkit-text-fill-color: var(--ink-2) !important;
+  border-color: var(--border) !important;
+  border-radius: var(--radius-control) !important;
+}
+html body .diplomacy-chat-wrap :is(.chat-consultation, .consultation-box, .chat-consultation-card) {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-card) !important;
+  color: var(--ink) !important;
+}
+html body .diplomacy-chat-wrap .chat-empty,
+html body .diplomacy-chat-wrap .chat-messages-empty { color: var(--ink-2) !important; -webkit-text-fill-color: var(--ink-2) !important; }
+
+/* Bandiere immagini (non emoji) in Diplomazia e scelta paese. */
+html body .chat-flag,
+html body .diplomacy-flag,
+html body .country-flag,
+html body .country-flag-badge {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  font-size: 0 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+}
+.flag-icon {
+  display: inline-block;
+  width: 22px;
+  height: 15px;
+  object-fit: cover;
+  border-radius: 3px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  vertical-align: middle;
+}
+.flag-icon--sm { width: 18px; height: 12px; }
+.flag-icon--lg { width: 30px; height: 20px; }
+
+/* Time desk: riquadri del piano nel sistema (radius, avorio, bordi). */
+html body .time-desk .time-desk-summary > *,
+html body .time-desk .time-desk-card,
+html body .time-desk [class*='time-desk'] > div[class=''] {
+  border-radius: var(--radius-card) !important;
+}
+html body .time-desk .time-desk-stat,
+html body .time-desk .time-desk-count,
+html body .time-desk .time-desk-plan,
+html body .time-desk .time-desk-council {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-card) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+}
+html body .time-desk :is(input[type='date'], input[type='text'], select) {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-control) !important;
+  color: var(--ink) !important;
+  min-height: 44px;
+}
+html body .time-desk .time-desk-destination,
+html body .time-desk :is(h2, h3, strong) { color: var(--ink) !important; }
+
+/* Pulsante del riepilogo tattico sulla mappa: carta, non navy. */
+html body .tactical-summary {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-pill) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+  box-shadow: 0 4px 14px rgb(31 70 54 / 16%) !important;
+  min-height: 36px;
+}
+html body .tactical-summary :is(span, b, strong) { color: var(--ink) !important; -webkit-text-fill-color: var(--ink) !important; }
+
+/* Banner di avanzamento in corso: crema, testo scuro, spinner verde. */
+html body .turn-progress-banner {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-card) !important;
+  color: var(--ink) !important;
+  box-shadow: 0 10px 26px rgb(31 70 54 / 20%) !important;
+}
+html body .turn-progress-banner .turn-progress-text { color: var(--ink) !important; -webkit-text-fill-color: var(--ink) !important; font-family: var(--font-display) !important; }
+html body .turn-progress-banner .wait-elapsed { color: var(--ink-2) !important; -webkit-text-fill-color: var(--ink-2) !important; }
+html body .turn-progress-banner .btn-intervene {
+  background: transparent !important;
+  border: 1px solid var(--danger) !important;
+  border-radius: var(--radius-control) !important;
+  color: var(--danger) !important;
+  -webkit-text-fill-color: var(--danger) !important;
+  min-height: 44px;
+}
+html body .turn-progress-spinner { border-color: var(--surface-2) !important; border-top-color: var(--primary) !important; }
+
+/* Icona lineare al posto delle emoji (briefing, menu, impostazioni, tempo). */
+.line-icon { width: 16px; height: 16px; flex: 0 0 16px; display: inline-block; vertical-align: -2px; }
+.briefing-dot {
+  display: inline-block; width: 10px; height: 10px; border-radius: var(--radius-pill);
+  background: var(--muted); flex: 0 0 10px;
+}
+.briefing-dot.tone-critical, .briefing-dot.level-critical { background: var(--accent); }
+.briefing-dot.tone-warning, .briefing-dot.level-attention { background: var(--bronze); }
+.briefing-dot.tone-positive, .briefing-dot.level-stable { background: var(--primary); }
+.briefing-dot.tone-info, .briefing-dot.tone-neutral { background: var(--muted); }
+
+.map-flag-icon {
+  display: inline-block;
+  width: 16px;
+  height: 11px;
+  object-fit: cover;
+  border-radius: 2px;
+  border: 1px solid rgb(255 255 255 / 60%);
+  vertical-align: -1px;
+  margin-right: 4px;
+}
+
+/* Time desk: contenitore e riquadri nel sistema. */
+html body .time-desk-overlay { background: rgb(23 53 42 / 45%) !important; backdrop-filter: blur(2px); }
+html body .time-desk-content { background: var(--surface) !important; color: var(--ink) !important; border-radius: var(--radius-sheet) !important; }
+html body .time-desk-heading h2, html body .time-desk-heading h3 { font-family: var(--font-display) !important; color: var(--ink) !important; -webkit-text-fill-color: var(--ink) !important; }
+html body .time-desk-kicker { color: var(--bronze) !important; -webkit-text-fill-color: var(--bronze) !important; font-family: var(--font-mono) !important; font-size: var(--label-size) !important; letter-spacing: var(--label-tracking) !important; text-transform: uppercase !important; }
+html body .time-desk-heading p { color: var(--ink-2) !important; }
+html body .time-desk-checkpoint { color: var(--ink-2) !important; }
+html body .time-desk-context-item,
+html body .time-desk-plan,
+html body .time-desk-process-list {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-card) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+}
+html body .time-desk-context-item :is(strong, b, span) { color: var(--ink) !important; -webkit-text-fill-color: var(--ink) !important; }
+html body .time-desk-context-item :is(small, em, p) { color: var(--ink-2) !important; -webkit-text-fill-color: var(--ink-2) !important; }
+html body .time-desk-council,
+html body .time-desk-council.tone-positive,
+html body .time-desk-council.tone-warning,
+html body .time-desk-council.tone-negative {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  border-left: 4px solid var(--primary) !important;
+  border-radius: var(--radius-control) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+}
+html body .time-desk-rule span { color: var(--bronze) !important; -webkit-text-fill-color: var(--bronze) !important; font-family: var(--font-mono) !important; font-size: var(--label-size) !important; letter-spacing: var(--label-tracking) !important; text-transform: uppercase !important; }
+html body .time-desk-close { background: var(--surface-2) !important; border: 1px solid var(--border) !important; border-radius: var(--radius-pill) !important; color: var(--ink) !important; -webkit-text-fill-color: var(--ink) !important; width: 44px !important; height: 44px !important; }
+html body .time-desk-presets button {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-card) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+}
+html body .time-desk-presets button:hover { border-color: var(--bronze) !important; background: var(--surface) !important; }
+html body .time-desk-custom input { background: var(--surface) !important; border: 1px solid var(--border) !important; border-radius: var(--radius-control) !important; color: var(--ink) !important; min-height: 44px; }
+html body .time-desk-custom button { border-radius: var(--radius-control) !important; min-height: 44px; background: var(--surface-2) !important; border: 1px solid var(--border) !important; color: var(--ink) !important; }
+
+html body .nation-dock .nation-block-title { font-size: 20px !important; line-height: 1.2 !important; }
+html body .nation-dock .nation-block-head { border-bottom-color: var(--border) !important; }
+html body .nation-dock .nation-section-voice { font-family: var(--font-body) !important; font-style: normal !important; }
+html body .diplomacy-chat-wrap .chat-consultation-card,
+html body .diplomacy-chat-wrap .consultation-card,
+html body .diplomacy-chat-wrap .chat-consultation { background: var(--surface) !important; border: 1px solid var(--border) !important; border-radius: var(--radius-card) !important; }
+
+:root { --bronze: #7a5a26; }
+html body .llm-modal .llm-provider-chip:hover {
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+}
+html body .llm-modal .llm-provider-chip:hover :is(span, strong, small) {
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+}
+html body .llm-modal .llm-provider-chip :is(.llm-provider-key, .llm-provider-key svg) {
+  color: var(--bronze) !important;
+  stroke: var(--bronze) !important;
+}
+
+/* ══ 11. Dettagli aperti di Nazione, Notizie, Diplomazia (chiusura) ════════ */
+html body .nation-dock .nation-stance,
+html body .nation-dock .nation-stance.tone-positive,
+html body .nation-dock .nation-stance.tone-warning,
+html body .nation-dock .nation-stance.tone-negative,
+html body .nation-dock .nation-stance.tone-neutral {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-pill) !important;
+  color: var(--ink-2) !important;
+  -webkit-text-fill-color: var(--ink-2) !important;
+  padding: 2px 10px !important;
+}
+html body .nation-dock .nation-stance.tone-positive { border-color: var(--primary) !important; color: var(--primary) !important; -webkit-text-fill-color: var(--primary) !important; }
+html body .nation-dock .nation-stance.tone-warning { border-color: var(--bronze) !important; color: var(--bronze) !important; -webkit-text-fill-color: var(--bronze) !important; }
+html body .nation-dock .nation-stance.tone-negative { border-color: var(--danger) !important; color: var(--danger) !important; -webkit-text-fill-color: var(--danger) !important; }
+html body .nation-dock .resource-chip,
+html body .nation-dock .resource-chips span {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-pill) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+  padding: 2px 10px !important;
+}
+html body .nation-dock .nation-deepdive-body ul > li:not([class]),
+html body .nation-dock .nation-deepdive-body ol > li:not([class]) {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-control) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+  margin-bottom: 6px;
+  padding: 8px 10px !important;
+}
+html body .nation-dock .nation-deepdive-body ul > li:not([class]) :is(b, strong, span, em, i, small) {
+  color: var(--ink-2) !important;
+  -webkit-text-fill-color: var(--ink-2) !important;
+}
+html body .nation-dock .nation-deepdive-body ul > li:not([class]) :is(b, strong) { color: var(--ink) !important; -webkit-text-fill-color: var(--ink) !important; }
+html body .world-news-panel .event-feed-focus,
+html body .world-news-panel .event-feed-focus * { color: var(--ink) !important; -webkit-text-fill-color: var(--ink) !important; }
+html body .diplomacy-chat-wrap .chat-item-time { color: var(--ink-2) !important; -webkit-text-fill-color: var(--ink-2) !important; }
+html body .diplomacy-chat-wrap .btn-toggle-archive {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-pill) !important;
+  color: var(--ink-2) !important;
+  -webkit-text-fill-color: var(--ink-2) !important;
+  min-height: 36px;
+  padding: 4px 12px !important;
+}
+
+/* ══ 12. Testi interni delle schede Nazione: colori scuri sul chiaro ═══════ */
+html body .nation-dock :is(p, li, dd, dt, small, em, i, span, label, legend, figcaption) {
+  color: var(--ink-2) !important;
+  -webkit-text-fill-color: var(--ink-2) !important;
+}
+html body .nation-dock :is(b, strong, h1, h2, h3, h4, th, .nation-metric b, .op-facts dd) {
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+}
+/* Toni semantici: solo su valori e titoli, mai sui badge (ripristinati sotto). */
+html body .nation-dock :is(li, .op-attention, .material-balance-row, .nation-verdict).tone-positive :is(b, strong) { color: var(--success) !important; -webkit-text-fill-color: var(--success) !important; }
+html body .nation-dock :is(li, .op-attention, .material-balance-row, .nation-verdict).tone-warning :is(b, strong) { color: var(--bronze) !important; -webkit-text-fill-color: var(--bronze) !important; }
+html body .nation-dock :is(li, .op-attention, .material-balance-row, .nation-verdict).tone-negative :is(b, strong) { color: var(--danger) !important; -webkit-text-fill-color: var(--danger) !important; }
+html body .nation-dock .nation-metric.tone-positive b { color: var(--success) !important; -webkit-text-fill-color: var(--success) !important; }
+html body .nation-dock .nation-metric.tone-warning b { color: var(--bronze) !important; -webkit-text-fill-color: var(--bronze) !important; }
+html body .nation-dock .nation-metric.tone-negative b { color: var(--danger) !important; -webkit-text-fill-color: var(--danger) !important; }
+html body .nation-dock .material-balance-state.tone-positive { color: var(--success) !important; -webkit-text-fill-color: var(--success) !important; }
+html body .nation-dock .material-balance-state.tone-warning { color: var(--bronze) !important; -webkit-text-fill-color: var(--bronze) !important; }
+html body .nation-dock .material-balance-state.tone-negative { color: var(--danger) !important; -webkit-text-fill-color: var(--danger) !important; }
+html body .nation-dock .material-balance-state.tone-neutral { color: var(--ink-2) !important; -webkit-text-fill-color: var(--ink-2) !important; }
+html body .nation-dock .tone-positive > b,
+html body .nation-dock .tone-positive > span:not([class]),
+html body .nation-dock .tone-warning > b,
+html body .nation-dock .tone-warning > span:not([class]),
+html body .nation-dock .tone-negative > b,
+html body .nation-dock .tone-negative > span:not([class]) { color: inherit !important; }
+html body .nation-dock .nation-synthesis-evidence li.tone-positive b { color: var(--success) !important; -webkit-text-fill-color: var(--success) !important; }
+html body .nation-dock .nation-synthesis-evidence li.tone-warning b { color: var(--bronze) !important; -webkit-text-fill-color: var(--bronze) !important; }
+html body .nation-dock .nation-synthesis-evidence li.tone-negative b { color: var(--danger) !important; -webkit-text-fill-color: var(--danger) !important; }
+html body .nation-dock .nation-faction-speaking { color: var(--bronze) !important; -webkit-text-fill-color: var(--bronze) !important; font-family: var(--font-mono) !important; }
+html body .nation-dock .nation-verdict.tone-warning { border-left-color: var(--bronze) !important; }
+html body .nation-dock .nation-verdict.tone-positive { border-left-color: var(--primary) !important; }
+html body .nation-dock .nation-verdict.tone-negative { border-left-color: var(--danger) !important; }
+html body .nation-dock .nation-verdict.tone-warning .nation-verdict-kicker,
+html body .nation-dock .nation-verdict.tone-warning .nation-verdict-head b { color: var(--bronze) !important; -webkit-text-fill-color: var(--bronze) !important; }
+html body .nation-dock .nation-verdict.tone-positive .nation-verdict-kicker,
+html body .nation-dock .nation-verdict.tone-positive .nation-verdict-head b { color: var(--primary) !important; -webkit-text-fill-color: var(--primary) !important; }
+html body .nation-dock .nation-verdict.tone-negative .nation-verdict-kicker,
+html body .nation-dock .nation-verdict.tone-negative .nation-verdict-head b { color: var(--danger) !important; -webkit-text-fill-color: var(--danger) !important; }
+/* Badge, etichette e bottoni tornano ai loro colori. */
+html body .nation-dock :is(.nation-badge, .nation-lever, .nation-stance, .nation-synthesis-source, .nation-synthesis-urgency, .nation-pressure-kind, .arms-tier, .resource-chip, .nation-crisis-badge) {
+  color: var(--bronze) !important;
+  -webkit-text-fill-color: var(--bronze) !important;
+}
+html body .nation-dock :is(.nation-badge-dominant, .nation-stance.tone-positive, .arms-tier.tone-positive) { color: var(--primary) !important; -webkit-text-fill-color: var(--primary) !important; }
+html body .nation-dock :is(.nation-badge-angriest, .nation-stance.tone-negative, .arms-tier.tone-negative) { color: var(--accent) !important; -webkit-text-fill-color: var(--accent) !important; }
+html body .nation-dock :is(.nation-stance.tone-warning, .arms-tier.tone-warning, .nation-crisis-badge.level-watch) { color: var(--bronze) !important; -webkit-text-fill-color: var(--bronze) !important; }
+html body .nation-dock .nation-crisis-badge.level-critical { color: var(--danger) !important; -webkit-text-fill-color: var(--danger) !important; }
+html body .nation-dock .nation-crisis-badge.level-calm { color: var(--primary) !important; -webkit-text-fill-color: var(--primary) !important; }
+html body .nation-dock :is(.nation-group-head, .nation-verdict-kicker, .strategic-briefing-kicker, .nation-footnote b, .arms-domain h4, .op-domain-name) {
+  color: var(--bronze) !important;
+  -webkit-text-fill-color: var(--bronze) !important;
+}
+html body .nation-dock .arms-tier { color: #e8eef5 !important; -webkit-text-fill-color: #e8eef5 !important; }
+html body .nation-dock .arms-tier.tone-positive { color: #a7e6c4 !important; -webkit-text-fill-color: #a7e6c4 !important; }
+html body .nation-dock .arms-tier.tone-warning { color: #f4d08a !important; -webkit-text-fill-color: #f4d08a !important; }
+html body .nation-dock .arms-tier.tone-negative { color: #f5b0b0 !important; -webkit-text-fill-color: #f5b0b0 !important; }
+
+html body .nation-dock .arms-reasons,
+html body .nation-dock .arms-reasons li {
+  color: var(--bronze) !important;
+  -webkit-text-fill-color: var(--bronze) !important;
+}
+html body .nation-dock .arms-actions button:disabled {
+  color: var(--ink-2) !important;
+  -webkit-text-fill-color: var(--ink-2) !important;
+}
+html body .nation-dock .arms-actions button:disabled :is(span, svg) { color: var(--ink-2) !important; -webkit-text-fill-color: var(--ink-2) !important; }
+
+/* ══ 13. Controlli HUD e ultimi dettagli ══════════════════════════════════ */
+html body .diplomacy-chat-wrap .chat-turn-hint { color: var(--ink-2) !important; -webkit-text-fill-color: var(--ink-2) !important; }
+html body :is(.hud-icon-btn, .game-menu-btn) {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-pill) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+  width: 44px !important;
+  height: 44px !important;
+  min-width: 44px;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 !important;
+}
+html body :is(.hud-icon-btn, .game-menu-btn):hover { border-color: var(--bronze) !important; background: var(--surface) !important; }
+html body .hud-advance-btn {
+  border: 0 !important;
+  border-radius: var(--radius-control) !important;
+  background: var(--primary) !important;
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+  min-height: 44px !important;
+  font-weight: 700 !important;
+}
+html body .hud-advance-btn:disabled { background: var(--surface-2) !important; color: var(--ink-2) !important; -webkit-text-fill-color: var(--ink-2) !important; }
+html body :is(.hud-date-nav, .hud-date-display, .hud-date-btn, .hud-dispatch-btn, .hud-dispatch-toggle) {
+  border-radius: var(--radius-control) !important;
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+  min-height: 44px;
+}
+html body .hud-date-nav { width: 44px; min-width: 44px; }
+html body :is(.hud-bar, .hud) :is(button, input, select) { border-radius: var(--radius-control); }
+html body .hud-date-display input, html body input[type='date'] { border-radius: var(--radius-control) !important; }
+html body :is(.time-desk-content, .time-desk-custom input) :focus-visible { outline: 2px solid var(--bronze) !important; outline-offset: 2px; }
+
+html body .nation-dock .resource-market-row .resource-trade-btn,
+html body .nation-dock .resource-market-row .resource-trade-btn:disabled {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-control) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+  opacity: 1 !important;
+  min-height: 40px !important;
+}
+html body .nation-dock .resource-market-row .resource-trade-btn:hover:not(:disabled) { border-color: var(--bronze) !important; background: var(--surface) !important; }
+html body .nation-dock .resource-market-row .resource-trade-btn.resource-trade-buy { background: var(--primary) !important; border-color: var(--primary) !important; color: #fff !important; -webkit-text-fill-color: #fff !important; }
+html body .nation-dock .resource-market-row .resource-trade-btn.resource-trade-buy:disabled { background: var(--surface-2) !important; border-color: var(--border) !important; color: var(--ink-2) !important; -webkit-text-fill-color: var(--ink-2) !important; }

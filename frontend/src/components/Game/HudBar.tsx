@@ -455,7 +455,7 @@ export const HudBar: React.FC<HudBarProps> = ({
       {/* Parte sinistra: pulsante menu circolare (stile riferimento) + logo */}
       <div className="hud-left">
         <button type="button" className="hud-icon-btn" onClick={onBack} title="Torna al menu principale" aria-label="Torna al menu principale">
-          ☰
+          <svg className="line-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
         </button>
         <div className="hud-logo">
           <span className="hud-logo-text">World Story</span>

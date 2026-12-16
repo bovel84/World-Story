@@ -36,7 +36,7 @@ function mobile480Block(): string {
 describe('Hotfix HUD mobile — struttura', () => {
   it('le tre icone stanno in .hud-left e il badge in .hud-center', () => {
     const left = hudBar.slice(hudBar.indexOf('className="hud-left"'), hudBar.indexOf('className="hud-center"'));
-    expect(left).toContain('☰');                      // menu
+    expect(left).toContain('<svg');                      // menu
     expect(left).toContain('hud-dispatch-toggle');    // dispacci
     expect(left).toContain('{menu}');                 // impostazioni ⚙ (GameMenu)
 
