@@ -109,7 +109,7 @@ export function formatPercentCompact(value: number | null | undefined): string {
  */
 
 /** Unità di conteggio: nessun decimale («7.105 uomini», non «7.105,00 uomini»). */
-const INTEGER_UNITS = /^(?:uomini|reparti|conteggio|persone|impianti|navi|aerei|pezzi|giorni|giorno|mesi|mese|unità)$/i;
+const INTEGER_UNITS = /^(?:uomini|reparti|conteggio|persone)$/i;
 
 /** Cifre decimali per unità: 1 per le percentuali, 0 per i conteggi, 2 per il resto. */
 export function decimalsForUnit(unit: string): number {
@@ -176,18 +176,25 @@ export function formatNarratedDecimals(text: string): string {
  * raggruppati. Unico formatter condiviso da schermate, cronaca e ricevute.
  */
 export function formatEngineProse(text: string): string {
-  return String(text ?? '')
-    // Decimali col punto → virgola (anche dopo migliaia già raggruppate).
-    .replace(/(?<![\d.,A-Za-z])(\d{1,3}(?:\.\d{3})+|\d+)\.(\d{1,2})(?!\d)/g, (_m, whole: string, frac: string) => {
-      const trimmed = frac.replace(/0+$/, '');
-      return trimmed ? `${whole},${trimmed}` : whole;
-    })
-    // Interi di 4–6 cifre senza separatore → punto delle migliaia (non anni).
-    .replace(/(?<![\d.,/:\-A-Za-z])(\d{4,6})(?![\d.,/:%\-A-Za-z])/g, (match, digits: string) => {
+  const raw = String(text ?? '');
+  // I numeri già raggruppati («61.000») non sono decimali: si mettono al riparo
+  // dal formatter dei decimali e si rimettono intatti.
+  const saved: string[] = [];
+  const shielded = raw.replace(/(?<![\d.,A-Za-z])(\d{1,3}(?:\.\d{3})+)(?![\d.,A-Za-z])/g, match => {
+    saved.push(match);
+    return `\uE000${saved.length - 1}\uE001`;
+  });
+  const normalized = formatNarratedDecimals(shielded)
+    .replace(/\uE000(\d+)\uE001/g, (_m, index: string) => saved[Number(index)] ?? '');
+  // Interi di 4–6 cifre senza separatore → punto delle migliaia (non anni).
+  return normalized.replace(
+    /(?<![\d.,/:\-+A-Za-z])(\d{4,6})(?![\d.,/:%\-+A-Za-z])/g,
+    (match, digits: string) => {
       const n = Number(digits);
       if (n >= 1900 && n <= 2100) return match;
       return groupThousands(n, 0);
-    });
+    },
+  );
 }
 
 /** Data ISO (YYYY-MM-DD) letta come calendario di simulazione. */

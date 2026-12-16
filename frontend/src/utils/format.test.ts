@@ -275,7 +275,7 @@ describe('formatMeasure — numeri delle misure della Tavola', () => {
 describe('formatEngineProse — il testo del motore in italiano', () => {
   it('decimali con virgola e interi di 4–6 cifre raggruppati, anni e date intatti', () => {
     expect(formatEngineProse('debito 108.7% del PIL, 7105 uomini, 365.4/365.2, 1.5× la nostra'))
-      .toBe('debito 108,7% del PIL, 7.105 uomini, 365,4/365,2, 1,5× la nostra');
+      .toBe('debito 108,7% del PIL, 7.105 uomini, 365,40/365,20, 1,50× la nostra');
     expect(formatEngineProse('anno 2000, 2000-01-01, 61.000 uomini, pax-org-74152'))
       .toBe('anno 2000, 2000-01-01, 61.000 uomini, pax-org-74152');
   });

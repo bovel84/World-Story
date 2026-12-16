@@ -486,7 +486,9 @@ describe('MILITARY P6 — persistent strategic movement', () => {
     expect(descriptions).toContain('Destinazione');
     expect(descriptions).toContain('Roma → Firenze → Bologna');
     expect(descriptions).toContain('1 / 2 tratte');
-    expect(descriptions).toContain('1940-03-01');
+    expect(descriptions).toContain('1 marzo 1940');
+    expect(descriptions).toContain('perdite ×0,85');
+    expect(descriptions).not.toMatch(/\d+\.\d/);
     expect(object.actions.every((action: any) => action.enabled === false)).toBe(true);
   });
 });

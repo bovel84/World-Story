@@ -22,7 +22,7 @@ describe('Nazione — Crisi con numeri in italiano', () => {
     } as any} />);
     expect(html).toContain('debito 108,7% del PIL');
     expect(html).toContain('servizio del debito 15,1% delle entrate');
-    expect(html).toContain('potenza militare propria 365,4');
+    expect(html).toContain('potenza militare propria 365,40');
     expect(html).toContain('7.105 uomini');
     expect(html).not.toMatch(/108\.7|15\.1|365\.4|7105/);
   });

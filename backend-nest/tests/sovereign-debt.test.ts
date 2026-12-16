@@ -71,7 +71,7 @@ describe('SovereignDebt — emissione e portafoglio', () => {
     expect(annualInterestMld(undefined)).toBe(0);
     expect(averageMaturityYears(undefined, '2024-01-01')).toBe(0);
     expect(describeDebtTranche(tranche())).toContain('100 mld');
-    expect(describeDebtTranche(tranche())).toContain('2034-01-01');
+    expect(describeDebtTranche(tranche())).toContain('1 gennaio 2034');
   });
 });
 
