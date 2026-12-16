@@ -17,6 +17,7 @@ export type SSEEventType =
   | 'turn_progress'
   | 'turn_complete'
   | 'autosave_failed'
+  | 'council_proposals_failed'
   | 'generating_narration'
   | 'processing_npcs_complete'
   | 'world_event'

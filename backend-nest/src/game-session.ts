@@ -3090,7 +3090,7 @@ export class GameSession {
     if (signed) return { reply: fallback + 'Questo atto è già in coda: non ho aggiunto una proposta duplicata.' };
     const existing = councilProposalRepository.listByBranch(this.id, context.branchId)
       .find(p => p.scope.seat === seat && p.scope.mandate === context.mandate && normalizeCouncilIntentKey(p.content.action) === normalizeCouncilIntentKey(action));
-    if (existing && (!isOpenCouncilProposal(existing) || existing.review?.disposition === 'withdrawn')) {
+    if (existing && !isOpenCouncilProposal(existing)) {
       return { reply: fallback + 'La stessa misura è già stata trattata nel registro.' };
     }
     const quote = this.councilOrderQuote(action, parsed.content.expectedEffect ?? '', seat === 'tesoro');
@@ -3181,8 +3181,11 @@ export class GameSession {
         this.councilRefreshKey = key;
       }
     } catch (error) {
-      console.error(`[Consiglio] Rivalutazione non riuscita build=${backendBuildId()} per ${this.id}:`, error);
+      const message = error instanceof Error ? error.message : String(error);
+      const build = backendBuildId();
+      console.error(`[Consiglio] Rivalutazione non riuscita build=${build} per ${this.id}:`, error);
       this.councilAssessments = CABINET_SEATS.map(seat => ({ seat, reason: 'Rivalutazione non disponibile. Riprova dopo il prossimo avanzamento.' }));
+      try { this.broadcast('council_proposals_failed', { message, build }); } catch { /* il log resta la prova */ }
     }
   }
 
@@ -4491,8 +4494,10 @@ export class GameSession {
   /** Autosave dopo un avanzamento concluso; una pausa non è un punto stabile. */
   private autoSaveAfterAdvance<T>(result: T): T {
     if (!result) return result;
-    this.refreshCouncilAtStablePoint();
     if (typeof result === 'object' && (result as { paused?: boolean }).paused) return result;
+    // Una pausa non è un punto stabile: nessun autosave e nessuna proposta
+    // ancorata a un checkpoint che il giocatore non ha ancora pubblicato.
+    this.refreshCouncilAtStablePoint();
     try {
       this.persistence.autoSave();
     } catch (error) {
@@ -6096,8 +6101,8 @@ export class GameSession {
       return this._processActionBatchUnlocked(jumpDays, [action]);
     });
     if (result === null) throw new SimulationInProgressError();
-    this.autoSaveAfterAdvance(result);
     if (!Array.isArray(result)) return null; // §9.3: il run è in pausa su un checkpoint per-evento
+    this.autoSaveAfterAdvance(result);
     return result[0] || null;
   }
 

@@ -557,8 +557,15 @@ export function registerCouncilProposalRoutes(router: Router): void {
         return;
       }
       const selected = councilProposalRepository.findById(context.scope, req.params.proposalId);
-      if (selected?.review && selected.status === 'approved' && selected.version === body.version) {
-        if (body.queueVersion !== context.queueVersion) { respondStaleContext(res); return; }
+      // Il fence della coda e del preventivo si applica quando il client li
+      // dichiara (la UI nuova li manda sempre); i client legacy restano sul
+      // contratto precedente. Il rimborso tipizzato ha già la sua verifica.
+      if (body.queueVersion !== undefined && body.queueVersion !== context.queueVersion) {
+        respondStaleContext(res); return;
+      }
+      const quoteFence = selected?.review && selected.status === 'approved' && selected.version === body.version
+        && !isRetirementProposal(selected) && body.quoteFingerprint !== undefined;
+      if (quoteFence && selected?.review) {
         const previousQuote = selected.review.quote;
         if (!previousQuote || body.quoteFingerprint !== previousQuote.fingerprint) {
           throw new CouncilProposalConflictError('review_required');

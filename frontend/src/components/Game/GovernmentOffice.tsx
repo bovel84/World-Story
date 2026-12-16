@@ -541,23 +541,32 @@ export function GovernmentOffice({ open, onClose, gameId, session,
   const selectedProposal = useMemo(() => selectCouncilJournalProposal(office?.proposals ?? [], room?.initiatorMinister ?? 'tesoro', selectedProposalId),
     [office?.proposals, room?.initiatorMinister, selectedProposalId]);
   useEffect(() => {
-    if (selectedProposal) setTesoroProposal(selectedProposal.status === 'signed' ? null : selectedProposal);
+    if (selectedProposal?.seat === 'tesoro') setTesoroProposal(selectedProposal.status === 'signed' ? null : selectedProposal);
   }, [selectedProposal]);
+  // L'ID scelto appartiene alla seduta aperta: cambiando sedia non si mostra
+  // la scheda di un altro ministro sotto il titolo sbagliato.
+  useEffect(() => { setSelectedProposalId(null); }, [activeId]);
   const openProposal = (proposal: CouncilProposalView) => {
-    setSelectedProposalId(proposal.id);
     setProposalError('');
     if (activeRoom || operationRef.current || signatureRef.current) { setNotice('Chiudi la seduta in corso per aprire la proposta scelta.'); return; }
+    setSelectedProposalId(proposal.id);
     startRoom(proposal.seat as CabinetSeat);
   };
   const decideProposal = async (proposal: CouncilProposalView, data: Pick<CouncilProposalDecideBody, 'decision' | 'actionText' | 'amountMld'>) => {
     setProposalBusy(true); setProposalError(''); setProposalNotice('');
-    const base = { seat: proposal.seat, branchId: proposal.branchId, turn: proposal.anchor.turn, worldRevision: proposal.anchor.worldRevision, version: proposal.version };
+    // Il fence è il contesto caldo del server, non l'ancora di nascita della
+    // riga: dopo un avanzamento o un ripristino l'ancora della proposta è
+    // arretrata e ogni decisione sarebbe «contesto cambiato».
+    const base = { seat: proposal.seat, branchId: office?.branchId ?? proposal.branchId,
+      turn: office?.turn ?? proposal.anchor.turn,
+      worldRevision: office?.worldRevision ?? proposal.anchor.worldRevision, version: proposal.version };
     try {
-      let result = await gameApi.decideCouncilProposal(gameId, proposal.id, { ...base, ...data });
-      if (data.decision === 'modify' && result.proposal.review?.disposition === 'unverified') {
-        result = await gameApi.decideCouncilProposal(gameId, proposal.id, { ...base, version: result.proposal.version, decision: 'approve' });
-      }
-      setProposalNotice(result.proposal.status === 'approved' ? 'Bozza approvata: puoi firmarla.' : 'Proposta aggiornata.');
+      const result = await gameApi.decideCouncilProposal(gameId, proposal.id, { ...base, ...data });
+      setProposalNotice(result.proposal.review?.disposition === 'needs_review'
+        ? 'Modifica salvata: confronta il nuovo preventivo e riapprova.'
+        : result.proposal.status === 'approved' ? 'Bozza approvata: puoi firmarla.'
+          : result.proposal.review?.disposition === 'unverified' ? 'Misura salvata, ma il motore non la verifica: resta da verificare.'
+            : 'Proposta aggiornata.');
       setTesoroRefresh(token => token + 1);
       loadOffice();
       return true;
@@ -570,8 +579,8 @@ export function GovernmentOffice({ open, onClose, gameId, session,
     setProposalBusy(true); setProposalError(''); setProposalNotice('');
     try {
       await gameApi.signCouncilProposal(gameId, proposal.id, {
-        seat: proposal.seat, branchId: proposal.branchId, turn: proposal.anchor.turn,
-        worldRevision: proposal.anchor.worldRevision, version: proposal.version,
+        seat: proposal.seat, branchId: office?.branchId ?? proposal.branchId, turn: office?.turn ?? proposal.anchor.turn,
+        worldRevision: office?.worldRevision ?? proposal.anchor.worldRevision, version: proposal.version,
         ...(office?.queueVersion !== undefined ? { queueVersion: office.queueVersion } : {}),
         ...(proposal.review?.quote?.fingerprint ? { quoteFingerprint: proposal.review.quote.fingerprint } : {}),
       });
@@ -583,12 +592,14 @@ export function GovernmentOffice({ open, onClose, gameId, session,
       setProposalError('La firma non è registrata: preventivo o coda sono cambiati. Rileggi e riapprova.');
     } finally { setProposalBusy(false); }
   };
-  const registryProposal = selectedProposal ? <CouncilJournalProposal proposal={selectedProposal}
+  const registryProposal = selectedProposal && activeRoom?.initiatorMinister === selectedProposal.seat ? <CouncilJournalProposal proposal={selectedProposal}
     measure={office?.measure ?? null} busy={proposalBusy} error={proposalError}
     onDecide={data => decideProposal(selectedProposal, data)} onSign={() => void signProposal(selectedProposal)} /> : null;
   // Posizione e stato vengono dallo STESSO journal della scheda e del roster.
+  const openFor = (seat: CabinetSeat) => (office?.proposals ?? []).filter(p => p.seat === seat && isOpenProposal(p))
+    .sort((a, b) => (b.review?.priority ?? 0) - (a.review?.priority ?? 0) || b.createdDate.localeCompare(a.createdDate))[0] ?? null;
   const journalPositions = Object.fromEntries(CABINET_SEATS.flatMap(seat => {
-    const entry = office?.proposals.find(p => p.seat === seat && isOpenProposal(p)) ?? (seat === 'tesoro' ? tesoroProposal : null);
+    const entry = openFor(seat) ?? (seat === 'tesoro' ? tesoroProposal : null);
     const label = entry ? councilRosterStanceLabel(entry) : null;
     return label ? [[seat, { status: 'support' as const, label }]] : [];
   })) as Partial<Record<CabinetSeat, CouncilJournalPosition>>;
@@ -667,7 +678,7 @@ export function GovernmentOffice({ open, onClose, gameId, session,
             const label = seatSpeaker(seat);
             // Il Tesoro mostra lo stato della proposta CORRENTE letto dal
             // server, non un'etichetta locale indipendente.
-            const seatProposal = office?.proposals.find(p => p.seat === seat && isOpenProposal(p)) ?? (seat === 'tesoro' ? tesoroProposal : null);
+            const seatProposal = openFor(seat) ?? (seat === 'tesoro' ? tesoroProposal : null);
             const proposalState = seatProposal ? councilRosterStateLabel(seatProposal) : null;
             // P1 — la posizione del ministro viene dallo STESSO journal della
             // proposta: accanto allo stato, senza sostituirlo.

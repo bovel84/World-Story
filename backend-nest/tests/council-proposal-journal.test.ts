@@ -151,19 +151,24 @@ describe('Consiglio — elenco aperto e rewind contestuale', () => {
     const checkpoint = captureCouncilProposalSnapshot(gameId, branchId);
     const approved = repository.decide({ scope: scope(), id: proposal.id, version: 1, anchor: anchor(), decision: 'approve' });
     const signed = repository.sign({ scope: scope(), id: proposal.id, version: approved.version, anchor: anchor() }, enqueue);
-    restoreCouncilProposalSnapshot(checkpoint, { gameId, fromBranchId: branchId, branchId, worldRevision: 20 });
+    restoreCouncilProposalSnapshot(checkpoint, { gameId, fromBranchId: branchId, branchId, worldRevision: 20, turn: 4, date: '2000-04-10' });
     const restored = repository.listOpenByBranch(gameId, branchId);
     expect(restored).toHaveLength(1);
-    expect(restored[0]).toMatchObject({ status: 'proposed', version: 1, content: proposal.content, anchor: { worldRevision: 20 }, actionId: null });
+    expect(restored[0]).toMatchObject({ status: 'proposed', version: 1, content: proposal.content, anchor: { worldRevision: 20, turn: 4, date: '2000-04-10' }, actionId: null });
     expect(restored[0].id).not.toBe(proposal.id);
     expect(repository.findById(scope(), proposal.id)).toBeNull();
     expect(repository.findSignedByActionId(gameId, signed.actionId)?.id).toBe(proposal.id);
-    expect(captureCouncilProposalSnapshot(gameId, branchId)).toEqual(checkpoint);
+    const recaptured = captureCouncilProposalSnapshot(gameId, branchId);
+    expect(recaptured.rows.map(({ turn: _t, date: _d, ...rest }) => rest))
+      .toEqual(checkpoint.rows.map(({ turn: _t, date: _d, ...rest }) => rest));
 
     const child = 'test-branch';
-    restoreCouncilProposalSnapshot(checkpoint, { gameId, fromBranchId: branchId, branchId: child, worldRevision: 30 });
+    restoreCouncilProposalSnapshot(checkpoint, { gameId, fromBranchId: branchId, branchId: child, worldRevision: 30, turn: 5, date: '2000-05-10' });
     expect(repository.listOpenByBranch(gameId, branchId)).toEqual([]);
-    expect(captureCouncilProposalSnapshot(gameId, child)).toEqual(checkpoint);
+    expect(repository.listOpenByBranch(gameId, child)).toHaveLength(1);
+    const childRows = captureCouncilProposalSnapshot(gameId, child).rows;
+    expect(childRows.map(({ turn: _t, date: _d, ...rest }) => rest))
+      .toEqual(checkpoint.rows.map(({ turn: _t, date: _d, ...rest }) => rest));
   });
 });
 

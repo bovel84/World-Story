@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import db from '../database';
+
 import {
   normalizeCouncilIntentKey, normalizeCouncilProposalActor, normalizeCouncilProposalAnchor,
   normalizeCouncilProposalBranchScope, normalizeCouncilProposalContent, normalizeCouncilProposalScope,
@@ -33,7 +34,8 @@ export function captureCouncilProposalSnapshot(gameId: string, branchId: string 
     version: 1,
     rows: councilProposalRepository.listByBranch(gameId, branchId).flatMap(p => p.status === 'signed' ? [] : [{
       seat: p.scope.seat, mandate: p.scope.mandate, intentKey: p.intentKey,
-      content: p.content, status: p.status, version: p.version, turn: p.anchor.turn, date: p.anchor.date,
+      content: p.content, status: p.status, version: p.version,
+      turn: p.anchor.turn, date: p.anchor.date,
       createdBy: p.createdBy, createdDate: p.createdDate, changedBy: p.changedBy, changedDate: p.changedDate,
       ...(p.review ? { review: p.review } : {}),
     }]),
@@ -43,11 +45,14 @@ export function captureCouncilProposalSnapshot(gameId: string, branchId: string 
 /** Il chiamante può includere questa operazione nella transazione di ripristino complessiva. */
 export function restoreCouncilProposalSnapshot(
   raw: unknown,
-  target: { gameId: string; fromBranchId: string | null; branchId: string | null; worldRevision: number },
+  target: { gameId: string; fromBranchId: string | null; branchId: string | null; worldRevision: number; turn: number; date: string },
 ): void {
   const branch = normalizeCouncilProposalBranchScope(target.gameId, target.branchId);
   const snapshot = raw === undefined ? { rows: [] } : codec.parse(raw);
+  const sameBranch = (target.fromBranchId ?? null) === (branch.branchId ?? null);
   db.transaction(() => {
+    // Il futuro abbandonato resta in archivio: le firme sono prova in
+    // `council_treasury_acts`/registro azioni e non rivivono come proposte.
     councilProposalRepository.archiveScope(branch.gameId, target.fromBranchId);
     const insert = db.prepare(`
       INSERT INTO council_proposals
@@ -59,14 +64,17 @@ export function restoreCouncilProposalSnapshot(
     const now = new Date().toISOString();
     for (const row of snapshot.rows) {
       const scope = normalizeCouncilProposalScope({ ...branch, seat: row.seat, mandate: row.mandate });
-      const anchor = normalizeCouncilProposalAnchor({ turn: row.turn, date: row.date, worldRevision: target.worldRevision });
+      // L'ancora è il punto ripristinato, non il turno di nascita della riga:
+      // altrimenti ogni decisione successiva sarebbe «contesto cambiato».
+      const anchor = normalizeCouncilProposalAnchor({ turn: target.turn, date: target.date, worldRevision: target.worldRevision });
       const createdDate = normalizeCouncilProposalAnchor({ ...anchor, date: row.createdDate }).date;
       const changedDate = normalizeCouncilProposalAnchor({ ...anchor, date: row.changedDate }).date;
       insert.run(randomUUID(), scope.gameId, scope.branchId ?? '', scope.seat, scope.mandate,
         normalizeCouncilIntentKey(row.intentKey), JSON.stringify(normalizeCouncilProposalContent(row.content)),
         row.review ? JSON.stringify(row.review) : null, row.status, normalizeCouncilProposalVersion(row.version),
         anchor.turn, anchor.date, anchor.worldRevision, normalizeCouncilProposalActor(row.createdBy, scope.seat),
-        createdDate, normalizeCouncilProposalActor(row.changedBy, scope.seat), changedDate, now, now);
+        createdDate, normalizeCouncilProposalActor(row.changedBy, scope.seat), changedDate,
+        now, now);
     }
   }).immediate();
 }

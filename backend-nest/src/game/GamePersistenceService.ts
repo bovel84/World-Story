@@ -434,6 +434,7 @@ export class GamePersistenceService {
         restoreCouncilProposalSnapshot(saveData.councilProposals, {
           gameId, fromBranchId: restoreSourceBranchId, branchId: restoredBranchId,
           worldRevision: gameRepository.getWorldRevision(gameId),
+          turn: next.currentTurn, date: next.currentDate,
         });
         const economicsRestored = restoreEconomicSnapshot(
           gameId,
