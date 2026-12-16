@@ -6,6 +6,9 @@ const quote = z.object({
   cost: detail.nullable(),
   duration: detail.nullable(),
   effect: detail.nullable(),
+  legacyCost: z.object({ amountMld: z.number().finite().nonnegative(), timeDays: z.number().finite().nonnegative(),
+    category: z.enum(['militare', 'infrastruttura', 'sociale', 'ricerca', 'industria', 'commercio', 'diplomazia', 'amministrazione', 'generale']),
+    label: detail, basis: detail }).optional(),
 });
 
 export const councilProposalReviewSchema = z.object({

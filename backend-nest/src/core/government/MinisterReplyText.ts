@@ -25,7 +25,7 @@
  */
 import { publicChatText } from '../../prompts/public-chat-text';
 
-const DIRECTIVE_TAGS = 'decision|tavola|presentation|presentazione|consiglio|council_issue|advisor_situation';
+const DIRECTIVE_TAGS = 'decision|tavola|presentation|presentazione|consiglio|council_issue|advisor_situation|council_proposal';
 const DIRECTIVE_SOURCE = `\`\`\`(?:${DIRECTIVE_TAGS})\\b[\\s\\S]*?\`\`\``;
 const DIRECTIVE_TAG_ONLY = new RegExp(`^(?:${DIRECTIVE_TAGS})$`, 'i');
 /** Un oggetto/array JSON *dentro* il discorso è materiale tecnico, non una battuta. */

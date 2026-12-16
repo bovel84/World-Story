@@ -99,6 +99,8 @@ const signProposalSchema = z.object({
   turn: z.number().int().min(0),
   worldRevision: z.number().int().min(0),
   version: z.number().int().min(1),
+  queueVersion: z.number().int().min(0).optional(),
+  quoteFingerprint: z.string().max(128).optional(),
 }).passthrough();
 
 interface CouncilErrorShape {
@@ -318,13 +320,14 @@ export function registerCouncilProposalRoutes(router: Router): void {
   router.get('/:id/government/council-proposals', (req, res) => {
     const rawSeat = req.query?.seat;
     const seat = typeof rawSeat === 'string' ? rawSeat.trim() : '';
-    if (!(CABINET_SEATS as readonly string[]).includes(seat)) {
+    if (rawSeat !== undefined && !(CABINET_SEATS as readonly string[]).includes(seat)) {
       res.status(400).json({ error: 'Sedia del Consiglio non valida', code: 'invalid_seat' });
       return;
     }
     const session = warmCouncilSession(res, req.params.id);
     if (!session) return;
     try {
+      if (rawSeat === undefined) { res.json(session.getCouncilProposalOffice()); return; }
       const context = session.getCouncilProposalContext(seat as CabinetSeat);
       res.json({
         seat: context.seat,
@@ -510,13 +513,19 @@ export function registerCouncilProposalRoutes(router: Router): void {
         }
       }
 
-      const proposal = councilProposalRepository.decide({
-        scope: context.scope,
-        id: req.params.proposalId,
-        version: body.version,
-        anchor: currentAnchor(context),
-        decision: body.decision,
-        ...(content ? { content } : {}),
+      const proposal = withCanonicalTransaction(() => {
+        const updated = councilProposalRepository.decide({
+          scope: context.scope, id: req.params.proposalId, version: body.version,
+          anchor: currentAnchor(context), decision: body.decision, ...(content ? { content } : {}),
+        });
+        if (body.decision !== 'modify' || updated.review?.disposition !== 'unverified') return updated;
+        const quote = session.councilOrderQuote(updated.content.action, updated.content.expectedEffect ?? '', body.seat === 'tesoro');
+        if (!quote) return updated;
+        return councilProposalRepository.applyReview({
+          scope: context.scope, id: updated.id, version: updated.version, anchor: currentAnchor(context),
+          review: { ...updated.review, quote, disposition: 'needs_review', reason: 'Misura modificata e verificata: approva la nuova bozza.' },
+          content: { ...updated.content, cost: quote.cost, expectedEffect: quote.effect },
+        });
       });
       res.json({
         proposal: session.projectCouncilProposalView(proposal),
@@ -546,6 +555,26 @@ export function registerCouncilProposalRoutes(router: Router): void {
       if (!fenceMatches(context, body)) {
         respondStaleContext(res);
         return;
+      }
+      const selected = councilProposalRepository.findById(context.scope, req.params.proposalId);
+      if (selected?.review && selected.status === 'approved' && selected.version === body.version) {
+        if (body.queueVersion !== context.queueVersion) { respondStaleContext(res); return; }
+        const previousQuote = selected.review.quote;
+        if (!previousQuote || body.quoteFingerprint !== previousQuote.fingerprint) {
+          throw new CouncilProposalConflictError('review_required');
+        }
+        const now = session.councilOrderQuote(selected.content.action, selected.content.expectedEffect ?? '', body.seat === 'tesoro');
+        if (now?.fingerprint !== previousQuote.fingerprint) {
+          const updated = councilProposalRepository.applyReview({
+            scope: context.scope, id: selected.id, version: body.version, anchor: currentAnchor(context),
+            review: { ...selected.review, quote: now, previousQuote, evaluatedAt: context.date,
+              disposition: now ? 'needs_review' : 'unverified',
+              reason: now ? 'Il preventivo è cambiato: confronta e riapprova la misura.' : 'La verifica del motore non è più disponibile.' },
+          });
+          res.status(409).json({ code: 'review_required', error: updated.review?.reason,
+            proposal: session.projectCouncilProposalView(updated), queueVersion: context.queueVersion });
+          return;
+        }
       }
       // L'intera mano è una sola transazione: journal, coda e registrazione
       // dell'atto del Tesoro. Un rifiuto della registrazione annulla la firma e

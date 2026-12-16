@@ -1505,6 +1505,13 @@ export interface CouncilProposalExecution {
   receipt: CouncilProposalExecutionReceipt | null;
 }
 
+export interface CouncilProposalQuoteView {
+  fingerprint: string;
+  cost: string | null;
+  duration: string | null;
+  effect: string | null;
+}
+
 export interface CouncilProposalView {
   id: string;
   seat: string;
@@ -1523,6 +1530,30 @@ export interface CouncilProposalView {
   outcome: CouncilProposalOutcome;
   /** Assente su un server precedente al registro tipizzato: non è «eseguita». */
   execution?: CouncilProposalExecution;
+  review?: {
+    origin: 'spontaneous' | 'requested';
+    priority: number;
+    evaluatedAt: string;
+    evidence: string[];
+    disposition: 'current' | 'needs_review' | 'unverified' | 'withdrawn';
+    reason: string;
+    quote: CouncilProposalQuoteView | null;
+    previousQuote?: CouncilProposalQuoteView | null;
+  };
+}
+
+export interface CouncilProposalOfficeView {
+  branchId: string | null;
+  turn: number;
+  date: string;
+  worldRevision: number;
+  queueVersion: number;
+  pendingCount: number;
+  rule: string;
+  assessments: { seat: string; reason: string }[];
+  proposals: CouncilProposalView[];
+  measure?: CouncilProposalMeasure | null;
+  treasuryActs?: CouncilProposalExecution[];
 }
 
 /** La lettura: proposta, ancora del mondo e versione della coda, dal server. */
@@ -1571,6 +1602,8 @@ export interface CouncilProposalSignBody {
   turn: number;
   worldRevision: number;
   version: number;
+  queueVersion?: number;
+  quoteFingerprint?: string;
 }
 
 export interface CouncilProposalMutationView {
@@ -1781,6 +1814,9 @@ export const gameApi = {
    * Creazione, decisione e firma rimandano SOLO i campi che il server ha
    * pubblicato (scope/ancora/versione); il client non compone fatti né numeri.
    */
+  councilProposalOffice: (gameId: string, signal?: AbortSignal): Promise<CouncilProposalOfficeView> =>
+    fetchApi(`/games/${gameId}/government/council-proposals`, { signal }),
+
   councilProposals: (gameId: string, seat: string, signal?: AbortSignal): Promise<CouncilProposalContextView> =>
     fetchApi(`/games/${gameId}/government/council-proposals?seat=${encodeURIComponent(seat)}`, { signal }),
 
@@ -2976,6 +3012,7 @@ export const ministerApi = {
     signal?: AbortSignal,
     currentDecision?: MinisterCurrentDecision,
     council?: MinisterCouncilContext,
+    onProposal?: (id: string) => void,
   ): Promise<string> => {
     signal?.throwIfAborted();
     const url = `${API_BASE}/games/${gameId}/government/minister/${seat}/stream`;
@@ -3004,6 +3041,7 @@ export const ministerApi = {
         const data = await ministerApi.ask(gameId, seat, message, history, memory, signal, currentDecision, council);
         signal?.throwIfAborted();
         onToken(data.reply);
+        if ('proposalId' in data && typeof data.proposalId === 'string') onProposal?.(data.proposalId);
         return data.reply;
       }
       throw new Error(`Risposta ministeriale non disponibile (${response.status}). Riprova esplicitamente.`);
@@ -3033,6 +3071,8 @@ export const ministerApi = {
     } finally {
       reader.releaseLock();
     }
+    const proposalId = response.headers.get('X-World-Story-Proposal-Id');
+    if (proposalId) onProposal?.(proposalId);
     return full;
   },
 };

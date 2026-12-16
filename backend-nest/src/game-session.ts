@@ -57,7 +57,8 @@ import { GameDataService } from './game/GameDataService';
 import { buildVerifiedWorldSnapshot, type VerifiedWorldGameData, type VerifiedWorldSnapshot } from './core/government/VerifiedWorldSnapshot';
 import { buildCouncilMemoryView, type CouncilMemoryView } from './core/government/CouncilMemoryView';
 import { projectCouncilProposal, projectCouncilProposals, type CouncilProposalContext, type CouncilProposalExecution, type CouncilProposalView } from './core/government/CouncilProposalView';
-import type { CouncilProposal } from './core/government/CouncilProposal';
+import { normalizeCouncilIntentKey, normalizeCouncilProposalContent, type CouncilProposal } from './core/government/CouncilProposal';
+import { parseCouncilProposalSpeech, stripCouncilProposalSpeech } from './core/government/CouncilRequestedProposal';
 import { buildTreasuryRetirementMeasure } from './core/government/CouncilProposalCase';
 import { quoteTreasuryDebtRetirement } from './core/simulation/TreasuryDebtRetirement';
 import { readPreviousVerifiedWorldSnapshot } from './core/government/VerifiedWorldSnapshotHistory';
@@ -94,7 +95,7 @@ import { canonicalOrderBlockers } from './core/feasibility/CanonicalOrderSafety'
 import { readCanonicalOrderWorld } from './game/CanonicalOrderFacts';
 import { semanticStateHash } from './domain/semantic-hash';
 import type { CouncilProposalQuote } from './core/government/CouncilProposalReview';
-import type { CouncilProposalSignal, CouncilSeatAssessment } from './core/government/CouncilProposalPolicy';
+import { COUNCIL_POLICY_TEXT, COUNCIL_POLICY_VERSION, isOpenCouncilProposal, type CouncilProposalSignal, type CouncilSeatAssessment } from './core/government/CouncilProposalPolicy';
 import { readGovernmentDossier } from './core/government/GovernmentDossier';
 import { briefingFor, openingMessage } from './core/government/MinisterChat';
 import { mandateFor, type MinisterMemory, type MinisterMemoryScope } from './core/government/MinisterMemory';
@@ -3002,14 +3003,108 @@ export class GameSession {
     if (blockers.length || !civilEffect) return null;
     const estimate = this.estimateOrderCost(text);
     if (!Number.isFinite(estimate.amountMld) || estimate.amountMld < 0 || !Number.isFinite(estimate.timeDays)) return null;
-    return priced(`${mld(estimate.amountMld)} (stima del motore)`, `${estimate.timeDays} giorni (stima)`,
-      civilEffect, [text, estimate.amountMld, estimate.timeDays, civilEffect]);
+    const result = priced(`${mld(estimate.amountMld)} (stima del motore)`, `${estimate.timeDays} giorni (stima)`,
+      civilEffect, [text, estimate.amountMld, estimate.timeDays, civilEffect, estimate.category]);
+    return { ...result, legacyCost: estimate };
   }
 
   private councilRefreshKey = '';
   private councilAssessments: CouncilSeatAssessment[] = [];
-  getCouncilAssessments(): readonly CouncilSeatAssessment[] {
-    return this.councilAssessments;
+
+  getCouncilProposalOffice() {
+    const context = this.getCouncilProposalContext('tesoro');
+    const pending = this.getPendingActions();
+    const rows = councilProposalRepository.listByBranch(this.id, context.branchId);
+    const open = rows.filter(isOpenCouncilProposal);
+    const history = rows.filter(row => !isOpenCouncilProposal(row))
+      .sort((a, b) => b.changedDate.localeCompare(a.changedDate)).slice(0, 100);
+    const priority = (p: CouncilProposal) => p.review?.priority ?? 0;
+    open.sort((a, b) => priority(b) - priority(a) || b.createdDate.localeCompare(a.createdDate)
+      || a.scope.seat.localeCompare(b.scope.seat) || a.intentKey.localeCompare(b.intentKey));
+    const key = JSON.stringify([context.branchId,
+      { turn: context.turn, date: context.date, worldRevision: context.worldRevision }, context.queueVersion]);
+    const assessments = CABINET_SEATS.map(seat => {
+      const current = this.councilRefreshKey === key ? this.councilAssessments.find(entry => entry.seat === seat) : undefined;
+      return current ?? { seat, reason: open.some(p => p.scope.seat === seat)
+        ? 'Misure nel registro.' : 'Nessuna nuova proposta in attesa per questa sedia.' };
+    });
+    return { branchId: context.branchId, date: context.date, turn: context.turn, worldRevision: context.worldRevision,
+      queueVersion: context.queueVersion, rule: COUNCIL_POLICY_TEXT, assessments, measure: context.measure,
+      pendingCount: open.filter(p => p.review?.disposition !== 'unverified').length,
+      proposals: projectCouncilProposals([...open, ...history], pending, this.councilTreasuryExecutions(context.branchId, context.polityId)),
+      treasuryActs: context.treasuryActs,
+    };
+  }
+
+  prepareCouncilProposalRequest(seat: CabinetSeat) {
+    const fence = this.fenceContext();
+    const queueVersion = this.getQueueVersion();
+    const verified = this.getVerifiedWorldSnapshot();
+    const allowed: Record<CabinetSeat, string[]> = {
+      tesoro: ['treasury', 'monthlyBalance', 'debt', 'debtServicePct', 'debtRatioPct'],
+      lavori: ['roads', 'railways', 'ports', 'factories', 'constructionSites', 'treasury'],
+      istruzione: ['socialTension', 'population', 'expenditure'],
+      sanita: ['stability', 'population', 'foodCoverageMonths', 'foodMonthlyBalance'],
+      esteri: [], interno: ['socialTension', 'stability', 'population'],
+      guerra: ['forces', 'mobilized', 'factories'],
+    };
+    const facts: Record<string, string> = {};
+    for (const key of allowed[seat]) {
+      const entry = verified.facts[key];
+      if (entry) facts[key] = `${entry.label}: ${entry.value}`.slice(0, 200);
+    }
+    if (seat === 'esteri') {
+      for (const relation of verified.diplomacy.relations?.slice(0, 24) ?? []) {
+        facts[`relation:${relation.polityId}`] = `${relation.polityName ?? relation.polityId}: ${relation.relationship}`.slice(0, 200);
+      }
+    }
+    const prompt = '\n\nRichiesta esplicita di una proposta. Rispondi in breve. Se hai una misura concreta, aggiungi un solo blocco '
+      + '```council_proposal con JSON {"title":"max 8 parole","action":"atto concreto","risk":"rischio","expectedEffect":"effetto ipotetico","factKeys":["chiave"]}. '
+      + 'Non stimare cifre, non emettere un blocco decision; usa solo questi fatti del motore: ' + JSON.stringify(facts);
+    return { fence, queueVersion, facts, prompt };
+  }
+
+  recordCouncilProposalSpeech(
+    seat: CabinetSeat, request: ReturnType<GameSession['prepareCouncilProposalRequest']>,
+    speech: string, signal?: AbortSignal, force?: ForceOrderPreview,
+  ): { reply: string; proposalId?: string } {
+    signal?.throwIfAborted();
+    this.assertFenceValid(request.fence);
+    if (this.getQueueVersion() !== request.queueVersion) throw new ContextChangedError(request.fence.branchId, request.fence.revision);
+    const visible = stripCouncilProposalSpeech(speech, true);
+    const fallback = visible ? visible + '\n\n' : '';
+    const forceAction = seat === 'guerra' && force && !force.blockers.length
+      ? this.military.forceOperationsText(force.operations) : '';
+    const parsed = forceAction && force
+      ? { keys: ['forces'], evidence: [force.summary.slice(0, 200)],
+        content: normalizeCouncilProposalContent({
+          title: force.title.split(/\s+/).slice(0, 8).join(' '), problem: force.summary.slice(0, 200),
+          action: forceAction, risk: 'Rivalutare i requisiti prima della firma.', expectedEffect: null, cost: null,
+        }) }
+      : parseCouncilProposalSpeech(speech, request.facts);
+    if (!parsed) return { reply: fallback + 'Non ho registrato una proposta: la misura o la prova non è verificabile.' };
+    const context = this.getCouncilProposalContext(seat);
+    const action = parsed.content.action;
+    const intent = `chat ${seat} ${semanticStateHash(normalizeCouncilIntentKey(action))}`;
+    const signed = this.getPendingActions().some(p => p.text === action && (p.status === 'pending' || p.status === 'processing'));
+    if (signed) return { reply: fallback + 'Questo atto è già in coda: non ho aggiunto una proposta duplicata.' };
+    const existing = councilProposalRepository.listByBranch(this.id, context.branchId)
+      .find(p => p.scope.seat === seat && p.scope.mandate === context.mandate && normalizeCouncilIntentKey(p.content.action) === normalizeCouncilIntentKey(action));
+    if (existing && (!isOpenCouncilProposal(existing) || existing.review?.disposition === 'withdrawn')) {
+      return { reply: fallback + 'La stessa misura è già stata trattata nel registro.' };
+    }
+    const quote = this.councilOrderQuote(action, parsed.content.expectedEffect ?? '', seat === 'tesoro');
+    const proposal = existing ?? councilProposalRepository.create({
+      scope: context.scope, anchor: { turn: context.turn, date: context.date, worldRevision: context.worldRevision },
+      intentKey: intent, content: { ...parsed.content, cost: quote?.cost ?? null, expectedEffect: quote?.effect ?? parsed.content.expectedEffect },
+      review: { origin: 'requested', subjectKey: intent, priority: 1, evaluatedAt: context.date,
+        evidence: parsed.evidence, evidenceKey: parsed.keys.join(' '), reason: 'Misura sollecitata sui fatti registrati.',
+        disposition: quote ? 'current' : 'unverified', quote, policyVersion: COUNCIL_POLICY_VERSION },
+    }).proposal;
+    return { reply: [visible, `«${proposal.content.title}» è nel registro Proposte.`,
+      proposal.review?.quote ? `Costo: ${proposal.review.quote.cost ?? 'Non verificato'} · Durata: ${proposal.review.quote.duration ?? 'Non verificata'}.`
+        : 'Costo o fattibilità da verificare prima della firma.',
+    ].filter(Boolean).join('\n\n'), proposalId: proposal.id };
   }
 
   /** Stato già committato; letture senza materializzare scorte, nessun provider. */
@@ -3123,6 +3218,9 @@ export class GameSession {
       : quoteTreasuryDebtRetirement(stock);
     const measure = quote ? buildTreasuryRetirementMeasure(quote, this.currentDate) : null;
     const proposals = councilProposalRepository.activeByScope(scope);
+    const included = new Set(proposals.map(p => p.id));
+    proposals.push(...councilProposalRepository.listOpenByBranch(this.id, branchId)
+      .filter(p => p.scope.seat === seat && p.scope.mandate === mandate && !included.has(p.id)));
     const treasuryActs = this.councilTreasuryExecutions(branchId, this.playerPolityId);
     return {
       gameId: this.id,
