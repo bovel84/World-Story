@@ -1,0 +1,245 @@
+/**
+ * World Story — Allineamento alla home
+ * ====================================
+ * Un solo sistema visivo, ancorato alla home. Questo foglio è caricato DOPO
+ * light-palette.css: dichiara i token mancanti e mappa le superfici che erano
+ * rimaste navy/viola sulla palette crema/salvia/verde.
+ *
+ * Regola di questo foglio: nessuna meccanica, nessun layout nuovo. Solo
+ * colore, tipografia, radius e contrasto. Le regole sono volutamente più
+ * specifiche dei fogli precedenti (`html body ...`) perché light-palette.css
+ * vince con `!important` su .landing: qui non si usa `!important`, si vince
+ * per specificità, così un componente può ancora sovrascrivere.
+ */
+
+:root {
+  /* ── Superfici ─────────────────────────────────────────────────────────── */
+  --bg: #f6f1de;
+  --surface: #fffdf2;
+  --surface-2: #e9efe0;
+  --bg-dark: #17352a;
+
+  /* ── Inchiostro ────────────────────────────────────────────────────────── */
+  --ink: #1f4636;
+  --ink-2: #3d5a4f;
+  --muted: #6b7a6e;
+
+  /* ── Azione e accenti ──────────────────────────────────────────────────── */
+  --primary: #2f6049;
+  --accent: #a84a3c;
+  --bronze: #8a6a3b;
+  --border: #c9d2bc;
+  --danger: #a84a3c;
+  --success: #2f6049;
+
+  /* Pill di stato */
+  --pill-positive-bg: #ddebd8;
+  --pill-urgent-bg: #f2ddd8;
+
+  /* ── Radius: tre soli valori più il pill ───────────────────────────────── */
+  --radius-card: 16px;
+  --radius-sheet: 20px;
+  --radius-control: 12px;
+  --radius-pill: 999px;
+
+  /* ── Tipografia ────────────────────────────────────────────────────────── */
+  --font-display: 'Playfair Display', 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif;
+  --font-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --label-size: 11px;
+  --label-tracking: 0.1em;
+
+  /* ── Spaziatura ────────────────────────────────────────────────────────── */
+  --space-screen: 16px;
+  --space-card: 16px;
+  --space-card-editorial: 20px;
+  --gap-card: 12px;
+  --gap-section: 24px;
+  --control-height: 52px;
+
+  /* ── Ponte sui token già esistenti (foundations + light-palette) ───────── */
+  --ws-text-on-action: #ffffff;
+  --ws-action-primary: #2f6049;
+}
+
+/* ══ 1. Superfici navy/viola rimaste: articolo, suggerimenti, tesoreria, piano
+ *     Le classi vengono dalle schermate Cronaca/Notizie (articolo), dal
+ *     suggerimento del consiglio e dai nodi del piano. */
+
+/* Articolo di giornale (overlay Cronaca/Notizie) — era navy con testo azzurro. */
+html body .article-overlay .newspaper-article,
+html body .article-overlay {
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: var(--radius-card);
+}
+html body .article-overlay .newspaper-article p,
+html body .article-overlay .newspaper-article .article-body,
+html body .article-overlay .newspaper-article h1,
+html body .article-overlay .newspaper-article h2 {
+  color: var(--ink) !important;
+}
+html body .article-overlay .newspaper-article h1,
+html body .article-overlay .newspaper-article h2 {
+  font-family: var(--font-display);
+}
+html body .article-order-label {
+  color: var(--bronze) !important;
+  font-family: var(--font-mono);
+  font-size: var(--label-size);
+  letter-spacing: var(--label-tracking);
+}
+html body .article-overlay .article-why-label {
+  color: var(--bronze) !important;
+  font-family: var(--font-mono);
+  letter-spacing: var(--label-tracking);
+}
+/* Il primario dell'articolo non è più un bottone bronzo su navy. */
+html body .article-overlay .btn-article-show-map {
+  min-height: var(--control-height);
+  border-radius: var(--radius-control);
+  border: 0;
+  color: #fff;
+  background: var(--primary);
+  font-family: var(--font-body);
+  font-weight: 700;
+}
+html body .article-overlay .btn-article-show-map:hover { background: var(--ink); }
+
+/* Proposta del consiglio — era navy con testo azzurro. */
+html body .suggestion-action {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--ink);
+}
+html body .suggestion-action:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--ink-2);
+}
+html body .suggestion-action:disabled { opacity: 1; background: var(--surface-2); color: var(--muted); }
+html body .suggestion-action-plus {
+  background: var(--surface-2);
+  color: var(--primary);
+}
+html body .suggestion-action-body b { color: var(--ink); font-family: var(--font-body); }
+html body .suggestion-action-body span { color: var(--ink-2); }
+
+/* Strada del Tesoro e nodi del piano — erano navy con bordo blu e accento lilla. */
+html body .treasury-act-road {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+}
+html body .plan-node {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--bronze);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+/* ══ 2. Focus ring: mai viola. Bronzo, 2px. */
+html body :where(a, button, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--bronze);
+  outline-offset: 2px;
+}
+
+/* ══ 3. Titoli: serif ovunque, anche dove il vecchio stile usava sans bold.
+ *     Si applica alle heading di modulo senza toccare i componenti che hanno
+ *     già una loro classe display. */
+html body :is(.module-header h1, .module-header h2, .sheet-header h1, .sheet-header h2,
+  .panel-title, .section-title, .nation-panel h2, .news-panel h2,
+  .cronaca-surface h2, .province-sheet h2) {
+  font-family: var(--font-display);
+  color: var(--ink);
+  letter-spacing: 0;
+}
+
+/* ══ 4. Etichette: mono, maiuscole, bronzo. Una sola regola per tutte. */
+html body :is(.eyebrow, .section-label, .panel-eyebrow, .meta-label, .field-label) {
+  font-family: var(--font-mono);
+  font-size: var(--label-size);
+  letter-spacing: var(--label-tracking);
+  text-transform: uppercase;
+  color: var(--bronze);
+}
+
+/* ══ 5. Un solo sistema di pulsanti: il primario è sempre pieno. */
+html body :is(.btn-primary, .primary-action, .btn-cta) {
+  min-height: var(--control-height);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--primary);
+  color: #fff;
+  font-family: var(--font-body);
+  font-weight: 700;
+}
+html body :is(.btn-primary, .primary-action, .btn-cta):hover:not(:disabled) { background: var(--ink); }
+html body :is(.btn-primary, .primary-action, .btn-cta):disabled {
+  background: var(--surface-2);
+  color: var(--muted);
+  opacity: 1;
+}
+
+/* Secondario: outline sul bordo, mai pieno. */
+html body :is(.btn-secondary, .secondary-action) {
+  min-height: var(--control-height);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-weight: 600;
+}
+
+/* ══ 6. Contrasti illeggibili rimasti: bianco su crema, navy su verde. */
+html body :is(.landing-save-subtitle, .save-subtitle, .settings-note, .technical-note) {
+  color: var(--ink-2);
+}
+html body a:not([class]) { color: var(--primary); }
+
+/* ══ 7. Sheet: header unico (salvia pallido, etichetta bronzo, titolo serif). */
+html body :is(.sheet-header, .bottom-sheet-header) {
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+}
+html body :is(.sheet-header, .bottom-sheet-header) h2 {
+  font-family: var(--font-display);
+  font-size: 26px;
+  color: var(--ink);
+}
+
+/* ══ 8. Chip: pill outline bronzo, mai rettangoli pieni. */
+html body :is(.chip, .badge, .status-chip) {
+  border-radius: var(--radius-pill);
+  font-family: var(--font-mono);
+  font-size: var(--label-size);
+  letter-spacing: var(--label-tracking);
+  text-transform: uppercase;
+  background: transparent;
+  border: 1px solid var(--bronze);
+  color: var(--bronze);
+}
+html body :is(.chip.is-positive, .badge.is-positive, .status-chip.is-positive) {
+  border-color: var(--success);
+  color: var(--success);
+  background: #ddebd8;
+}
+html body :is(.chip.is-urgent, .badge.is-urgent, .status-chip.is-urgent) {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: #f2ddd8;
+}
+
+/* ══ 9. Superficie di caricamento: se compare, in palette home e non nera. */
+html body :is(.world-loading, .loading-screen, .boot-screen) {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-display);
+}
+html body :is(.world-loading, .loading-screen, .boot-screen) :is(.progress, .progress-bar, [role='progressbar']) {
+  accent-color: var(--primary);
+}
