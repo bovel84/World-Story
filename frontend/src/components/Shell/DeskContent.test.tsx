@@ -21,6 +21,7 @@
  * `DeskContent` fuori da un `ToastProvider`.
  */
 import { describe, expect, it, vi } from 'vitest';
+import type { PropsWithChildren } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 vi.mock('../ui/ToastProvider', () => ({
@@ -28,9 +29,10 @@ vi.mock('../ui/ToastProvider', () => ({
 }));
 
 vi.mock('../Game/NationDock', () => ({
-  NationDock: (props: any) => (
-    <div className="nation-dock" data-polity={props.playerPolityId}>
-      {`DOSSIER:${props.playerPolityId}`}
+  NationDock: ({ playerPolityId, children }: PropsWithChildren<{ playerPolityId: string }>) => (
+    <div className="nation-dock" data-polity={playerPolityId}>
+      {`DOSSIER:${playerPolityId}`}
+      {children}
     </div>
   ),
 }));
