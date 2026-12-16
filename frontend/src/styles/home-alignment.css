@@ -243,3 +243,633 @@ html body :is(.world-loading, .loading-screen, .boot-screen) {
 html body :is(.world-loading, .loading-screen, .boot-screen) :is(.progress, .progress-bar, [role='progressbar']) {
   accent-color: var(--primary);
 }
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * BLOCCO 2 — «Carica partita» (SavePickerModal)
+ *
+ * Era il peggiore: titolo bianco su crema (invisibile), card navy, etichetta
+ * «ARCHIVIO» viola, «Elimina» nero-prugna. Ora è la card della home.
+ * ══════════════════════════════════════════════════════════════════════════ */
+
+html body .save-picker {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sheet);
+}
+html body .save-picker-header {
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
+}
+html body .save-picker-header span {
+  color: var(--bronze);
+  font-family: var(--font-mono);
+  font-size: var(--label-size);
+  letter-spacing: var(--label-tracking);
+}
+html body .save-picker-header h2 {
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 26px;
+}
+html body .save-picker-body { background: var(--bg); }
+html body .save-picker-status { color: var(--ink-2); }
+html body .save-picker-status.error { color: var(--danger); }
+html body .save-picker-status.ok { color: var(--success); }
+html body .save-picker-footer {
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+}
+
+/* Riga di salvataggio: identica alla card «Continua» della home. */
+html body .save-picker-item {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--ink);
+}
+html body .save-picker-item:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--ink-2);
+}
+html body .save-picker-item-main b {
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 17px;
+}
+html body .save-picker-item-main small,
+html body .save-picker-item-meta { color: var(--muted); font-family: var(--font-mono); }
+
+/* «Elimina»: era nero-prugna con testo rosa. Ora è danger leggibile. */
+html body .save-picker-delete {
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--danger);
+  font-family: var(--font-body);
+  font-weight: 700;
+}
+html body .save-picker-delete:hover:not(:disabled) {
+  background: #f2ddd8;
+  border-color: var(--danger);
+  color: var(--danger);
+}
+html body .save-picker-delete:disabled { opacity: 1; color: var(--muted); border-color: var(--border); }
+
+/* Focus: mai viola. */
+html body :is(.save-picker-delete, .save-delete-cancel, .save-delete-confirm-button, .save-modal-close):focus-visible {
+  outline: 2px solid var(--bronze);
+  outline-offset: 2px;
+}
+
+/* La card della home e quella di Carica devono essere lo stesso oggetto. */
+html body .landing-save-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+}
+html body .landing-save-card:hover {
+  border-color: var(--bronze);
+  box-shadow: 0 10px 26px rgb(31 70 54 / 12%);
+}
+html body .landing-save-name {
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 18px;
+}
+html body .landing-save-meta { color: var(--ink-2); }
+html body .landing-save-turn { color: var(--bronze); font-family: var(--font-mono); }
+html body .landing-save-date { color: var(--muted); }
+html body .landing-save-status.error { color: var(--danger); }
+html body .landing-save-status.ok { color: var(--success); }
+
+/* I due primari (Gioca / Riprendi) sono lo stesso pulsante del sistema. */
+html body :is(.landing-save-play, .save-modal-submit) {
+  min-height: var(--control-height);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--primary);
+  color: #fff;
+  font-family: var(--font-body);
+  font-weight: 700;
+}
+html body :is(.landing-save-play, .save-modal-submit):hover:not(:disabled) { background: var(--ink); }
+
+/* Dialogo «Salva» (riferimento) — resta coerente col resto. */
+html body .save-modal {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sheet);
+}
+html body .save-modal-header h3 { color: var(--ink); font-family: var(--font-display); }
+html body .save-modal-close { color: var(--muted); }
+html body .save-modal-close:hover { color: var(--ink); background: var(--surface-2); }
+html body .save-modal-label { color: var(--ink-2); }
+html body .save-modal-input {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  color: var(--ink);
+}
+html body .save-modal-input:focus { border-color: var(--bronze); box-shadow: 0 0 0 3px rgb(138 106 59 / 20%); }
+html body .save-modal-cancel {
+  min-height: var(--control-height);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+}
+html body .save-modal-cancel:hover { border-color: var(--ink-2); color: var(--ink); }
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * BLOCCO 3 — Nazione (panoramica, Crisi, Rapporto, Approfondimenti)
+ *
+ * Era la famiglia navy/pervinca più estesa: tab bar con attiva viola, card
+ * statistiche navy con barra lilla, sintesi navy, pressioni con bordo blu.
+ * ══════════════════════════════════════════════════════════════════════════ */
+
+/* Tab: pill su salvia pallido, attiva verde pieno. */
+html body .nation-dock-tabs {
+  background: transparent;
+  border-bottom: 1px solid var(--border);
+}
+html body .nation-dock-tab {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-family: var(--font-body);
+  font-weight: 600;
+}
+html body .nation-dock-tab:hover { border-color: var(--bronze); color: var(--ink); }
+html body .nation-dock-tab:focus-visible { outline: 2px solid var(--bronze); outline-offset: 2px; }
+html body .nation-dock-tab.active {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
+}
+
+/* Blocchi tematici: titolo serif, descrizione inchiostro secondario. */
+html body .nation-block-title { color: var(--ink); font-family: var(--font-display); }
+html body .nation-block-desc { color: var(--ink-2); }
+
+/* Card statistica: superficie avorio, barra a sinistra bronzo/verde. */
+html body .nation-metric {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+html body .nation-metric::before { background: var(--border); }
+html body .nation-metric.tone-positive::before { background: var(--success); }
+html body .nation-metric.tone-negative::before { background: var(--danger); }
+html body .nation-metric.tone-warning::before { background: var(--bronze); }
+html body .nation-metric.is-link:hover { border-color: var(--bronze); background: var(--surface-2); }
+html body .nation-metric.is-link:focus-visible { outline: 2px solid var(--bronze); outline-offset: 2px; }
+html body .nation-metric small { color: var(--muted); font-family: var(--font-mono); letter-spacing: var(--label-tracking); text-transform: uppercase; }
+html body .nation-metric b { color: var(--ink); font-family: var(--font-mono); }
+html body .nation-metric em { color: var(--ink-2); }
+html body .nation-metric.tone-positive b { color: var(--success); }
+html body .nation-metric.tone-negative b { color: var(--danger); }
+html body .nation-metric.tone-warning b { color: var(--bronze); }
+html body .nation-metric-hero { background: var(--surface-2); }
+
+/* Sintesi: il verdetto è una card avorio con bordo d'accento. */
+html body .nation-synthesis {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+html body .nation-synthesis-verdict { background: var(--surface-2); border-left-color: var(--border); }
+html body .nation-synthesis-verdict b { color: var(--ink); font-family: var(--font-display); }
+html body .nation-synthesis-verdict.tone-positive { border-left-color: var(--success); }
+html body .nation-synthesis-verdict.tone-warning { border-left-color: var(--bronze); }
+html body .nation-synthesis-verdict.tone-negative { border-left-color: var(--danger); }
+
+/* Pressioni (Crisi): card avorio con bordo d'accento semantico. */
+html body .nation-pressure-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--ink);
+}
+html body .nation-pressure-card.kind-internal { border-left-color: var(--bronze); }
+html body .nation-pressure-card.kind-external { border-left-color: var(--ink-2); }
+html body .nation-pressure-dossier { color: var(--ink-2); }
+
+/* Equipaggiamento e tecnologia: stesse superfici delle sezioni sorelle. */
+html body .nation-equipment-group,
+html body .nation-technology-owned { color: var(--ink-2); }
+html body .nation-equipment-head { color: var(--bronze); font-family: var(--font-mono); letter-spacing: var(--label-tracking); text-transform: uppercase; }
+html body .nation-equipment-name { color: var(--ink); }
+html body .nation-equipment-value { color: var(--ink); font-family: var(--font-mono); }
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * BLOCCO 4 — Notizie (NewsFlash) e cronaca del salto
+ *
+ * Era un overlay navy con bordo lilla, kicker pervinca, mark lilla, primario
+ * «Avanti» viola. Ora è un foglio di giornale in palette home.
+ * ══════════════════════════════════════════════════════════════════════════ */
+
+html body .news-flash-overlay {
+  background: radial-gradient(circle at 50% 40%, rgb(31 70 54 / 20%), rgb(23 53 42 / 45%));
+  backdrop-filter: blur(3px);
+}
+html body .news-flash {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sheet);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 30px 80px rgb(23 53 42 / 28%);
+}
+html body .news-flash-header {
+  border-bottom: 1px solid var(--border);
+  background: var(--surface-2);
+}
+html body .news-flash-kicker {
+  color: var(--bronze);
+  font-family: var(--font-mono);
+  font-size: var(--label-size);
+  letter-spacing: var(--label-tracking);
+}
+html body .news-flash-date { color: var(--ink-2); font-family: var(--font-mono); }
+html body .news-flash-mark { color: var(--bronze); }
+html body .news-flash-body h2 { color: var(--ink); font-family: var(--font-display); letter-spacing: 0; }
+html body .news-flash-body p { color: var(--ink-2); }
+html body .news-flash-order {
+  border-left: 3px solid var(--bronze);
+  background: var(--surface-2);
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+  color: var(--ink);
+}
+html body .news-flash-footer {
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+html body .news-flash-pending { color: var(--muted); }
+
+/* Pulsanti: uno solo sistema. Il primario «Avanti» non è più viola. */
+html body .news-flash button {
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-weight: 700;
+}
+html body .news-flash button:hover { border-color: var(--ink-2); background: var(--surface-2); color: var(--ink); }
+html body .news-flash-next {
+  border-color: var(--primary) !important;
+  background: var(--primary) !important;
+  color: #fff !important;
+}
+html body .news-flash-next:hover { background: var(--ink) !important; }
+html body .news-flash-archive { color: var(--bronze) !important; }
+
+/* Cronaca del salto: dialogo già crema, chip e «Chiudi» allineati. */
+html body .simulation-event-reader {
+  border-radius: var(--radius-sheet);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * BLOCCO 5 — Diplomazia (lista, nuova trattativa, chat)
+ *
+ * Era bianco puro con titoli sans neri e «+ Nuova chat» grigio chiaro.
+ * Ora usa la carta avorio e il verde della home. Il foglio diplomacy-chat.css
+ * vince con !important: qui si usano gli stessi !important, ma sui token.
+ * ══════════════════════════════════════════════════════════════════════════ */
+
+html body .diplomacy-chat-wrap {
+  --dip-ink: var(--ink);
+  --dip-muted: var(--muted);
+  --dip-rule: var(--border);
+  --dip-paper: var(--surface);
+  background: var(--surface);
+  color: var(--ink);
+}
+html body .diplomacy-chat-wrap .chats-panel {
+  background: var(--bg) !important;
+  color: var(--ink) !important;
+}
+html body .diplomacy-chat-wrap :is(.chat-list-header, .chat-thread-header) {
+  background: var(--surface-2) !important;
+  border-bottom: 1px solid var(--border) !important;
+  color: var(--ink) !important;
+}
+html body .diplomacy-chat-wrap .chat-list-header h2 {
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+  font-family: var(--font-display) !important;
+  font-size: 22px !important;
+  letter-spacing: 0 !important;
+}
+html body .diplomacy-chat-wrap .btn-new-chat {
+  border: 1px solid var(--primary) !important;
+  border-radius: var(--radius-control) !important;
+  background: var(--primary) !important;
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+  font-family: var(--font-body) !important;
+  font-weight: 700 !important;
+}
+html body .diplomacy-chat-wrap .chat-list-footer .btn-new-chat {
+  min-height: var(--control-height);
+  border: 0 !important;
+  border-radius: var(--radius-control) !important;
+  background: var(--primary) !important;
+  color: #fff !important;
+  -webkit-text-fill-color: #fff !important;
+  font-weight: 700 !important;
+}
+html body .diplomacy-chat-wrap .chat-list-footer.is-new-chat .btn-new-chat.btn-ghost {
+  border-color: transparent !important;
+  background: transparent !important;
+  color: var(--ink-2) !important;
+  -webkit-text-fill-color: var(--ink-2) !important;
+  text-decoration: underline;
+}
+html body .diplomacy-chat-wrap .chat-item {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+}
+html body .diplomacy-chat-wrap .chat-item:hover { background: var(--surface-2); border-color: var(--bronze); }
+html body .diplomacy-chat-wrap .chat-item-name { color: var(--ink) !important; font-family: var(--font-display); }
+html body .diplomacy-chat-wrap .chat-item-last { color: var(--ink-2) !important; }
+html body .diplomacy-chat-wrap .chat-msg-wrap {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  box-shadow: none;
+}
+html body .diplomacy-chat-wrap .chat-msg-wrap.player { background: var(--surface-2); }
+html body .diplomacy-chat-wrap .chat-bubble,
+html body .diplomacy-chat-wrap .chat-bubble.polity,
+html body .diplomacy-chat-wrap .chat-bubble.player {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  color: var(--ink);
+}
+/* «Sta scrivendo»: era grigio su grigio. Ora salvia pallida con inchiostro. */
+html body .diplomacy-chat-wrap .chat-typing {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  color: var(--ink);
+  padding: 6px 12px;
+}
+html body .diplomacy-chat-wrap .typing-dot { background: var(--primary); }
+html body .diplomacy-chat-wrap .chat-turn-chip {
+  border: 1px solid var(--bronze);
+  border-radius: var(--radius-pill);
+  color: var(--bronze);
+  font-family: var(--font-mono);
+}
+html body .diplomacy-chat-wrap :is(textarea, input) {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: var(--radius-control) !important;
+  color: var(--ink) !important;
+}
+html body .diplomacy-chat-wrap :is(textarea, input):focus {
+  border-color: var(--bronze) !important;
+  outline: 2px solid var(--bronze);
+  outline-offset: 2px;
+}
+html body .diplomacy-chat-wrap > .desk-close-x {
+  background: var(--surface) !important;
+  color: var(--ink) !important;
+  -webkit-text-fill-color: var(--ink) !important;
+  border-radius: var(--radius-control) !important;
+}
+html body .diplomacy-chat-wrap .chat-error {
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-control);
+  background: #f2ddd8;
+  color: var(--danger);
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * BLOCCO 6 — Caricamento mondo, overlay avanzamento, Impostazioni tecniche
+ *
+ * Il caricamento era nero con globo pervinca e barra blu-rosa; «Intervieni»
+ * era prugna/rosa con emoji. Le Impostazioni avevano sottotitolo navy su verde
+ * e «Salva» navy squadrato.
+ * ══════════════════════════════════════════════════════════════════════════ */
+
+/* Caricamento: fondo verde-nero, non nero puro. Globo e barra in palette. */
+html body .gl-loader { background: var(--bg-dark); }
+html body .gl-stars--a,
+html body .gl-stars--b { opacity: .35; }
+html body .gl-globe-wrap .gl-globe-halo {
+  border-color: var(--bronze);
+  box-shadow: 0 0 24px rgb(138 106 59 / 30%), inset 0 0 18px rgb(47 96 73 / 20%);
+}
+html body .gl-globe { border-color: var(--bronze); box-shadow: inset -10px -8px 22px rgb(47 96 73 / 45%); }
+html body .gl-globe-meridian { border-color: rgb(233 239 224 / 55%); }
+html body .gl-title { color: var(--surface-2); font-family: var(--font-display); }
+html body .gl-phase { color: rgb(233 239 224 / 70%); }
+html body .gl-progress { background: rgb(233 239 224 / 18%); }
+html body .gl-progress-fill { background: linear-gradient(90deg, var(--primary), var(--bronze)); }
+html body .gl-progress-runner { background: linear-gradient(90deg, transparent, var(--primary) 30%, var(--bronze) 70%, transparent); }
+
+/* Barra di avanzamento del turno (fuori dal loader). */
+html body .turn-job-phase { color: var(--ink-2); }
+
+/* «Intervieni»: era prugna/rosa. Ora è l'accento urgenza, senza emoji. */
+html body .btn-intervene {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--danger);
+  font-family: var(--font-body);
+  font-weight: 700;
+}
+html body .btn-intervene:hover { border-color: var(--danger); background: #f2ddd8; color: var(--danger); }
+
+/* Impostazioni tecniche: era navy con sottotitolo blu su verde. */
+html body .llm-modal {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sheet);
+  color: var(--ink);
+}
+html body .llm-modal-header { border-bottom: 1px solid var(--border); }
+html body .llm-modal-header h3 { color: var(--ink); font-family: var(--font-display); }
+html body .llm-modal-subtitle { color: var(--ink-2); }
+html body .llm-modal-close { color: var(--muted); }
+html body .llm-modal-close:hover { background: var(--surface-2); color: var(--ink); }
+html body .llm-modal-footer { border-top: 1px solid var(--border); }
+html body .llm-field-label {
+  color: var(--bronze);
+  font-family: var(--font-mono);
+  letter-spacing: var(--label-tracking);
+}
+html body .llm-input,
+html body .llm-mechanic-row select {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  color: var(--ink);
+}
+html body .llm-input:focus,
+html body .llm-mechanic-row select:focus { border-color: var(--bronze); }
+html body .llm-provider-chip {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface-2);
+  color: var(--ink);
+}
+html body .llm-provider-chip:hover { border-color: var(--bronze); }
+html body .llm-provider-chip.selected { border-color: var(--primary); background: #ddebd8; color: var(--ink); }
+html body .llm-preset-hint,
+html body .llm-current,
+html body .llm-mechanic-name { color: var(--ink-2); }
+html body .llm-preset-hint a { color: var(--primary); }
+html body .llm-warning { color: var(--bronze); }
+html body .llm-secondary-btn {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+}
+html body .llm-cancel-btn {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--ink);
+}
+html body .llm-cancel-btn:hover { background: var(--surface-2); }
+/* «Salva»: era navy squadrato e andava a capo. Ora è il primario unico. */
+html body .llm-save-btn {
+  min-height: var(--control-height);
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--primary);
+  color: #fff;
+  font-family: var(--font-body);
+  font-weight: 700;
+  white-space: nowrap;
+}
+html body .llm-save-btn:hover:not(:disabled) { background: var(--ink); box-shadow: none; transform: none; }
+html body .llm-test-result.ok { border-color: var(--success); background: #ddebd8; color: var(--success); }
+html body .llm-test-result.fail { border-color: var(--danger); background: #f2ddd8; color: var(--danger); }
+html body .llm-modal-error { border-color: var(--danger); background: #f2ddd8; color: var(--danger); }
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * BLOCCO 7 — Trasversali: radius, titoli sans residui, emoji-icone, bianchi puri
+ *
+ * Regole di chiusura valide ovunque, home compresa. Non toccano i pulsanti
+ * editoriali squadrati di home e briefing (esclusi esplicitamente).
+ * ══════════════════════════════════════════════════════════════════════════ */
+
+/* Radius del sistema sui controlli che erano squadrati (INVIA, TURNO, zoom). */
+html body :is(
+  .game-panel input[type='submit'],
+  .btn-turn-advance,
+  .advance-btn,
+  .map-zoom-btn,
+  .map-controls button,
+  .template-card,
+  .template-card-select,
+  .country-info,
+  .country-locked,
+  .save-load-section button
+):not(.editorial-square) {
+  border-radius: var(--radius-control);
+}
+
+/* Titoli ancora sans: scelta paese, Organizza, Produci/Importa, unità, provincia. */
+html body :is(
+  .selector-header h2,
+  .country-selector h2,
+  .country-name,
+  .organization-heading,
+  .organize-heading,
+  .produce-heading,
+  .unit-detail h2,
+  .unit-detail-title,
+  .province-sheet-title,
+  .advance-dialog h2,
+  .modal-title
+) {
+  font-family: var(--font-display);
+  color: var(--ink);
+  letter-spacing: 0;
+}
+
+/* Etichette sans bronzo/salvia: mono. */
+html body :is(.country-selector label, .selector-label, .field-caption) {
+  font-family: var(--font-mono);
+  font-size: var(--label-size);
+  letter-spacing: var(--label-tracking);
+  text-transform: uppercase;
+  color: var(--bronze);
+}
+
+/* Superfici bianco puro → avorio. */
+html body :is(
+  .game-panel .unit-card,
+  .organization-preview,
+  .organize-preview,
+  .produce-panel,
+  .unit-detail
+) {
+  background: var(--surface);
+  border-color: var(--border);
+}
+
+/* Badge viola (Dispacci, Forze) → accento urgenza, cifra bianca. */
+html body :is(.tab-badge, .floating-btn-badge, .chat-unread-badge, .fab-badge, .feed-count) {
+  background: var(--accent);
+  color: #fff;
+  border-radius: var(--radius-pill);
+}
+
+/* Barra nera Difficoltà nella scelta paese → header standard. */
+html body .difficulty-selector {
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+}
+html body .difficulty-selector label { color: var(--ink-2); }
+html body .difficulty-selector select {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  color: var(--ink);
+}
+html body .difficulty-selector select:hover { border-color: var(--bronze); }
+
+/* «Invia» disabilitato: era salvia su bianco, illeggibile. */
+html body :is(.btn-chat-send, .btn-send):disabled {
+  background: var(--surface-2);
+  color: var(--muted);
+  opacity: 1;
+}
+
+/* Zoom mappa: niente bianco puro. */
+html body :is(.map-zoom-btn, .map-controls button) {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  color: var(--ink) !important;
+}
+html body :is(.map-zoom-btn, .map-controls button):hover {
+  background: var(--surface-2) !important;
+  border-color: var(--bronze) !important;
+}
+
+/* Focus ring: chiusura definitiva, bronzo ovunque (home compresa). */
+html body :where(button, a, input, select, textarea, [tabindex]):focus-visible:not(.editorial-square) {
+  outline: 2px solid var(--bronze);
+  outline-offset: 2px;
+}
