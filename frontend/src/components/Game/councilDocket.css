@@ -1,0 +1,38 @@
+.council-docket {
+  box-sizing: border-box;
+  min-width: 0;
+  display: grid;
+  gap: .75rem;
+  padding: clamp(12px, 3vw, 18px);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-card);
+  background: var(--surface);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.council-docket :is(p, dl, h3, h4) { margin: 0; }
+.council-docket p { color: var(--ink-2); }
+.council-docket .council-docket-header { display: flex; flex-wrap: wrap; align-items: baseline; gap: .5rem; justify-content: space-between; }
+.council-docket :is(h3, h4) { font: 700 1.25rem/1.2 var(--font-display); color: var(--ink); }
+.council-docket-chip { font: 600 .75rem/1.3 var(--font-mono); color: var(--ink); border: 1px solid var(--border); border-radius: var(--radius-pill); padding: 3px 9px; background: var(--surface-2); }
+.council-docket-list { list-style: none; padding: 0; margin: 0; display: grid; gap: .5rem; }
+.council-docket button, .council-docket-picker {
+  border: 1px solid var(--border); border-radius: var(--radius-control);
+  min-height: 44px; padding: 6px 12px; background: var(--surface-2); color: var(--ink);
+  font: inherit; cursor: pointer;
+}
+.council-docket button:disabled { cursor: default; opacity: .63; }
+.council-docket button:focus-visible { outline: 2px solid var(--bronze); outline-offset: 2px; }
+.council-docket button.council-docket-primary { background: var(--primary); color: #fff; }
+.council-docket button.council-docket-row { width: 100%; text-align: start; display: grid; gap: .25rem; padding: 9px 12px; }
+.council-docket-row :is(span, small), .council-docket .council-docket-meta { color: var(--ink-2); font-size: .82rem; }
+.council-docket-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 125px), 1fr)); gap: .5rem; }
+.council-docket-fields div, .council-docket-note { background: var(--surface-2); border-radius: var(--radius-control); padding: 7px 10px; }
+.council-docket-fields dt { font: 700 .7rem/1.3 var(--font-mono); color: var(--bronze); text-transform: uppercase; }
+.council-docket-fields dd { margin: 3px 0 0; }
+.council-docket-edit { display: grid; gap: .5rem; }
+.council-docket-edit :is(input,textarea) { box-sizing: border-box; width: 100%; font: inherit; min-height: 44px; padding: 8px; background: var(--surface); color: var(--ink); border: 1px solid var(--bronze); border-radius: var(--radius-control); }
+.council-docket-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.council-docket-picker { width: 100%; margin-bottom: .5rem; }
+.council-docket-assessments { padding-inline-start: 1.25rem; }
+.council-docket details > summary { cursor: pointer; min-height: 36px; font-weight: 600; }

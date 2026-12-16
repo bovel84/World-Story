@@ -10,7 +10,8 @@ import type { ChartDataInput } from './advisorCharts';
 import type { GovernmentVisualSnapshot, MapFocusVisual } from './governmentVisual';
 import { CouncilRoomBoard } from './CouncilRoomBoard';
 import { ActDraftPanel } from './ActDraftPanel';
-import { CouncilProposalCard, councilRosterStanceLabel, councilRosterStateLabel, type CouncilProposalCardMemory } from './CouncilProposalCard';
+import { councilRosterStanceLabel, councilRosterStateLabel, type CouncilProposalCardMemory } from './CouncilProposalCard';
+import { CouncilJournalProposal, CouncilProposalsList, isOpenProposal, selectCouncilJournalProposal } from './CouncilDocket';
 import { SeatCanvas } from './SeatCanvas';
 import { ProposalComparison } from './ProposalComparison';
 import { seatRoads } from './seatProposals';
@@ -28,6 +29,7 @@ import { governmentSessionId } from './governmentSession';
 import { nationalOperatingPicture } from './nationalOperatingPicture';
 import { nationOperatingPictureInput, type NationOperatingPictureSources } from './nationOperatingPictureInput';
 import { clientMandate, loadMemory, saveMemory, memoryScopeKey, seatRecords, withSeatRecords, recordMemory, queuedDecision, openQuestion, type MinisterMemoryStore } from './ministerMemory';
+import type { CouncilJournalPosition } from './councilRoom';
 import { appendCouncilMessage, appendSignedActEvent, confirmCouncilProposal, councilContext, councilText, councilActionMessage, councilDiscussionIssue, councilCanPrepare, councilDraft, councilDraftRefresh, councilHasDraftableMeasure, councilHistory, councilOpenQuestions, councilRound, councilRoomMemory, excludeCouncilMeasure, createCouncilRoom, enterCouncil, seedChosenRoad, type CouncilRoomState } from './councilRoom';
 import { seatSpeaker } from './councilMeeting';
 import { resolveCouncilExecution } from './councilExecution';
@@ -37,7 +39,7 @@ import { CABINET_SEATS, type CabinetSeat } from './seatDecisionBoards';
 import { useGameStore } from '../../stores';
 import { useSimulationStore } from '../../stores/simulationRuntime';
 import { useGovernmentCompactLayout } from '../../hooks/useIsMobile';
-import { gameApi, ministerApi, type CabinetSessionView, type CouncilIssue, type CouncilProposalContextView, type CouncilProposalView, type ForceReceiptPayload, type GovernmentFollowUpView, type GovernmentSituationView } from '../../services/api';
+import { gameApi, ministerApi, type CabinetSessionView, type CouncilIssue, type CouncilProposalContextView, type CouncilProposalDecideBody, type CouncilProposalOfficeView, type CouncilProposalView, type ForceReceiptPayload, type GovernmentFollowUpView, type GovernmentSituationView } from '../../services/api';
 import type { WorkDeclarationInput } from './cabinetOrder';
 import './councilRoom.css';
 
@@ -101,6 +103,12 @@ export function GovernmentOffice({ open, onClose, gameId, session,
   const [tesoroProposal, setTesoroProposal] = useState<CouncilProposalView | null>(null);
 
   const [tesoroContext, setTesoroContext] = useState<CouncilProposalContextView | null>(null);
+  const [office, setOffice] = useState<CouncilProposalOfficeView | null>(null);
+  const [officeError, setOfficeError] = useState('');
+  const [selectedProposalId, setSelectedProposalId] = useState<string | null>(null);
+  const [proposalBusy, setProposalBusy] = useState(false);
+  const [proposalError, setProposalError] = useState('');
+  const [proposalNotice, setProposalNotice] = useState('');
   const [tesoroRefresh, setTesoroRefresh] = useState(0);
   // Ricevute degli ordini di forza: il registro atti racconta la stessa storia
   // del registro Forze (un atto eseguito resta, con data, costo e stato).
@@ -187,6 +195,12 @@ export function GovernmentOffice({ open, onClose, gameId, session,
     }
   }, [gameId, scopeKey]);
 
+  const loadOffice = useCallback(() => {
+    if (!open || !gameId) return;
+    gameApi.councilProposalOffice(gameId).then(result => { setOffice(result); setOfficeError(''); })
+      .catch(() => setOfficeError('Le proposte non sono raggiungibili ora. Riprova.'));
+  }, [gameId, open]);
+  useEffect(loadOffice, [loadOffice, pendingActions.length, tesoroRefresh, currentTurn]);
   const picture = useMemo(() => nationalOperatingPicture(nationOperatingPictureInput(pictureSources)), [pictureSources]);
   // WS-GOV-ADVISOR-HUB P11 — Le stesse fonti del dossier per le figure del Consulente:
   // nessuna chiamata in più, nessuna cifra dal modello.
@@ -356,7 +370,10 @@ export function GovernmentOffice({ open, onClose, gameId, session,
         const reply = await ministerApi.askStream(gameId, seat, outbound, councilHistory(current, seat), token => {
           if (owns()) setStreamText(text => text + token);
         }, seatRecords(memory, seat, currentDate), operation.controller.signal, projectCurrentDecision(current.sharedBoard),
-        councilContext(current, current.messages[current.messages.length - 1]?.content));
+        councilContext(current, current.messages[current.messages.length - 1]?.content), id => {
+          setSelectedProposalId(id);
+          setTesoroRefresh(token => token + 1);
+        });
         operation.controller.signal.throwIfAborted();
         if (!owns()) throw new DOMException('Session changed', 'AbortError');
         return { id: crypto.randomUUID(), text: reply };
@@ -521,20 +538,62 @@ export function GovernmentOffice({ open, onClose, gameId, session,
     await onRefreshPendingActions?.();
     setTesoroRefresh(token => token + 1);
   };
-  const tesoroOpening = activeRoom?.initiatorMinister === 'tesoro' ? (
-    <div className="council-room-opening" data-opening="tesoro-measure">
-      <CouncilProposalCard open={open} gameId={gameId} seat="tesoro" scopeKey={scopeKey}
-        refreshToken={tesoroRefresh} memory={tesoroMemoryRef.current}
-        onRefreshPendingActions={onRefreshPendingActions}
-        onProposalChange={setTesoroProposal} onContextChange={setTesoroContext} />
-    </div>
-  ) : null;
-  // Prova del 13/12 — nella seduta che si apre con la scheda del Tesoro, la
-  // Tavola legge la posizione dallo STESSO journal del roster e della scheda.
-  const tesoroStance = tesoroOpening ? councilRosterStanceLabel(tesoroProposal) : null;
-  const journalPositions = tesoroStance ? { tesoro: { status: 'support' as const, label: tesoroStance } } : undefined;
+  const selectedProposal = useMemo(() => selectCouncilJournalProposal(office?.proposals ?? [], room?.initiatorMinister ?? 'tesoro', selectedProposalId),
+    [office?.proposals, room?.initiatorMinister, selectedProposalId]);
+  useEffect(() => {
+    if (selectedProposal) setTesoroProposal(selectedProposal.status === 'signed' ? null : selectedProposal);
+  }, [selectedProposal]);
+  const openProposal = (proposal: CouncilProposalView) => {
+    setSelectedProposalId(proposal.id);
+    setProposalError('');
+    if (activeRoom || operationRef.current || signatureRef.current) { setNotice('Chiudi la seduta in corso per aprire la proposta scelta.'); return; }
+    startRoom(proposal.seat as CabinetSeat);
+  };
+  const decideProposal = async (proposal: CouncilProposalView, data: Pick<CouncilProposalDecideBody, 'decision' | 'actionText' | 'amountMld'>) => {
+    setProposalBusy(true); setProposalError(''); setProposalNotice('');
+    const base = { seat: proposal.seat, branchId: proposal.branchId, turn: proposal.anchor.turn, worldRevision: proposal.anchor.worldRevision, version: proposal.version };
+    try {
+      let result = await gameApi.decideCouncilProposal(gameId, proposal.id, { ...base, ...data });
+      if (data.decision === 'modify' && result.proposal.review?.disposition === 'unverified') {
+        result = await gameApi.decideCouncilProposal(gameId, proposal.id, { ...base, version: result.proposal.version, decision: 'approve' });
+      }
+      setProposalNotice(result.proposal.status === 'approved' ? 'Bozza approvata: puoi firmarla.' : 'Proposta aggiornata.');
+      setTesoroRefresh(token => token + 1);
+      loadOffice();
+      return true;
+    } catch {
+      setProposalError('La proposta è cambiata o il motore non la accetta: ricarica e rileggi i numeri.');
+      return false;
+    } finally { setProposalBusy(false); }
+  };
+  const signProposal = async (proposal: CouncilProposalView) => {
+    setProposalBusy(true); setProposalError(''); setProposalNotice('');
+    try {
+      await gameApi.signCouncilProposal(gameId, proposal.id, {
+        seat: proposal.seat, branchId: proposal.branchId, turn: proposal.anchor.turn,
+        worldRevision: proposal.anchor.worldRevision, version: proposal.version,
+        ...(office?.queueVersion !== undefined ? { queueVersion: office.queueVersion } : {}),
+        ...(proposal.review?.quote?.fingerprint ? { quoteFingerprint: proposal.review.quote.fingerprint } : {}),
+      });
+      setProposalNotice('Atto firmato e accodato. L’esito si legge nel Registro degli atti.');
+      await onRefreshPendingActions?.();
+      setTesoroRefresh(token => token + 1);
+      loadOffice();
+    } catch {
+      setProposalError('La firma non è registrata: preventivo o coda sono cambiati. Rileggi e riapprova.');
+    } finally { setProposalBusy(false); }
+  };
+  const registryProposal = selectedProposal ? <CouncilJournalProposal proposal={selectedProposal}
+    measure={office?.measure ?? null} busy={proposalBusy} error={proposalError}
+    onDecide={data => decideProposal(selectedProposal, data)} onSign={() => void signProposal(selectedProposal)} /> : null;
+  // Posizione e stato vengono dallo STESSO journal della scheda e del roster.
+  const journalPositions = Object.fromEntries(CABINET_SEATS.flatMap(seat => {
+    const entry = office?.proposals.find(p => p.seat === seat && isOpenProposal(p)) ?? (seat === 'tesoro' ? tesoroProposal : null);
+    const label = entry ? councilRosterStanceLabel(entry) : null;
+    return label ? [[seat, { status: 'support' as const, label }]] : [];
+  })) as Partial<Record<CabinetSeat, CouncilJournalPosition>>;
   const board = activeRoom && <CouncilRoomBoard room={activeRoom} busy={locked} canPrepare={!draft?.signatureAttempted && councilCanPrepare(activeRoom)}
-    journalPositions={journalPositions}
+    journalPositions={journalPositions} registryProposal={registryProposal}
     onConfirm={confirm} onExclude={label => {
       if (locked || operationRef.current) return;
       const next = appendCouncilMessage(excludeCouncilMeasure(activeRoom, label, crypto.randomUUID()), { id: crypto.randomUUID(), role: 'user', kind: 'speech', content: `Escludo dalla proposta la misura «${label}».` });
@@ -569,11 +628,11 @@ export function GovernmentOffice({ open, onClose, gameId, session,
 
   return <AccessibleDialog open={open} onClose={onClose} closeOnEscape={!sheetOpen} closeOnBackdrop={!sheetOpen}
     className={`suggestions-content government-office council-office ${activeRoom ? 'government-room-active' : 'government-home'}`} overlayClassName="government-office-overlay" ariaLabelledBy="government-office-title">
-    {activeRoom ? <CouncilRoomView key={activeRoom.id} room={activeRoom} evidenceIndex={evidenceIndex} opening={tesoroOpening} onFocusEvidence={(seat, card) => setFocusedEvidence({ seat, card })} nationalName={nationalName}
+    {activeRoom ? <CouncilRoomView key={activeRoom.id} room={activeRoom} evidenceIndex={evidenceIndex} onFocusEvidence={(seat, card) => setFocusedEvidence({ seat, card })} nationalName={nationalName}
       currentDate={currentDate} visualSnapshot={visualSnapshot} onFocusMap={onFocusMap} isMobile={isMobile} busy={locked} speaking={speaking} streamText={streamText} input={inputs[activeRoom.id] ?? ''}
       target={target} onInput={text => setInputs(previous => ({ ...previous, [activeRoom.id]: text }))} onTarget={setTarget} onSend={send}
       onInterrupt={() => { interrupt(); setNotice('Intervento interrotto. La Tavola conserva solo le risposte concluse.'); }} onConvene={convene}
-      onOpenIssue={openIssue} onBack={() => { interrupt(); setActiveId(null); }} onClose={onClose} onConclude={() => {
+      onOpenIssue={openIssue} proposalsTitle={proposalNotice || proposalError || undefined} onBack={() => { interrupt(); setActiveId(null); }} onClose={onClose} onConclude={() => {
         if (locked) return;
         const status = draft ? actStatus(draft, pendingActions, history) : null;
         if (draft?.signatureAttempted && status?.state === 'prepared') { setNotice('La firma non è confermata: riprova la stessa bozza oppure annulla esplicitamente la preparazione prima di chiudere la seduta.'); return; }
@@ -590,15 +649,12 @@ export function GovernmentOffice({ open, onClose, gameId, session,
         <div className="council-head"><h2 className="council-title" id="government-office-title">Governo</h2>
           <p className="council-sub">Il Consulente propone le prossime mosse. Scegli cosa discutere al Consiglio.</p></div>
       </div>
-      <CouncilProposalCard open={open} gameId={gameId} seat="tesoro" scopeKey={scopeKey}
-        refreshToken={tesoroRefresh} memory={tesoroMemoryRef.current}
-        onRefreshPendingActions={onRefreshPendingActions}
-        onProposalChange={setTesoroProposal} onContextChange={setTesoroContext} />
+      <CouncilProposalsList office={office} error={officeError} onRetry={loadOffice} onOpen={openProposal} />
       <section className="government-advisor" aria-label="Il Primo Consulente">
         <h3 className="government-advisor-heading">IL PRIMO CONSULENTE</h3>
         <AdvisorChat gameId={gameId} chartData={advisorChartData} scopeKey={scopeKey} onOpenIssue={openIssue} currentTurn={currentTurn ?? 0} visualSnapshot={visualSnapshot} onFocusMap={onFocusMap} />
       </section>
-      <OrderRegister orders={pendingActions} treasuryActs={tesoroContext?.treasuryActs} proposals={tesoroContext?.proposals}
+      <OrderRegister orders={pendingActions} treasuryActs={office?.treasuryActs ?? tesoroContext?.treasuryActs} proposals={office?.proposals ?? tesoroContext?.proposals}
         receipts={forceReceipts} nationalName={nationalName} date={currentDate} scopeKey={scopeKey} onWithdraw={withdrawOrder} />
       {Object.values(rooms).filter(candidate => candidate.scopeKey === scopeKey).map(candidate => <button type="button" key={candidate.id} className="council-room-resume" onClick={() => { setTarget('council'); setActiveId(candidate.id); }}>
         Riprendi seduta · {candidate.topic || seatSpeaker(candidate.initiatorMinister)} · {candidate.participants.length} ministri
@@ -611,12 +667,13 @@ export function GovernmentOffice({ open, onClose, gameId, session,
             const label = seatSpeaker(seat);
             // Il Tesoro mostra lo stato della proposta CORRENTE letto dal
             // server, non un'etichetta locale indipendente.
-            const proposalState = seat === 'tesoro' ? councilRosterStateLabel(tesoroProposal) : null;
+            const seatProposal = office?.proposals.find(p => p.seat === seat && isOpenProposal(p)) ?? (seat === 'tesoro' ? tesoroProposal : null);
+            const proposalState = seatProposal ? councilRosterStateLabel(seatProposal) : null;
             // P1 — la posizione del ministro viene dallo STESSO journal della
             // proposta: accanto allo stato, senza sostituirlo.
-            const proposalStance = seat === 'tesoro' ? councilRosterStanceLabel(tesoroProposal) : null;
+            const proposalStance = seatProposal ? councilRosterStanceLabel(seatProposal) : null;
             return <li key={seat}>
-              <button type="button" className="cabinet-pick government-roster-seat" data-seat={seat} data-state={state} data-proposal-status={seat === 'tesoro' ? tesoroProposal?.status ?? undefined : undefined} title={`Apri la seduta con il ${label}`} onClick={() => startRoom(seat)}>
+              <button type="button" className="cabinet-pick government-roster-seat" data-seat={seat} data-state={state} data-proposal-status={seat === 'tesoro' ? seatProposal?.status ?? undefined : undefined} title={`Apri la seduta con il ${label}`} onClick={() => startRoom(seat)}>
                 <span className="government-roster-name">{label}</span>
                 <span className={`government-roster-state council-state-${state}`}>{proposalState ?? (state === 'engaged' ? 'sul tavolo' : 'disponibile')}</span>
                 {proposalStance && <span className="government-roster-stance">{proposalStance}</span>}
