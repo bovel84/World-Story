@@ -249,11 +249,14 @@
 .simulation-reader-actions .btn-skip-destination {
   flex: 1 1 100%; order: 3; min-height: 44px; padding: 8px 14px;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  border: 1px solid #8b9cc0; border-radius: 10px; background: transparent; color: #eef2fb;
-  font: 700 13px/1.2 system-ui, sans-serif; cursor: pointer;
+  border: 1px solid var(--bronze); border-radius: var(--radius-control);
+  background: var(--surface); color: var(--ink);
+  font: 700 13px/1.2 var(--font-body); cursor: pointer;
 }
-.simulation-reader-actions .btn-skip-destination small { font: 500 11px/1.2 system-ui, sans-serif; color: #c7d1e4; }
-.simulation-reader-actions .btn-skip-destination:disabled { opacity: .55; cursor: default; }
+.simulation-reader-actions .btn-skip-destination small { font: 500 11px/1.2 var(--font-body); color: var(--ink-2); }
+.simulation-reader-actions .btn-skip-destination:hover:not(:disabled),
+.simulation-reader-actions .btn-skip-destination:disabled { background: var(--surface-2); }
+.simulation-reader-actions .btn-skip-destination:disabled { border-color: var(--border); cursor: default; }
 
 /* Liste a carte solo mobile: su desktop resta la tabella. */
 .forze-mobile-only { display: none; }

@@ -292,19 +292,17 @@ export function DeskContent({
             mandateDecisions={mandateDecisions}
             maintenanceObligations={maintenanceObligations}
             onAcknowledgeMandateDecision={onAcknowledgeMandateDecision}
-          />
+          >
+            <DiplomacyPanel
+              gameId={currentGame.id}
+              playerPolityId={playerPolityId}
+              selectedRegionId={selectedRegion || undefined}
+              regions={currentWorld?.regions ? Object.values(currentWorld.regions) as Region[] : []}
+              refreshKey={currentGame.currentTurn}
+            />
+          </NationDock>
         ) : (
           <EmptyState>Apri una partita per consultare il dossier nazionale.</EmptyState>
-        )}
-
-        {currentGame && (
-          <DiplomacyPanel
-            gameId={currentGame.id}
-            playerPolityId={playerPolityId}
-            selectedRegionId={selectedRegion || undefined}
-            regions={currentWorld?.regions ? Object.values(currentWorld.regions) as Region[] : []}
-            refreshKey={currentGame.currentTurn}
-          />
         )}
       </div>
     );

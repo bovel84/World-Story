@@ -393,8 +393,10 @@ html body .save-modal-cancel:hover { border-color: var(--ink-2); color: var(--in
 
 /* Tab: pill su salvia pallido, attiva verde pieno. */
 html body .nation-dock-tabs {
-  background: transparent;
+  background: var(--bg);
   border-bottom: 1px solid var(--border);
+  margin: 0;
+  padding-inline: 12px;
 }
 html body .nation-dock-tab {
   border: 1px solid var(--border);

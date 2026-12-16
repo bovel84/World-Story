@@ -46,7 +46,7 @@ import { publicCapacitySources } from './nationalOperatingPicture';
 // Ri-esportati per i consumatori storici (`DeskContent`, `nationDossier`).
 export type { HistoryPoint, NationAccount, NationDockProps, NationResources, Tone } from './NationDock/types';
 
-export const NationDock: React.FC<NationDockProps> = (props) => {
+export const NationDock: React.FC<React.PropsWithChildren<NationDockProps>> = (props) => {
   // D-1 — la sala operativa è uscita dal dossier: la creazione di reparti e le
   // azioni di reparto vivono ora in `ForcesPanel`. Qui non serve più nessuno
   // stato «in corso»: il dossier non esegue azioni.
@@ -917,6 +917,7 @@ export const NationDock: React.FC<NationDockProps> = (props) => {
             </DeepDive>
           </>
         )}
+        {props.children}
       </div>
     </div>
   );
