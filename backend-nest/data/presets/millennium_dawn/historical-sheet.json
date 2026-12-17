@@ -1,0 +1,4021 @@
+{
+  "schemaVersion": 1,
+  "scenario": "millennium_dawn",
+  "asOf": "2000-01-01",
+  "provenance": "Sintesi di fatti storici largamente documentati al 1º gennaio 2000. Valori arrotondati: sono ordini di grandezza, non misure puntuali. Nessun dato qui è ricavato dal motore.",
+  "countries": {
+    "ITA": {
+      "name": "Italia",
+      "population": "circa 57 milioni",
+      "gdp": "PIL nominale intorno a 1.100–1.250 miliardi di dollari; reddito pro capite circa 20.000 dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 109% del PIL",
+      "growthPct": "crescita del PIL reale nel 2000 intorno al +3,5–4%",
+      "currency": "lira italiana in circolazione; euro introdotto nel 1999 per i mercati e in contanti dal 2002",
+      "memberships": "membro fondatore della CEE/UE, della NATO, dell'ONU, dell'OCSE e del G7",
+      "institutions": "Repubblica parlamentare; Presidente della Repubblica Carlo Azeglio Ciampi; governo in carica di centro-sinistra (D'Alema II fino ad aprile 2000, poi Amato II)",
+      "health": "Servizio sanitario nazionale istituito con la legge 833 del 1978, universalistico e a finanziamento fiscale; regioni competenti sull'organizzazione",
+      "education": "scuola pubblica con obbligo scolastico fino a 15 anni (riforma del 1999), esame di maturità quinquennale; università statali a numero aperto salvo facoltà programmate",
+      "military": {
+        "conscription": "servizio militare obbligatorio di leva, 10 mesi; legge 331 del 2000 avvia la sospensione della leva e la professionalizzazione, applicata dal 2005",
+        "strength": "circa 250.000 uomini in armi complessivi, con Esercito, Marina, Aeronautica e Arma dei Carabinieri",
+        "nuclear": "nessun armamento nucleare proprio; basi NATO sul territorio (Aviano, Sigonella, Ghedi)",
+        "airbases": [
+          "Pratica di Mare",
+          "Sigonella",
+          "Gioia del Colle",
+          "Ghedi",
+          "Istrana",
+          "Cervia",
+          "Decimomannu",
+          "Aviano (USAF)"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno all'1,8–2% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 6.400 km di autostrade, con la A1 Milano–Napoli, la A4 Torino–Trieste e la A14 Bologna–Taranto come assi portanti; rete gestita da concessionarie under concessione pubblica",
+        "railways": "circa 16.000 km di rete ferroviaria delle Ferrovie dello Stato, con l'Alta velocità ancora in progetto tra Roma e Napoli",
+        "seaPorts": [
+          "Genova",
+          "Trieste",
+          "Livorno",
+          "Napoli",
+          "Gioia Tauro",
+          "Taranto",
+          "Venezia",
+          "Ravenna",
+          "La Spezia",
+          "Civitavecchia"
+        ],
+        "airports": [
+          "Roma Fiumicino",
+          "Milano Malpensa",
+          "Milano Linate",
+          "Venezia Tessera",
+          "Napoli Capodichino",
+          "Bologna Borgo Panigale",
+          "Palermo Punta Raisi",
+          "Catania Fontanarossa"
+        ],
+        "energy": "dipendenza da importazioni di petrolio e gas; nucleare civile chiuso dopo il referendum del 1987",
+        "digital": "telefonia mobile diffusa (GSM dal 1995), internet su doppino; banda larga ancora sperimentale"
+      },
+      "knownBottlenecks": [
+        "divario infrastrutturale Nord–Sud su ferrovia e strade secondarie",
+        "congestione dei nodi urbani di Milano, Roma e Napoli",
+        "porti con collegamenti ferroviari incompleti verso l'entroterra",
+        "rete autostradale satura sui tratti padani"
+      ],
+      "sources": [
+        "ISTAT, contabilità nazionale e popolazione residente al 1º gennaio 2000",
+        "Banca d'Italia, debito delle amministrazioni pubbliche 2000",
+        "Ministero delle Infrastrutture e dei Trasporti, annuari AISCAT e FS 2000",
+        "legge 23 dicembre 1978 n. 833 (SSN); legge 31 dicembre 2000 n. 331 (sospensione della leva)"
+      ]
+    },
+    "DEU": {
+      "name": "Germania",
+      "population": "circa 82 milioni",
+      "gdp": "PIL nominale intorno a 1.900–2.000 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 59–60% del PIL",
+      "growthPct": "crescita del PIL reale nel 2000 intorno al +3%",
+      "currency": "marco tedesco in circolazione; euro introdotto nel 1999 e in contanti dal 2002",
+      "memberships": "membro fondatore della CEE/UE, della NATO, dell'ONU, dell'OCSE e del G7",
+      "institutions": "Repubblica federale parlamentare; Cancelliere Gerhard Schröder dal 1998; capitale a Berlino dal 1999",
+      "health": "assicurazione sanitaria sociale obbligatoria (Gesetzliche Krankenversicherung) con casse malattia e medici convenzionati",
+      "education": "istruzione federale per Land, con Gymnasium, Realschule e Hauptschule; università statali a bassa retta",
+      "military": {
+        "conscription": "servizio militare obbligatorio (Wehrpflicht) di 10 mesi nel 2000, ridotto a 9 mesi dal 2001",
+        "strength": "circa 320.000 uomini in armi della Bundeswehr, in corso di riduzione dopo la fine della Guerra fredda",
+        "nuclear": "nessun armamento nucleare proprio; condivisione nucleare NATO con basi americane (Büchel)",
+        "airbases": [
+          "Ramstein (USAF)",
+          "Spangdahlem (USAF)",
+          "Büchel",
+          "Laage",
+          "Rostock",
+          "Jever",
+          "Neuburg",
+          "Nörvenich"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno all'1,5% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 11.500 km di Autobahn, rete federale in larga parte priva di pedaggio per le auto",
+        "railways": "circa 36.000–38.000 km di rete ferroviaria, Deutsche Bahn nata nel 1994 dalla fusione delle due reti",
+        "seaPorts": [
+          "Amburgo",
+          "Bremerhaven",
+          "Brema",
+          "Wilhelmshaven",
+          "Rostock",
+          "Lubecca",
+          "Kiel"
+        ],
+        "airports": [
+          "Francoforte",
+          "Monaco di Baviera",
+          "Düsseldorf",
+          "Berlino Tegel",
+          "Berlino Schönefeld",
+          "Amburgo",
+          "Stoccarda",
+          "Colonia/Bonn"
+        ],
+        "energy": "carbone e lignite ancora rilevanti, gas importato dalla Russia, uscita dal nucleare decisa nel 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino; DSL in espansione dal 1999"
+      },
+      "knownBottlenecks": [
+        "divario economico Est–Ovest dopo la riunificazione",
+        "rinnovo della rete ferroviaria dell'Est",
+        "congestione dei nodi autostradali della Ruhr",
+        "accesso ai porti del Mare del Nord per il traffico dell'Est"
+      ],
+      "sources": [
+        "Statistisches Bundesamt, Bevölkerung und Volkswirtschaftliche Gesamtrechnungen 2000",
+        "Bundesministerium der Finanzen, Schuldenstand 2000",
+        "Bundesministerium für Verkehr, Verkehr in Zahlen 2000",
+        "Sozialgesetzbuch V (assicurazione sanitaria sociale); Wehrpflichtgesetz"
+      ]
+    },
+    "USA": {
+      "name": "Stati Uniti",
+      "population": "circa 282 milioni",
+      "gdp": "PIL nominale intorno a 9.800–10.300 miliardi di dollari",
+      "publicDebtPctGdp": "debito federale intorno al 55–58% del PIL",
+      "growthPct": "crescita del PIL reale nel 2000 intorno al +4%",
+      "currency": "dollaro USA",
+      "memberships": "membro NATO, ONU, OCSE, G7, NAFTA; repubblica presidenziale federale, Presidente Bill Clinton fino a gennaio 2001",
+      "institutions": "membro NATO, ONU, OCSE, G7, NAFTA; repubblica presidenziale federale, Presidente Bill Clinton fino a gennaio 2001",
+      "health": "assicurazione privata con Medicare (1965) e Medicaid per anziani e indigenti",
+      "education": "scuola pubblica locale con obbligo per stato; università a retta elevata",
+      "military": {
+        "conscription": "forze volontarie dal 1973, nessuna leva obbligatoria",
+        "strength": "circa 1,4 milioni di uomini in armi, prima potenza militare mondiale",
+        "nuclear": "arsenale nucleare secondo trattato, circa 7.000 testate operative",
+        "airbases": [
+          "Nellis, Edwards, Andrews, Langley, Eglin"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 3% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 75.000 km di Interstate Highway, rete statale e contea molto estesa",
+        "railways": "circa 200.000 km di ferrovie merci private (Class I) e reti pendolari",
+        "seaPorts": [
+          "Los Angeles/Long Beach",
+          "New York–New Jersey",
+          "Savannah",
+          "Houston",
+          "Norfolk",
+          "Seattle–Tacoma"
+        ],
+        "airports": [
+          "Atlanta Hartsfield",
+          "Chicago O'Hare",
+          "Los Angeles",
+          "New York JFK",
+          "Dallas–Fort Worth"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "congestione delle metropoli costiere",
+        "manutenzione di ponti e rete idrica"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "RUS": {
+      "name": "Federazione Russa",
+      "population": "circa 146 milioni",
+      "gdp": "PIL nominale intorno a 250–300 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico estero contenuto, intorno al 50–60% del PIL",
+      "growthPct": "crescita del 2000 intorno al +10% dopo la crisi del 1998",
+      "currency": "rublo",
+      "memberships": "membro ONU, OSCE, Consiglio d'Europa; federazione presidenziale, Presidente Vladimir Putin dal marzo 2000; seconda guerra cecena in corso",
+      "institutions": "membro ONU, OSCE, Consiglio d'Europa; federazione presidenziale, Presidente Vladimir Putin dal marzo 2000; seconda guerra cecena in corso",
+      "health": "sistema sanitario pubblico in difficoltà di finanziamento, eredità sovietica",
+      "education": "scuola pubblica con obbligo di 9 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 24 mesi (ridotta a 12 dal 2008)",
+        "strength": "circa 1 milione di uomini in armi, forze nucleari strategiche rilevanti",
+        "nuclear": "arsenale nucleare ereditato dall'URSS",
+        "airbases": [
+          "Kubinka, Lipetsk, Engels, Mozdok"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 4–5% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "rete autostradale federale limitata rispetto al territorio; molte strade regionali non asfaltate",
+        "railways": "circa 86.000 km di ferrovie delle RZD, scartamento largo 1.520 mm",
+        "seaPorts": [
+          "San Pietroburgo",
+          "Novorossijsk",
+          "Vladivostok",
+          "Murmansk",
+          "Kaliningrad"
+        ],
+        "airports": [
+          "Mosca Šeremet'evo",
+          "Mosca Domodedovo",
+          "San Pietroburgo Pulkovo",
+          "Novosibirsk"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "divario tra metropoli e province",
+        "infrastrutture civili degli anni Settanta"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "CHN": {
+      "name": "Repubblica Popolare Cinese",
+      "population": "circa 1,26 miliardi",
+      "gdp": "PIL nominale intorno a 1.200 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico ufficiale contenuto; credito bancario in crescita",
+      "growthPct": "crescita del 2000 intorno al +8,5%",
+      "currency": "renminbi",
+      "memberships": "membro ONU e APEC, non ancora OMC (ingresso nel 2001); partito unico, Presidente Jiang Zemin",
+      "institutions": "membro ONU e APEC, non ancora OMC (ingresso nel 2001); partito unico, Presidente Jiang Zemin",
+      "health": "assicurazione sanitaria urbana e rurale in riforma dopo il sistema delle comuni",
+      "education": "obbligo scolastico di 9 anni; espansione delle università",
+      "military": {
+        "conscription": "leva selettiva di 24 mesi, in pratica ridotta dal surplus di volontari",
+        "strength": "circa 2,5 milioni di uomini in armi, il maggiore organico mondiale",
+        "nuclear": "arsenale nucleare dichiarato limitato, dottrina di non primo uso",
+        "airbases": [
+          "Cangzhou, Suixi, Dingxin, Qiqihar"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 2% del PIL dichiarato"
+      },
+      "infrastructure": {
+        "motorways": "circa 16.000 km di autostrade in rapida espansione, da base quasi nulla dieci anni prima",
+        "railways": "circa 68.000 km di ferrovie statali, in elettrificazione",
+        "seaPorts": [
+          "Shanghai",
+          "Shenzhen",
+          "Ningbo",
+          "Guangzhou",
+          "Qingdao",
+          "Tianjin"
+        ],
+        "airports": [
+          "Pechino Capitale",
+          "Shanghai Pudong",
+          "Guangzhou Baiyun",
+          "Hong Kong Chek Lap Kok"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "divario urbano-rurale, migrazioni interne, povertà nelle province occidentali"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "FRA": {
+      "name": "Francia",
+      "population": "circa 59 milioni",
+      "gdp": "PIL nominale intorno a 1.300–1.400 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 57–60% del PIL",
+      "growthPct": "crescita del 2000 intorno al +3,5–4%",
+      "currency": "franco francese in circolazione; euro introdotto nel 1999, in contanti dal 2002",
+      "memberships": "membro fondatore UE e NATO, ONU con seggio permanente, G7; repubblica semipresidenziale, Presidente Jacques Chirac",
+      "institutions": "membro fondatore UE e NATO, ONU con seggio permanente, G7; repubblica semipresidenziale, Presidente Jacques Chirac",
+      "health": "assicurazione sanitaria pubblica con rimborso e medici convenzionati",
+      "education": "scuola pubblica con obbligo fino a 16 anni; università a retta bassa",
+      "military": {
+        "conscription": "leva sospesa dal 1997, esercito professionale",
+        "strength": "circa 300.000 uomini in armi",
+        "nuclear": "arsenale nucleare con force de frappe (sommergibili e aviazione)",
+        "airbases": [
+          "Istres, Orange, Nancy, Saint-Dizier"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 2,5% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 10.000 km di autostrade a pedaggio, rete nazionale e dipartimentale densa",
+        "railways": "circa 32.000 km di ferrovie SNCF con TGV dal 1981 e rete regionale",
+        "seaPorts": [
+          "Le Havre",
+          "Marsiglia",
+          "Dunkerque",
+          "Nantes–Saint-Nazaire",
+          "Bordeaux"
+        ],
+        "airports": [
+          "Parigi Charles de Gaulle",
+          "Parigi Orly",
+          "Nizza",
+          "Lione Saint-Exupéry"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "disoccupazione elevata nelle periferie urbane",
+        "manutenzione della rete secondaria"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "GBR": {
+      "name": "Regno Unito",
+      "population": "circa 59 milioni",
+      "gdp": "PIL nominale intorno a 1.500–1.650 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 37–40% del PIL",
+      "growthPct": "crescita del 2000 intorno al +3,5–4%",
+      "currency": "sterlina",
+      "memberships": "membro UE e NATO, ONU con seggio permanente, G7, non nell'euro; monarchia parlamentare, Primo Ministro Tony Blair",
+      "institutions": "membro UE e NATO, ONU con seggio permanente, G7, non nell'euro; monarchia parlamentare, Primo Ministro Tony Blair",
+      "health": "National Health Service dal 1948, finanziato dalla fiscalità generale",
+      "education": "scuola pubblica con obbligo fino a 16 anni; università a retta",
+      "military": {
+        "conscription": "esercito volontario, nessuna leva dal 1960",
+        "strength": "circa 210.000 uomini in armi",
+        "nuclear": "arsenale nucleare con sottomarini Vanguard (Trident II)",
+        "airbases": [
+          "Coningsby, Lossiemouth, Marham, Brize No"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 2,5% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 3.700 km di motorway, rete A molto estesa",
+        "railways": "circa 16.000 km di ferrovie privatizzate tra 1994 e 1997, con problemi di manutenzione",
+        "seaPorts": [
+          "Felixstowe",
+          "Southampton",
+          "Londra",
+          "Liverpool",
+          "Immingham"
+        ],
+        "airports": [
+          "Londra Heathrow",
+          "Londra Gatwick",
+          "Manchester",
+          "Edimburgo"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "sottinvestimento ferroviario e sanitario",
+        "diseguaglianze regionali"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "JPN": {
+      "name": "Giappone",
+      "population": "circa 127 milioni",
+      "gdp": "PIL nominale intorno a 4.700–4.900 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 135–145% del PIL",
+      "growthPct": "crescita del 2000 intorno al +2,5–3%",
+      "currency": "yen",
+      "memberships": "membro ONU, OCSE, G7, APEC; monarchia costituzionale, Primo Ministro Yoshirō Mori",
+      "institutions": "membro ONU, OCSE, G7, APEC; monarchia costituzionale, Primo Ministro Yoshirō Mori",
+      "health": "assicurazione sanitaria universale a casse pubbliche dal 1961",
+      "education": "scuola con obbligo fino a 15 anni; università selettive",
+      "military": {
+        "conscription": "nessuna leva: Forze di autodifesa volontarie",
+        "strength": "circa 240.000 uomini nelle JSDF",
+        "nuclear": "nessun arsenale nucleare; dipendenza dalla garanzia americana e articolo 9",
+        "airbases": [
+          "Hyakuri, Komatsu, Misawa (USAF), Kadena "
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno all'1% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 7.000 km di autostrade a pedaggio gestite da enti pubblici",
+        "railways": "circa 27.000 km di ferrovie, Shinkansen dal 1964, rete pendolare capillare",
+        "seaPorts": [
+          "Tokyo",
+          "Yokohama",
+          "Nagoya",
+          "Osaka",
+          "Kobe"
+        ],
+        "airports": [
+          "Tokyo Narita",
+          "Tokyo Haneda",
+          "Osaka Kansai",
+          "Nagoya (Centrair in costruzione)"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "deflazione e debito",
+        "spopolamento rurale",
+        "dipendenza energetica"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "IND": {
+      "name": "India",
+      "population": "circa 1,05 miliardi",
+      "gdp": "PIL nominale intorno a 450–480 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 70–80% del PIL",
+      "growthPct": "crescita del 2000 intorno al +4–5%",
+      "currency": "rupia",
+      "memberships": "membro ONU, Commonwealth, SAARC; repubblica federale parlamentare, Primo Ministro Atal Bihari Vajpayee; tensioni con il Pakistan dopo Kargil (1999)",
+      "institutions": "membro ONU, Commonwealth, SAARC; repubblica federale parlamentare, Primo Ministro Atal Bihari Vajpayee; tensioni con il Pakistan dopo Kargil (1999)",
+      "health": "sistema pubblico con forte ruolo privato; maldistribuzione tra città e campagne",
+      "education": "scuola pubblica con obbligo fino a 14 anni, alfabetizzazione in crescita",
+      "military": {
+        "conscription": "esercito volontario, nessuna leva",
+        "strength": "circa 1,1 milione di uomini in armi",
+        "nuclear": "arsenale nucleare dichiarato dal 1998 (Pokhran II)",
+        "airbases": [
+          "Gwalior, Ambala, Pune, Tezpur"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 2,5–3% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 3,3 milioni di km di strade, in gran parte non asfaltate; autostrade ancora poche",
+        "railways": "circa 63.000 km di ferrovie Indian Railways, una delle reti più estese al mondo",
+        "seaPorts": [
+          "Mumbai",
+          "Chennai",
+          "Kolkata",
+          "Kandla",
+          "Jawaharlal Nehru (Nhava Sheva)"
+        ],
+        "airports": [
+          "Delhi",
+          "Mumbai",
+          "Chennai",
+          "Kolkata"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "povertà rurale, infrastrutture elettriche e idriche incomplete"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "BRA": {
+      "name": "Brasile",
+      "population": "circa 174 milioni",
+      "gdp": "PIL nominale intorno a 600–650 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 45–50% del PIL",
+      "growthPct": "crescita del 2000 intorno al +4–4,5%",
+      "currency": "real",
+      "memberships": "membro ONU, Mercosur, OAS; repubblica federale presidenziale, Presidente Fernando Henrique Cardoso",
+      "institutions": "membro ONU, Mercosur, OAS; repubblica federale presidenziale, Presidente Fernando Henrique Cardoso",
+      "health": "Sistema Único de Saúde (SUS) dal 1988, universalistico e sottofinanziato",
+      "education": "scuola pubblica con obbligo di 8 anni; diseguaglianze forti",
+      "military": {
+        "conscription": "leva obbligatoria di 12 mesi",
+        "strength": "circa 300.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare; programma nucleare civile",
+        "airbases": [
+          "Anápolis, Santa Cruz, Canoas, Belém"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 2% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "rete stradale estesa ma con tratti non asfaltati; autostrade concentrate nel Sud-Est",
+        "railways": "circa 29.000 km di ferrovie merci, prevalentemente private dopo le concessioni",
+        "seaPorts": [
+          "Santos",
+          "Rio de Janeiro",
+          "Paranaguá",
+          "Itaqui",
+          "Suape"
+        ],
+        "airports": [
+          "San Paolo Guarulhos",
+          "Rio de Janeiro Galeão",
+          "Brasilia",
+          "Confins"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "concentrazione fondiaria, violenza urbana, infrastrutture dell'Amazzonia"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "CAN": {
+      "name": "Canada",
+      "population": "circa 30,7 milioni",
+      "gdp": "PIL nominale intorno a 700–740 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno all'80% del PIL",
+      "growthPct": "crescita del 2000 intorno al +5%",
+      "currency": "dollaro canadese",
+      "memberships": "membro NATO, ONU, G7, NAFTA, Commonwealth; monarchia federale parlamentare, Primo Ministro Jean Chrétien",
+      "institutions": "membro NATO, ONU, G7, NAFTA, Commonwealth; monarchia federale parlamentare, Primo Ministro Jean Chrétien",
+      "health": "assistenza sanitaria universale pubblica (Medicare) dal 1960–70",
+      "education": "scuola pubblica provinciale con obbligo fino a 16 anni; università a retta contenuta",
+      "military": {
+        "conscription": "esercito volontario, nessuna leva",
+        "strength": "circa 60.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare; membro NORAD",
+        "airbases": [
+          "Bagotville, Cold Lake, Trenton, Comox"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno all'1,2% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "Trans-Canada Highway e rete provinciale estesa, con pochi tratti autostradali a pedaggio",
+        "railways": "circa 48.000 km di ferrovie merci (CN e CP) e reti pendolari",
+        "seaPorts": [
+          "Vancouver",
+          "Montréal",
+          "Halifax",
+          "Québec",
+          "Prince Rupert"
+        ],
+        "airports": [
+          "Toronto Pearson",
+          "Vancouver",
+          "Montréal Trudeau",
+          "Calgary"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "clima e distanze: manutenzione delle reti nel Nord",
+        "dipendenza dagli USA"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "ESP": {
+      "name": "Spagna",
+      "population": "circa 40 milioni",
+      "gdp": "PIL nominale intorno a 580–620 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 59–62% del PIL",
+      "growthPct": "crescita del 2000 intorno al +5%",
+      "currency": "peseta in circolazione; euro introdotto nel 1999 e in contanti dal 2002",
+      "memberships": "membro UE e NATO, ONU; monarchia parlamentare, Presidente del Governo José María Aznar",
+      "institutions": "membro UE e NATO, ONU; monarchia parlamentare, Presidente del Governo José María Aznar",
+      "health": "Sistema Nacional de Salud dal 1986, universalistico e decentrato alle comunità autonome",
+      "education": "scuola pubblica con obbligo fino a 16 anni; università statali",
+      "military": {
+        "conscription": "leva sospesa nel 2001, esercito professionale in costruzione",
+        "strength": "circa 150.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare; membro NATO dal 1982",
+        "airbases": [
+          "Morón, Torrejón (USAF), Zaragoza, Albace"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno all'1,2% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 9.000 km di autovías e autopistas, in forte espansione negli anni Novanta",
+        "railways": "circa 12.000 km di ferrovie RENFE, con AVE Madrid–Siviglia dal 1992",
+        "seaPorts": [
+          "Valencia",
+          "Algeciras",
+          "Barcelona",
+          "Bilbao",
+          "Las Palmas"
+        ],
+        "airports": [
+          "Madrid Barajas",
+          "Barcelona El Prat",
+          "Palma di Maiorca",
+          "Malaga"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "disoccupazione elevata",
+        "divari tra regioni e manutenzione delle reti locali"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "POL": {
+      "name": "Polonia",
+      "population": "circa 38,6 milioni",
+      "gdp": "PIL nominale intorno a 170–190 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 37–40% del PIL",
+      "growthPct": "crescita del 2000 intorno al +4%",
+      "currency": "złoty",
+      "memberships": "membro NATO dal 1999, ONU, in negoziato per l'UE (ingresso 2004); repubblica parlamentare, Presidente Aleksander Kwaśniewski",
+      "institutions": "membro NATO dal 1999, ONU, in negoziato per l'UE (ingresso 2004); repubblica parlamentare, Presidente Aleksander Kwaśniewski",
+      "health": "sistema pubblico in riforma dopo il 1989, con assicurazione sanitaria dal 1999",
+      "education": "scuola pubblica con obbligo fino a 15 anni; espansione delle università",
+      "military": {
+        "conscription": "leva obbligatoria di 12 mesi",
+        "strength": "circa 210.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare; adesione NATO con modernizzazione in corso",
+        "airbases": [
+          "Poznań, Łask, Mińsk Mazowiecki, Świdwin"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 2% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "rete stradale in ammodernamento, autostrade ancora poche (A1, A2, A4)",
+        "railways": "circa 23.000 km di ferrovie PKP, in ristrutturazione dopo il 1989",
+        "seaPorts": [
+          "Gdańsk",
+          "Gdynia",
+          "Szczecin",
+          "Świnoujście"
+        ],
+        "airports": [
+          "Varsavia Okęcie",
+          "Cracovia Balice",
+          "Katowice Pyrzowice",
+          "Danzica"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "arretratezza delle campagne orientali",
+        "rete ferroviaria da rinnovare"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "TUR": {
+      "name": "Turchia",
+      "population": "circa 64 milioni",
+      "gdp": "PIL nominale intorno a 200–270 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 50–60% del PIL",
+      "growthPct": "crescita del 2000 intorno al +6–7% dopo la crisi del 1999",
+      "currency": "lira turca",
+      "memberships": "membro NATO dal 1952, ONU, candidato UE; repubblica parlamentare, Presidente Süleyman Demirel",
+      "institutions": "membro NATO dal 1952, ONU, candidato UE; repubblica parlamentare, Presidente Süleyman Demirel",
+      "health": "sistema sanitario pubblico in riforma, assicurazione sociale e ospedali statali",
+      "education": "scuola pubblica con obbligo di 8 anni dal 1997; università statali e private",
+      "military": {
+        "conscription": "leva obbligatoria di 18 mesi",
+        "strength": "circa 600.000 uomini in armi, secondo organico NATO",
+        "nuclear": "nessun arsenale nucleare; condivisione nucleare NATO a Incirlik",
+        "airbases": [
+          "Incirlik (USAF), Akıncı, Diyarbakır, Mer"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 4–5% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "rete stradale in espansione, autostrade intorno ai grandi centri",
+        "railways": "circa 8.600 km di ferrovie TCDD, in gran parte a binario singolo",
+        "seaPorts": [
+          "Istanbul",
+          "Izmir",
+          "Mersin",
+          "Samsun",
+          "Iskenderun"
+        ],
+        "airports": [
+          "Istanbul Atatürk",
+          "Ankara Esenboğa",
+          "Izmir Adnan Menderes",
+          "Antalya"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "divario Est-Ovest",
+        "inflazione elevata",
+        "rete idrica e sismica"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "SWE": {
+      "name": "Svezia",
+      "population": "circa 8,9 milioni",
+      "gdp": "PIL nominale intorno a 240–260 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 55–60% del PIL",
+      "growthPct": "crescita del 2000 intorno al +4%",
+      "currency": "corona svedese",
+      "memberships": "membro UE dal 1995, non nell'euro, non nella NATO; monarchia parlamentare, Primo Ministro Göran Persson",
+      "institutions": "membro UE dal 1995, non nell'euro, non nella NATO; monarchia parlamentare, Primo Ministro Göran Persson",
+      "health": "sanità pubblica gestita dalle contee, finanziata dalle imposte",
+      "education": "scuola pubblica con obbligo di 9 anni; università statali gratuite",
+      "military": {
+        "conscription": "leva obbligatoria di 7,5–15 mesi",
+        "strength": "circa 65.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare, programma civile chiuso",
+        "airbases": [
+          "Uppsala",
+          "Ronneby",
+          "Luleå",
+          "Såtenäs"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 2% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 1.500 km di autostrade, rete nazionale estesa",
+        "railways": "circa 11.000 km di ferrovie statali e regionali",
+        "seaPorts": [
+          "Göteborg",
+          "Malmö",
+          "Stoccolma",
+          "Trelleborg"
+        ],
+        "airports": [
+          "Stoccolma Arlanda",
+          "Göteborg Landvetter",
+          "Malmö Sturup"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "difesa del modello sociale con bilancio in avanzo",
+        "manutenzione delle reti ferroviarie regionali",
+        "spopolamento delle aree interne del Nord"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "NOR": {
+      "name": "Norvegia",
+      "population": "circa 4,5 milioni",
+      "gdp": "PIL nominale intorno a 170–180 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico contenuto, intorno al 30% del PIL",
+      "growthPct": "crescita del 2000 intorno al +2,5%",
+      "currency": "corona norvegese",
+      "memberships": "membro NATO e SEE, non nell'UE; monarchia parlamentare, Primo Ministro Jens Stoltenberg",
+      "institutions": "membro NATO e SEE, non nell'UE; monarchia parlamentare, Primo Ministro Jens Stoltenberg",
+      "health": "sanità pubblica regionale, finanziata dalla fiscalità e dal fondo petrolifero",
+      "education": "scuola pubblica con obbligo di 10 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 12 mesi",
+        "strength": "circa 27.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Bodø",
+          "Ørland",
+          "Evenes",
+          "Rygge"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 2% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "poche autostrade, rete stradale lunga e costiera",
+        "railways": "circa 4.000 km di ferrovie, in parte non elettrificate",
+        "seaPorts": [
+          "Oslo",
+          "Bergen",
+          "Stavanger",
+          "Narvik"
+        ],
+        "airports": [
+          "Oslo Gardermoen",
+          "Bergen Flesland",
+          "Stavanger Sola"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "costi elevati delle infrastrutture costiere",
+        "dipendenza dal petrolio e dal gas",
+        "trasporti nel Nord a bassa densità"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "DNK": {
+      "name": "Danimarca",
+      "population": "circa 5,3 milioni",
+      "gdp": "PIL nominale intorno a 160–170 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 50% del PIL",
+      "growthPct": "crescita del 2000 intorno al +3%",
+      "currency": "corona danese, agganciata all'euro",
+      "memberships": "membro UE e NATO, opt-out sull'euro; monarchia parlamentare, Primo Ministro Poul Nyrup Rasmussen",
+      "institutions": "membro UE e NATO, opt-out sull'euro; monarchia parlamentare, Primo Ministro Poul Nyrup Rasmussen",
+      "health": "sanità pubblica regionale, finanziata dalle imposte",
+      "education": "scuola pubblica con obbligo di 9 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 4–12 mesi",
+        "strength": "circa 25.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Karup",
+          "Skrydstrup",
+          "Aalborg"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno all'1,5% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 900 km di autostrade, rete nazionale densa",
+        "railways": "circa 2.800 km di ferrovie statali",
+        "seaPorts": [
+          "Copenaghen",
+          "Aarhus",
+          "Esbjerg",
+          "Aalborg"
+        ],
+        "airports": [
+          "Copenaghen Kastrup",
+          "Billund",
+          "Aalborg"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "ponte sull'Øresund aperto nel 2000",
+        "manutenzione della rete ferroviaria",
+        "dipendenza dal commercio estero"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "FIN": {
+      "name": "Finlandia",
+      "population": "circa 5,2 milioni",
+      "gdp": "PIL nominale intorno a 120–130 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 45% del PIL",
+      "growthPct": "crescita del 2000 intorno al +5%",
+      "currency": "marco finlandese fino al 2002, euro dal 1999",
+      "memberships": "membro UE dal 1995 e dell'euro, non nella NATO; repubblica semipresidenziale, Presidente Tarja Halonen",
+      "institutions": "membro UE dal 1995 e dell'euro, non nella NATO; repubblica semipresidenziale, Presidente Tarja Halonen",
+      "health": "sanità pubblica municipale, finanziata dalle imposte",
+      "education": "scuola pubblica con obbligo di 9 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 6–12 mesi",
+        "strength": "circa 32.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Rissala",
+          "Rovaniemi",
+          "Tampere",
+          "Kauhava"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno all'1,5% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "poche autostrade, rete stradale estesa e sparsa",
+        "railways": "circa 5.800 km di ferrovie, scartamento largo",
+        "seaPorts": [
+          "Helsinki",
+          "Kotka",
+          "Turku",
+          "Oulu"
+        ],
+        "airports": [
+          "Helsinki Vantaa",
+          "Tampere",
+          "Turku"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "distanze e clima: costi delle reti nel Nord",
+        "transizione dopo la crisi dei primi anni Novanta",
+        "dipendenza dalle esportazioni tecnologiche"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "NLD": {
+      "name": "Paesi Bassi",
+      "population": "circa 15,9 milioni",
+      "gdp": "PIL nominale intorno a 380–400 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 55% del PIL",
+      "growthPct": "crescita del 2000 intorno al +3,5%",
+      "currency": "fiorino fino al 2002, euro dal 1999",
+      "memberships": "membro fondatore UE e NATO, euro; monarchia parlamentare, Primo Ministro Wim Kok",
+      "institutions": "membro fondatore UE e NATO, euro; monarchia parlamentare, Primo Ministro Wim Kok",
+      "health": "assicurazione sanitaria con ruolo pubblico e casse private",
+      "education": "scuola pubblica con obbligo fino a 16 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria sospesa nel 1996, esercito professionale",
+        "strength": "circa 50.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare; condivisione nucleare NATO a Volkel",
+        "airbases": [
+          "Volkel",
+          "Leeuwarden",
+          "Gilze-Rijen",
+          "Eindhoven"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno all'1,6% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 2.300 km di autostrade su un territorio denso",
+        "railways": "circa 2.800 km di ferrovie, rete molto usata",
+        "seaPorts": [
+          "Rotterdam",
+          "Amsterdam",
+          "Vlissingen"
+        ],
+        "airports": [
+          "Amsterdam Schiphol",
+          "Rotterdam",
+          "Eindhoven"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "congestione attorno a Randstad e Rotterdam",
+        "pressione urbanistica e gestione delle acque",
+        "manutenzione delle infrastrutture fluviali"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "BEL": {
+      "name": "Belgio",
+      "population": "circa 10,2 milioni",
+      "gdp": "PIL nominale intorno a 230–240 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 110% del PIL",
+      "growthPct": "crescita del 2000 intorno al +3,7%",
+      "currency": "franco belga fino al 2002, euro dal 1999",
+      "memberships": "membro fondatore UE e NATO, euro; monarchia federale, Primo Ministro Guy Verhofstadt",
+      "institutions": "membro fondatore UE e NATO, euro; monarchia federale, Primo Ministro Guy Verhofstadt",
+      "health": "assicurazione sanitaria obbligatoria con mutue",
+      "education": "scuola pubblica con obbligo fino a 18 anni; università statali e libere",
+      "military": {
+        "conscription": "leva obbligatoria sospesa dal 1995, esercito professionale",
+        "strength": "circa 40.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare; sede NATO a Bruxelles",
+        "airbases": [
+          "Beauvechain",
+          "Florennes",
+          "Kleine-Brogel",
+          "Melsbroek"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno all'1,4% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 1.700 km di autostrade illuminate, rete densa",
+        "railways": "circa 3.400 km di ferrovie SNCB/NMBS",
+        "seaPorts": [
+          "Anversa",
+          "Gand",
+          "Zeebrugge",
+          "Bruxelles"
+        ],
+        "airports": [
+          "Bruxelles Zaventem",
+          "Charleroi",
+          "Liegi"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "debito elevato e consolidamento di bilancio",
+        "divario tra Fiandre e Vallonia",
+        "congestione del nodo di Bruxelles"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "CHE": {
+      "name": "Svizzera",
+      "population": "circa 7,2 milioni",
+      "gdp": "PIL nominale intorno a 250–270 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 50% del PIL",
+      "growthPct": "crescita del 2000 intorno al +3%",
+      "currency": "franco svizzero",
+      "memberships": "stato federale neutrale, non UE e non NATO; accordi bilaterali con l'UE; Presidente della Confederazione nel 2000 Adolf Ogi",
+      "institutions": "stato federale neutrale, non UE e non NATO; accordi bilaterali con l'UE; Presidente della Confederazione nel 2000 Adolf Ogi",
+      "health": "assicurazione sanitaria obbligatoria privata con sussidi",
+      "education": "scuola pubblica cantonale; politecnici federali",
+      "military": {
+        "conscription": "milizia con obbligo di servizio, circa 300 giorni complessivi",
+        "strength": "circa 350.000 militi e 20.000 professionisti",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Payerne",
+          "Meiringen",
+          "Sion",
+          "Emmen"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno all'1% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 1.600 km di autostrade, rete alpina con trafori",
+        "railways": "circa 5.000 km di ferrovie federali e private",
+        "seaPorts": [],
+        "airports": [
+          "Zurigo Kloten",
+          "Ginevra Cointrin",
+          "Basilea Mulhouse",
+          "Berna"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "paese senza sbocco al mare: merci su ferro e strada",
+        "costi delle infrastrutture alpine",
+        "relazione bilaterale con l'UE senza adesione"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "AUT": {
+      "name": "Austria",
+      "population": "circa 8,1 milioni",
+      "gdp": "PIL nominale intorno a 190–200 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 65% del PIL",
+      "growthPct": "crescita del 2000 intorno al +3%",
+      "currency": "scellino fino al 2002, euro dal 1999",
+      "memberships": "membro UE dal 1995 e dell'euro, non nella NATO; repubblica federale, Cancelliere Wolfgang Schüssel",
+      "institutions": "membro UE dal 1995 e dell'euro, non nella NATO; repubblica federale, Cancelliere Wolfgang Schüssel",
+      "health": "assicurazione sanitaria pubblica con casse regionali",
+      "education": "scuola pubblica con obbligo di 9 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 6 mesi",
+        "strength": "circa 45.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Zeltweg",
+          "Linz",
+          "Langenlebarn",
+          "Aigen"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno all'1% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 1.600 km di autostrade alpine con pedaggio",
+        "railways": "circa 5.700 km di ferrovie federali ÖBB",
+        "seaPorts": [],
+        "airports": [
+          "Vienna Schwechat",
+          "Salisburgo",
+          "Graz",
+          "Innsbruck"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "paese senza sbocco al mare: corridoi ferroviari alpini",
+        "costi di manutenzione dei trafori",
+        "transito merci Nord–Sud"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "PRT": {
+      "name": "Portogallo",
+      "population": "circa 10,3 milioni",
+      "gdp": "PIL nominale intorno a 115–120 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 50% del PIL",
+      "growthPct": "crescita del 2000 intorno al +3,8%",
+      "currency": "scudo fino al 2002, euro dal 1999",
+      "memberships": "membro UE dal 1986 e NATO, euro; repubblica semipresidenziale, Presidente Jorge Sampaio",
+      "institutions": "membro UE dal 1986 e NATO, euro; repubblica semipresidenziale, Presidente Jorge Sampaio",
+      "health": "Servizio sanitario nazionale dal 1979, universalistico",
+      "education": "scuola pubblica con obbligo fino a 15 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 4 mesi nel 2000, poi sospesa",
+        "strength": "circa 45.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Monte Real",
+          "Ovar",
+          "Sintra",
+          "Beja"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno all'1,5% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 1.700 km di autostrade in forte crescita negli anni Novanta",
+        "railways": "circa 2.800 km di ferrovie CP, con linea pendolare di Lisbona",
+        "seaPorts": [
+          "Lisbona",
+          "Leixões",
+          "Sines",
+          "Setúbal"
+        ],
+        "airports": [
+          "Lisbona Portela",
+          "Oporto Francisco Sá Carneiro",
+          "Faro"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "divario di reddito con l'Europa centrale",
+        "manutenzione delle linee ferroviarie interne",
+        "incendi estivi e infrastrutture rurali"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "GRC": {
+      "name": "Grecia",
+      "population": "circa 11 milioni",
+      "gdp": "PIL nominale intorno a 130–140 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 100–110% del PIL",
+      "growthPct": "crescita del 2000 intorno al +4%",
+      "currency": "dracma fino al 2002, euro dal 1999",
+      "memberships": "membro UE dal 1981 e NATO, euro; repubblica parlamentare, Primo Ministro Kostas Simitis",
+      "institutions": "membro UE dal 1981 e NATO, euro; repubblica parlamentare, Primo Ministro Kostas Simitis",
+      "health": "sistema sanitario nazionale (ESY) dal 1983 con forte ruolo privato",
+      "education": "scuola pubblica con obbligo di 9 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 18 mesi",
+        "strength": "circa 160.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Tanagra",
+          "Souda",
+          "Larissa",
+          "Andravida"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 4–5% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 500 km di autostrade, in espansione verso il 2004",
+        "railways": "circa 2.500 km di ferrovie OSE, in ammodernamento",
+        "seaPorts": [
+          "Pireo",
+          "Salonicco",
+          "Patrasso",
+          "Volos"
+        ],
+        "airports": [
+          "Atene Spata",
+          "Salonicco",
+          "Iraklion"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "tensione con la Turchia sul mar Egeo",
+        "manutenzione delle isole e delle reti locali",
+        "preparazione delle Olimpiadi del 2004"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "IRL": {
+      "name": "Irlanda",
+      "population": "circa 3,8 milioni",
+      "gdp": "PIL nominale intorno a 95–100 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 35% del PIL",
+      "growthPct": "crescita del 2000 intorno al +9–10% (Celtic Tiger)",
+      "currency": "sterlina irlandese fino al 2002, euro dal 1999",
+      "memberships": "membro UE dal 1973 e dell'euro, non nella NATO; repubblica parlamentare, Taoiseach Bertie Ahern",
+      "institutions": "membro UE dal 1973 e dell'euro, non nella NATO; repubblica parlamentare, Taoiseach Bertie Ahern",
+      "health": "sanità pubblica con assicurazione privata integrativa",
+      "education": "scuola pubblica con obbligo fino a 16 anni; università statali",
+      "military": {
+        "conscription": "nessuna leva: esercito volontario",
+        "strength": "circa 11.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare; neutralità militare",
+        "airbases": [
+          "Baldonnel",
+          "Casement",
+          "Shannon"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno allo 0,7% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "pochi tratti autostradali, rete nazionale in ammodernamento",
+        "railways": "circa 1.900 km di ferrovie Iarnród Éireann",
+        "seaPorts": [
+          "Dublino",
+          "Cork",
+          "Shannon",
+          "Rosslare"
+        ],
+        "airports": [
+          "Dublino",
+          "Shannon",
+          "Cork"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "crescita rapida e colli di bottiglia su strade e abitazioni",
+        "divario Dublino–regioni",
+        "infrastrutture idriche arretrate"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "CZE": {
+      "name": "Repubblica Ceca",
+      "population": "circa 10,3 milioni",
+      "gdp": "PIL nominale intorno a 55–60 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 20% del PIL",
+      "growthPct": "crescita del 2000 intorno al +3%",
+      "currency": "corona ceca",
+      "memberships": "membro NATO dal 1999, candidato UE (ingresso 2004); repubblica parlamentare, Presidente Václav Havel",
+      "institutions": "membro NATO dal 1999, candidato UE (ingresso 2004); repubblica parlamentare, Presidente Václav Havel",
+      "health": "assicurazione sanitaria pubblica obbligatoria",
+      "education": "scuola pubblica con obbligo di 9 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 12 mesi",
+        "strength": "circa 60.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Čáslav",
+          "Pardubice",
+          "Náměšť",
+          "Přerov"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 2% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 500 km di autostrade, rete in espansione",
+        "railways": "circa 9.400 km di ferrovie, rete fitta eredità asburgica",
+        "seaPorts": [],
+        "airports": [
+          "Praga Ruzyně",
+          "Brno Tuřany",
+          "Ostrava Mošnov"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "paese senza sbocco al mare",
+        "ristrutturazione industriale post-1989",
+        "rete autostradale incompleta verso i confini"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "HUN": {
+      "name": "Ungheria",
+      "population": "circa 10,2 milioni",
+      "gdp": "PIL nominale intorno a 45–50 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 55% del PIL",
+      "growthPct": "crescita del 2000 intorno al +5%",
+      "currency": "fiorino ungherese",
+      "memberships": "membro NATO dal 1999, candidato UE (ingresso 2004); repubblica parlamentare, Primo Ministro Viktor Orbán",
+      "institutions": "membro NATO dal 1999, candidato UE (ingresso 2004); repubblica parlamentare, Primo Ministro Viktor Orbán",
+      "health": "assicurazione sanitaria pubblica in riforma",
+      "education": "scuola pubblica con obbligo fino a 16 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 12 mesi (abolita nel 2004)",
+        "strength": "circa 55.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Kecskemét",
+          "Pápa",
+          "Szolnok",
+          "Taszár"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno all'1,8% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 500 km di autostrade, in espansione",
+        "railways": "circa 7.600 km di ferrovie MÁV",
+        "seaPorts": [],
+        "airports": [
+          "Budapest Ferihegy",
+          "Debrecen",
+          "Sármellék"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "paese senza sbocco al mare",
+        "manutenzione della rete ferroviaria",
+        "transizione economica e inflazione"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "ROU": {
+      "name": "Romania",
+      "population": "circa 22,4 milioni",
+      "gdp": "PIL nominale intorno a 37–40 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 25% del PIL",
+      "growthPct": "crescita del 2000 intorno al +2%",
+      "currency": "leu",
+      "memberships": "candidato NATO (ingresso 2004) e UE (2007); repubblica semipresidenziale, Presidente Emil Constantinescu",
+      "institutions": "candidato NATO (ingresso 2004) e UE (2007); repubblica semipresidenziale, Presidente Emil Constantinescu",
+      "health": "sistema sanitario pubblico sottofinanziato, riforma in corso",
+      "education": "scuola pubblica con obbligo di 8 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 12 mesi",
+        "strength": "circa 200.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Fetești",
+          "Câmpia Turzii",
+          "Bacău",
+          "Mihail Kogălniceanu"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 2,5% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "rete stradale in ammodernamento, autostrade ancora poche",
+        "railways": "circa 11.000 km di ferrovie CFR",
+        "seaPorts": [
+          "Costanza",
+          "Galati",
+          "Brăila",
+          "Mangalia"
+        ],
+        "airports": [
+          "Bucarest Otopeni",
+          "Timișoara",
+          "Cluj"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "povertà rurale e infrastrutture carenti",
+        "rete ferroviaria e stradale da rinnovare",
+        "transizione industriale post-comunista"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "BGR": {
+      "name": "Bulgaria",
+      "population": "circa 8,2 milioni",
+      "gdp": "PIL nominale intorno a 12–15 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 70% del PIL",
+      "growthPct": "crescita del 2000 intorno al +5%",
+      "currency": "lev agganciato al marco tedesco",
+      "memberships": "candidato NATO (2004) e UE (2007); repubblica parlamentare, Primo Ministro Ivan Kostov",
+      "institutions": "candidato NATO (2004) e UE (2007); repubblica parlamentare, Primo Ministro Ivan Kostov",
+      "health": "sistema sanitario pubblico in riforma con assicurazione dal 1999",
+      "education": "scuola pubblica con obbligo di 8 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 12 mesi (abolita nel 2008)",
+        "strength": "circa 80.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Graf Ignatievo",
+          "Bezmer",
+          "Krumovo",
+          "Dolna Mitropolia"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 2,5% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "rete stradale in ammodernamento, autostrade ancora poche",
+        "railways": "circa 4.300 km di ferrovie BDŽ",
+        "seaPorts": [
+          "Varna",
+          "Burgas",
+          "Ruse (fluviale)"
+        ],
+        "airports": [
+          "Sofia",
+          "Varna",
+          "Burgas",
+          "Plovdiv"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "transizione economica e povertà",
+        "rete ferroviaria e stradale arretrata",
+        "capacità amministrativa limitata"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "HRV": {
+      "name": "Croazia",
+      "population": "circa 4,5 milioni",
+      "gdp": "PIL nominale intorno a 21–23 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 40% del PIL",
+      "growthPct": "crescita del 2000 intorno al +3%",
+      "currency": "kuna",
+      "memberships": "candidato NATO (2009) e UE (2013); repubblica semipresidenziale, Presidente Stjepan Mesić; ricostruzione dopo la guerra 1991–95",
+      "institutions": "candidato NATO (2009) e UE (2013); repubblica semipresidenziale, Presidente Stjepan Mesić; ricostruzione dopo la guerra 1991–95",
+      "health": "sistema sanitario pubblico con assicurazione obbligatoria",
+      "education": "scuola pubblica con obbligo di 8 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 6–9 mesi",
+        "strength": "circa 60.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Zagabria Pleso",
+          "Zadar Zemunik",
+          "Split",
+          "Pula"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 3% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "autostrade in costruzione verso la Dalmazia (A1)",
+        "railways": "circa 2.700 km di ferrovie HŽ",
+        "seaPorts": [
+          "Rijeka",
+          "Spalato",
+          "Ploče",
+          "Zara"
+        ],
+        "airports": [
+          "Zagabria",
+          "Spalato",
+          "Ragusa"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "ricostruzione post-bellica e alloggi",
+        "collegamenti con le isole",
+        "manutenzione delle reti ferroviarie"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "UKR": {
+      "name": "Ucraina",
+      "population": "circa 49 milioni",
+      "gdp": "PIL nominale intorno a 31–35 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 40–50% del PIL",
+      "growthPct": "crescita del 2000 intorno al +6%, prima dopo il crollo degli anni Novanta",
+      "currency": "grivnia",
+      "memberships": "indipendente dal 1991, partenariato con la NATO, non membro; repubblica semipresidenziale, Presidente Leonid Kučma",
+      "institutions": "indipendente dal 1991, partenariato con la NATO, non membro; repubblica semipresidenziale, Presidente Leonid Kučma",
+      "health": "sistema sanitario pubblico ereditato dall'URSS, sottofinanziato",
+      "education": "scuola pubblica con obbligo di 11 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 12–18 mesi",
+        "strength": "circa 300.000 uomini in armi",
+        "nuclear": "arsenale nucleare ceduto con il Memorandum di Budapest del 1994",
+        "airbases": [
+          "Myrhorod",
+          "Vasyl'kiv",
+          "Starokostjantyniv",
+          "Belbek"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 3% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "rete stradale estesa ma in cattivo stato, poche autostrade",
+        "railways": "circa 22.000 km di ferrovie, scartamento largo",
+        "seaPorts": [
+          "Odessa",
+          "Čornomors'k",
+          "Južne",
+          "Mariupol'"
+        ],
+        "airports": [
+          "Kiev Boryspil'",
+          "L'viv",
+          "Odessa",
+          "Donec'k"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "transizione economica e povertà",
+        "rete energetica e industriale del Donbass",
+        "infrastrutture civili da rinnovare"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "LTU": {
+      "name": "Lituania",
+      "population": "circa 3,5 milioni",
+      "gdp": "PIL nominale intorno a 11–12 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 25% del PIL",
+      "growthPct": "crescita del 2000 intorno al +4%",
+      "currency": "litas agganciato all'euro",
+      "memberships": "candidato NATO (2004) e UE (2004); repubblica semipresidenziale, Presidente Valdas Adamkus",
+      "institutions": "candidato NATO (2004) e UE (2004); repubblica semipresidenziale, Presidente Valdas Adamkus",
+      "health": "assicurazione sanitaria pubblica obbligatoria dal 1997",
+      "education": "scuola pubblica con obbligo di 10 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 12 mesi (abolita nel 2008)",
+        "strength": "circa 13.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Šiauliai",
+          "Pajuostis",
+          "Karmėlava"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno all'1,5% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "rete stradale in ammodernamento, asse Vilnius–Kaunas",
+        "railways": "circa 2.000 km di ferrovie Lietuvos geležinkeliai",
+        "seaPorts": [
+          "Klaipėda"
+        ],
+        "airports": [
+          "Vilnius",
+          "Kaunas",
+          "Palanga"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "paese baltico con accesso limitato al mare",
+        "transizione post-sovietica",
+        "reti ferroviarie ed energetiche da integrare con l'UE"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "LVA": {
+      "name": "Lettonia",
+      "population": "circa 2,4 milioni",
+      "gdp": "PIL nominale intorno a 7–8 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 15% del PIL",
+      "growthPct": "crescita del 2000 intorno al +6%",
+      "currency": "lats",
+      "memberships": "candidato NATO (2004) e UE (2004); repubblica parlamentare, Presidente Vaira Vīķe-Freiberga",
+      "institutions": "candidato NATO (2004) e UE (2004); repubblica parlamentare, Presidente Vaira Vīķe-Freiberga",
+      "health": "assicurazione sanitaria pubblica in riforma",
+      "education": "scuola pubblica con obbligo di 9 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 12 mesi (abolita nel 2007)",
+        "strength": "circa 9.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Lielvārde",
+          "Ādaži",
+          "Ventspils"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno all'1,2% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "rete stradale in ammodernamento, poche autostrade",
+        "railways": "circa 2.300 km di ferrovie Latvijas dzelzceļš",
+        "seaPorts": [
+          "Riga",
+          "Ventspils",
+          "Liepāja"
+        ],
+        "airports": [
+          "Riga",
+          "Liepāja",
+          "Ventspils"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "dipendenza dai porti e dal transito russo",
+        "transizione post-sovietica",
+        "infrastrutture rurali"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "EST": {
+      "name": "Estonia",
+      "population": "circa 1,4 milioni",
+      "gdp": "PIL nominale intorno a 5–6 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 10% del PIL",
+      "growthPct": "crescita del 2000 intorno al +7%",
+      "currency": "corona estone agganciata al marco",
+      "memberships": "candidato NATO (2004) e UE (2004); repubblica parlamentare, Presidente Lennart Meri",
+      "institutions": "candidato NATO (2004) e UE (2004); repubblica parlamentare, Presidente Lennart Meri",
+      "health": "assicurazione sanitaria pubblica solidale dal 1992",
+      "education": "scuola pubblica con obbligo di 9 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 8–11 mesi",
+        "strength": "circa 5.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Ämari",
+          "Tallinn",
+          "Tartu"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno all'1,5% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "rete stradale compatta, poche autostrade",
+        "railways": "circa 1.000 km di ferrovie Eesti Raudtee",
+        "seaPorts": [
+          "Tallinn",
+          "Muuga",
+          "Paldiski"
+        ],
+        "airports": [
+          "Tallinn",
+          "Tartu",
+          "Pärnu"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "piccola economia aperta e vulnerabile",
+        "transizione post-sovietica",
+        "reti energetiche da integrare con l'UE"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "EGY": {
+      "name": "Egitto",
+      "population": "circa 66–68 milioni",
+      "gdp": "PIL nominale intorno a 95–100 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 70% del PIL",
+      "growthPct": "crescita del 2000 intorno al +5%",
+      "currency": "sterlina egiziana",
+      "memberships": "membro Lega Araba e ONU, alleato degli Stati Uniti; repubblica presidenziale, Presidente Hosni Mubarak",
+      "institutions": "membro Lega Araba e ONU, alleato degli Stati Uniti; repubblica presidenziale, Presidente Hosni Mubarak",
+      "health": "sistema sanitario pubblico con forte ruolo privato",
+      "education": "scuola pubblica con obbligo di 9 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 12–36 mesi secondo il titolo di studio",
+        "strength": "circa 450.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Cairo West",
+          "Beni Suef",
+          "Hurghada",
+          "Marsa Matruh"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 3–4% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 50.000 km di strade principali, autostrade intorno al Cairo e ad Alessandria",
+        "railways": "circa 9.500 km di ferrovie egiziane, tra le reti più antiche della regione",
+        "seaPorts": [
+          "Alessandria",
+          "Porto Said",
+          "Suez",
+          "Damietta"
+        ],
+        "airports": [
+          "Il Cairo",
+          "Luxor",
+          "Hurghada",
+          "Sharm el-Sheikh"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "pressione demografica e delta del Nilo",
+        "sussidi e bilancio pubblico",
+        "rete idrica e fognaria urbana"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "ZAF": {
+      "name": "Sudafrica",
+      "population": "circa 45 milioni",
+      "gdp": "PIL nominale intorno a 130–135 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 45% del PIL",
+      "growthPct": "crescita del 2000 intorno al +4%",
+      "currency": "rand",
+      "memberships": "membro ONU, Commonwealth e SADC; repubblica presidenziale, Presidente Thabo Mbeki",
+      "institutions": "membro ONU, Commonwealth e SADC; repubblica presidenziale, Presidente Thabo Mbeki",
+      "health": "sistema pubblico con assicurazione privata per una minoranza",
+      "education": "scuola pubblica con obbligo di 9 anni; università statali",
+      "military": {
+        "conscription": "nessuna leva dal 1994: forze volontarie SANDF",
+        "strength": "circa 75.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare, programma smantellato nel 1991–93",
+        "airbases": [
+          "Waterkloof",
+          "Ysterplaat",
+          "Durban",
+          "Hoedspruit"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno all'1,5% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 7.000 km di strade nazionali, in parte a pedaggio",
+        "railways": "circa 20.000 km di ferrovie Transnet, prevalentemente merci",
+        "seaPorts": [
+          "Durban",
+          "Città del Capo",
+          "Richards Bay",
+          "Port Elizabeth"
+        ],
+        "airports": [
+          "Johannesburg",
+          "Città del Capo",
+          "Durban"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "disuguaglianza e eredità dell'apartheid",
+        "capacità elettrica in tensione",
+        "violenza urbana e trasporti pendolari"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "ARG": {
+      "name": "Argentina",
+      "population": "circa 37 milioni",
+      "gdp": "PIL nominale intorno a 280–300 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 45–50% del PIL",
+      "growthPct": "crescita del 2000 intorno allo 0–1%, con recessione in corso",
+      "currency": "peso agganciato al dollaro",
+      "memberships": "membro ONU, Mercosur e OAS; repubblica presidenziale, Presidente Fernando de la Rúa",
+      "institutions": "membro ONU, Mercosur e OAS; repubblica presidenziale, Presidente Fernando de la Rúa",
+      "health": "sistema pubblico con opere sociali e forte ruolo privato",
+      "education": "scuola pubblica con obbligo fino a 14 anni; università statali gratuite",
+      "military": {
+        "conscription": "leva obbligatoria di 12 mesi",
+        "strength": "circa 70.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare; programma civile",
+        "airbases": [
+          "Morón",
+          "Córdoba",
+          "Tandil",
+          "Río Gallegos"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno all'1,5% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 10.000 km di strade nazionali, autostrade attorno a Buenos Aires",
+        "railways": "circa 34.000 km di ferrovie, concesse ai privati negli anni Novanta",
+        "seaPorts": [
+          "Buenos Aires",
+          "Rosario",
+          "Bahía Blanca",
+          "La Plata"
+        ],
+        "airports": [
+          "Buenos Aires Ezeiza",
+          "Aeroparque",
+          "Córdoba",
+          "Mendoza"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "crisi del debito e recessione nel 2000–2001",
+        "manutenzione ferroviaria dopo le privatizzazioni",
+        "disuguaglianza tra Buenos Aires e le province"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "KOR": {
+      "name": "Corea del Sud",
+      "population": "circa 47 milioni",
+      "gdp": "PIL nominale intorno a 500–560 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico contenuto, intorno al 20% del PIL",
+      "growthPct": "crescita del 2000 intorno all'8–9%",
+      "currency": "won",
+      "memberships": "membro OCSE dal 1996 e ONU; repubblica presidenziale, Presidente Kim Dae-jung; armistizio con la Corea del Nord, nessun trattato di pace",
+      "institutions": "membro OCSE dal 1996 e ONU; repubblica presidenziale, Presidente Kim Dae-jung; armistizio con la Corea del Nord, nessun trattato di pace",
+      "health": "assicurazione sanitaria nazionale dal 1989",
+      "education": "scuola pubblica con obbligo di 9 anni; università selettive",
+      "military": {
+        "conscription": "leva obbligatoria di 26 mesi",
+        "strength": "circa 690.000 uomini in armi, con 37.000 soldati americani",
+        "nuclear": "nessun arsenale nucleare; garanzia americana",
+        "airbases": [
+          "Osan",
+          "Kunsan",
+          "Daegu",
+          "Cheongju"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 2,5–3% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 2.000 km di autostrade, rete in espansione",
+        "railways": "circa 3.000 km di ferrovie KORAIL, alta velocità KTX in costruzione (2004)",
+        "seaPorts": [
+          "Busan",
+          "Incheon",
+          "Gwangyang",
+          "Ulsan"
+        ],
+        "airports": [
+          "Seoul Gimpo",
+          "Incheon (apertura 2001)",
+          "Busan",
+          "Jeju"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "minaccia nordcoreana e confine DMZ",
+        "crisi del 1997 appena superata con il FMI",
+        "transizione industriale e lavoro precario"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "MEX": {
+      "name": "Messico",
+      "population": "circa 98 milioni",
+      "gdp": "PIL nominale intorno a 570–600 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 25% del PIL",
+      "growthPct": "crescita del 2000 intorno al +6–7%",
+      "currency": "peso",
+      "memberships": "membro ONU, OAS, NAFTA e OCSE; repubblica presidenziale, Presidente Vicente Fox dal dicembre 2000",
+      "institutions": "membro ONU, OAS, NAFTA e OCSE; repubblica presidenziale, Presidente Vicente Fox dal dicembre 2000",
+      "health": "assicurazione sociale IMSS e sistema pubblico segmentato",
+      "education": "scuola pubblica con obbligo di 9 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 12 mesi con sorteggio",
+        "strength": "circa 190.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare; trattato di Tlatelolco",
+        "airbases": [
+          "Santa Lucía",
+          "Zapopan",
+          "Ixtepec"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno allo 0,5–0,7% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 6.000 km di autostrade a pedaggio e rete federale estesa",
+        "railways": "circa 20.000 km di ferrovie, privatizzate negli anni Novanta",
+        "seaPorts": [
+          "Veracruz",
+          "Manzanillo",
+          "Lázaro Cárdenas",
+          "Altamira"
+        ],
+        "airports": [
+          "Città del Messico",
+          "Cancún",
+          "Guadalajara",
+          "Monterrey"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "disuguaglianza urbano-rurale e migrazione verso gli USA",
+        "confine meridionale e Chiapas",
+        "infrastrutture idriche e trasporti pendolari"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "AUS": {
+      "name": "Australia",
+      "population": "circa 19 milioni",
+      "gdp": "PIL nominale intorno a 380–420 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico contenuto, intorno al 20% del PIL",
+      "growthPct": "crescita del 2000 intorno al +4%",
+      "currency": "dollaro australiano",
+      "memberships": "membro ONU, Commonwealth, ANZUS, OCSE; monarchia federale parlamentare, Primo Ministro John Howard",
+      "institutions": "membro ONU, Commonwealth, ANZUS, OCSE; monarchia federale parlamentare, Primo Ministro John Howard",
+      "health": "assistenza sanitaria universale Medicare dal 1984",
+      "education": "scuola pubblica con obbligo fino a 15 anni; università a retta",
+      "military": {
+        "conscription": "esercito volontario, nessuna leva",
+        "strength": "circa 50.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare; alleato degli Stati Uniti (ANZUS)",
+        "airbases": [
+          "Williamtown",
+          "Amberley",
+          "Tindal"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 2% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 1.500 km di autostrade, rete nazionale e costiera estesa",
+        "railways": "circa 33.000 km di ferrovie merci",
+        "seaPorts": [
+          "Port Hedland",
+          "Melbourne",
+          "Sydney",
+          "Fremantle"
+        ],
+        "airports": [
+          "Sydney",
+          "Melbourne",
+          "Brisbane",
+          "Perth"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "distanze interne e reti remote",
+        "dipendenza dalle materie prime",
+        "popolazione concentrata sulle coste"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "NZL": {
+      "name": "Nuova Zelanda",
+      "population": "circa 3,8 milioni",
+      "gdp": "PIL nominale intorno a 50–55 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 30% del PIL",
+      "growthPct": "crescita del 2000 intorno al +3%",
+      "currency": "dollaro neozelandese",
+      "memberships": "membro ONU, Commonwealth, OCSE; monarchia parlamentare, Primo Ministro Helen Clark; denuclearizzata dal 1987",
+      "institutions": "membro ONU, Commonwealth, OCSE; monarchia parlamentare, Primo Ministro Helen Clark; denuclearizzata dal 1987",
+      "health": "sanità pubblica universale con distretti sanitari",
+      "education": "scuola pubblica con obbligo fino a 16 anni; università statali",
+      "military": {
+        "conscription": "nessuna leva: esercito volontario",
+        "strength": "circa 9.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare; zona denuclearizzata",
+        "airbases": [
+          "Ohakea",
+          "Whenuapai",
+          "Woodbourne"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno all'1% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "poche autostrade, rete statale estesa",
+        "railways": "circa 4.000 km di ferrovie",
+        "seaPorts": [
+          "Auckland",
+          "Tauranga",
+          "Lyttelton",
+          "Wellington"
+        ],
+        "airports": [
+          "Auckland",
+          "Christchurch",
+          "Wellington"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "isolamento geografico e costi di trasporto",
+        "dipendenza dalle esportazioni agricole",
+        "infrastrutture di Auckland"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "SAU": {
+      "name": "Arabia Saudita",
+      "population": "circa 21 milioni",
+      "gdp": "PIL nominale intorno a 170–190 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 60–70% del PIL",
+      "growthPct": "crescita del 2000 intorno al +4%",
+      "currency": "riyal agganciato al dollaro",
+      "memberships": "membro ONU, Lega Araba, Consiglio di cooperazione del Golfo, OPEC; monarchia assoluta, re Fahd",
+      "institutions": "membro ONU, Lega Araba, Consiglio di cooperazione del Golfo, OPEC; monarchia assoluta, re Fahd",
+      "health": "sanità pubblica gratuita con forte espansione di ospedali",
+      "education": "scuola pubblica con obbligo di 6 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 12 mesi",
+        "strength": "circa 120.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare; missili balistici acquistati",
+        "airbases": [
+          "Dhahran",
+          "Khamis Mushayt",
+          "Taif",
+          "Tabuk"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 10% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 3.000 km di autostrade tra le principali città",
+        "railways": "circa 1.400 km di ferrovie (linea Riyadh–Dammam)",
+        "seaPorts": [
+          "Jeddah islamico",
+          "Dammam",
+          "Jubail"
+        ],
+        "airports": [
+          "Riyadh",
+          "Jeddah",
+          "Dammam"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "dipendenza dal petrolio",
+        "disoccupazione giovanile e istruzione",
+        "acqua desalinizzata e infrastrutture interne"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "IRN": {
+      "name": "Iran",
+      "population": "circa 64 milioni",
+      "gdp": "PIL nominale intorno a 90–110 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico estero limitato",
+      "growthPct": "crescita del 2000 intorno al +5%",
+      "currency": "rial",
+      "memberships": "membro ONU, OPEC, OCI; repubblica islamica, Guida suprema Ali Khamenei, Presidente Mohammad Khatami",
+      "institutions": "membro ONU, OPEC, OCI; repubblica islamica, Guida suprema Ali Khamenei, Presidente Mohammad Khatami",
+      "health": "sanità pubblica e assicurazione sociale, con forte ruolo privato",
+      "education": "scuola pubblica con obbligo di 5 anni più ciclo secondario",
+      "military": {
+        "conscription": "leva obbligatoria di 18–24 mesi",
+        "strength": "circa 520.000 uomini in armi, più Guardiani della Rivoluzione",
+        "nuclear": "nessun arsenale nucleare dichiarato; programma civile sotto IAEA",
+        "airbases": [
+          "Teheran",
+          "Isfahan",
+          "Bushehr",
+          "Tabriz"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 3–4% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 1.000 km di autostrade, rete principale estesa ma datata",
+        "railways": "circa 7.200 km di ferrovie, scartamento standard",
+        "seaPorts": [
+          "Bandar Abbas",
+          "Bandar Imam Khomeini",
+          "Bushehr",
+          "Chabahar"
+        ],
+        "airports": [
+          "Teheran Mehrabad",
+          "Isfahan",
+          "Shiraz"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "sanzioni americane e accesso alla tecnologia",
+        "inflazione e sussidi",
+        "rete ferroviaria e sismicità"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "IRQ": {
+      "name": "Iraq",
+      "population": "circa 23 milioni",
+      "gdp": "PIL nominale intorno a 25–30 miliardi di dollari (sotto sanzioni)",
+      "publicDebtPctGdp": "debito estero rilevante, dati incompleti",
+      "growthPct": "crescita non affidabile sotto sanzioni ONU e petrolio-per-cibo",
+      "currency": "dinaro iracheno",
+      "memberships": "membro ONU e Lega Araba; regime baathista di Saddam Hussein, embargo ONU dal 1990, nord curdo fuori controllo",
+      "institutions": "membro ONU e Lega Araba; regime baathista di Saddam Hussein, embargo ONU dal 1990, nord curdo fuori controllo",
+      "health": "sistema sanitario pubblico degradato da sanzioni e guerre",
+      "education": "scuola pubblica con obbligo di 6 anni, alfabetizzazione in calo",
+      "military": {
+        "conscription": "leva obbligatoria di 18–24 mesi",
+        "strength": "circa 400.000 uomini in armi dichiarati",
+        "nuclear": "nessun arsenale nucleare verificato dopo il 1998; ispezioni interrotte",
+        "airbases": [
+          "Tikrit",
+          "Bassora",
+          "Kirkuk"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa non verificabile sotto sanzioni"
+      },
+      "infrastructure": {
+        "motorways": "autostrade Baghdad–Bassora e Baghdad–Mosul",
+        "railways": "circa 2.000 km di ferrovie, in parte danneggiate",
+        "seaPorts": [
+          "Umm Qasr",
+          "Bassora",
+          "Khor al-Amaya"
+        ],
+        "airports": [
+          "Baghdad",
+          "Bassora"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "sanzioni e collasso dei servizi",
+        "acqua e reti elettriche",
+        "instabilità del nord curdo"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "ISR": {
+      "name": "Israele",
+      "population": "circa 6,3 milioni",
+      "gdp": "PIL nominale intorno a 110–125 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 90% del PIL",
+      "growthPct": "crescita del 2000 intorno al +7% (alta tecnologia)",
+      "currency": "nuovo shekel",
+      "memberships": "membro ONU; Stato ebraico, Primo Ministro Ehud Barak fino al 2001; processo di Oslo in stallo",
+      "institutions": "membro ONU; Stato ebraico, Primo Ministro Ehud Barak fino al 2001; processo di Oslo in stallo",
+      "health": "assicurazione sanitaria universale con casse (1995)",
+      "education": "scuola pubblica con obbligo fino a 18 anni; università",
+      "military": {
+        "conscription": "leva obbligatoria: 36 mesi uomini, 21 mesi donne",
+        "strength": "circa 170.000 uomini in armi",
+        "nuclear": "arsenale nucleare non dichiarato (ambiguità)",
+        "airbases": [
+          "Nevatim",
+          "Hatzor",
+          "Ramat David"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 7–8% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 500 km di autostrade, rete nazionale densa",
+        "railways": "circa 900 km di ferrovie Israel Railways",
+        "seaPorts": [
+          "Haifa",
+          "Ashdod",
+          "Eilat"
+        ],
+        "airports": [
+          "Tel Aviv Ben Gurion",
+          "Eilat",
+          "Haifa"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "seconda intifada dal 2000",
+        "acqua e risorse limitate",
+        "disuguaglianze tra centro e periferie"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "JOR": {
+      "name": "Giordania",
+      "population": "circa 5 milioni",
+      "gdp": "PIL nominale intorno a 8–9 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 90–100% del PIL",
+      "growthPct": "crescita del 2000 intorno al +4%",
+      "currency": "dinaro giordano agganciato al dollaro",
+      "memberships": "membro ONU e Lega Araba; monarchia costituzionale, re Abdallah II dal 1999; pace con Israele dal 1994",
+      "institutions": "membro ONU e Lega Araba; monarchia costituzionale, re Abdallah II dal 1999; pace con Israele dal 1994",
+      "health": "sanità pubblica con assicurazione e forte ruolo privato",
+      "education": "scuola pubblica con obbligo di 10 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 24 mesi, poi sospesa",
+        "strength": "circa 100.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Mafraq",
+          "Marka",
+          "Aqaba"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 6% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 1.000 km di autostrade del deserto",
+        "railways": "circa 500 km di ferrovie storiche, merci",
+        "seaPorts": [
+          "Aqaba"
+        ],
+        "airports": [
+          "Amman Queen Alia",
+          "Aqaba"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "scarsità d'acqua tra le più gravi al mondo",
+        "dipendenza dagli aiuti",
+        "disoccupazione e rifugiati"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "ARE": {
+      "name": "Emirati Arabi Uniti",
+      "population": "circa 3,2 milioni, oltre un terzo stranieri",
+      "gdp": "PIL nominale intorno a 70–80 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico basso",
+      "growthPct": "crescita del 2000 intorno al +5%",
+      "currency": "dirham agganciato al dollaro",
+      "memberships": "membro ONU, Lega Araba e Consiglio di cooperazione del Golfo; federazione, Presidente Zayed bin Sultan Al Nahyan",
+      "institutions": "membro ONU, Lega Araba e Consiglio di cooperazione del Golfo; federazione, Presidente Zayed bin Sultan Al Nahyan",
+      "health": "sanità pubblica gratuita per i cittadini, privata per gli stranieri",
+      "education": "scuola pubblica e privata; università in espansione",
+      "military": {
+        "conscription": "nessuna leva nel 2000: forze volontarie",
+        "strength": "circa 65.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Al Dhafra",
+          "Al Minhad",
+          "Saqr"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 5% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 1.000 km di autostrade, Dubai–Abu Dhabi",
+        "railways": "nessuna rete ferroviaria nazionale nel 2000",
+        "seaPorts": [
+          "Jebel Ali",
+          "Abu Dhabi",
+          "Sharjah",
+          "Fujairah"
+        ],
+        "airports": [
+          "Dubai",
+          "Abu Dhabi",
+          "Sharjah"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "dipendenza dagli idrocarburi e dal lavoro straniero",
+        "urbanizzazione rapidissima",
+        "acqua desalinizzata"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "KWT": {
+      "name": "Kuwait",
+      "population": "circa 2 milioni, con molti stranieri",
+      "gdp": "PIL nominale intorno a 35–40 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico molto basso, fondo sovrano cospicuo",
+      "growthPct": "crescita del 2000 intorno al +4% dopo la ricostruzione",
+      "currency": "dinaro kuwaitiano",
+      "memberships": "membro ONU, Lega Araba e Consiglio di cooperazione del Golfo; emirato costituzionale, emiro Jaber Al-Ahmad",
+      "institutions": "membro ONU, Lega Araba e Consiglio di cooperazione del Golfo; emirato costituzionale, emiro Jaber Al-Ahmad",
+      "health": "sanità pubblica gratuita con ospedali statali",
+      "education": "scuola pubblica gratuita; università statale",
+      "military": {
+        "conscription": "leva obbligatoria di 12 mesi",
+        "strength": "circa 15.000 uomini in armi, con presenza americana",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Ali Al Salem",
+          "Ahmed Al Jaber"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 7% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 500 km di autostrade urbane",
+        "railways": "nessuna rete ferroviaria",
+        "seaPorts": [
+          "Shuwaikh",
+          "Shuaiba",
+          "Mina Al Ahmadi"
+        ],
+        "airports": [
+          "Kuwait International"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "dipendenza dal petrolio e dal lavoro straniero",
+        "ricostruzione post-1991",
+        "stato sociale molto esteso"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "KAZ": {
+      "name": "Kazakistan",
+      "population": "circa 15 milioni",
+      "gdp": "PIL nominale intorno a 18–20 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 20% del PIL",
+      "growthPct": "crescita del 2000 intorno al +9% (petrolio)",
+      "currency": "tenge",
+      "memberships": "membro ONU, OSCE e CSI; repubblica presidenziale, Presidente Nursultan Nazarbaev; denuclearizzato entro il 1995",
+      "institutions": "membro ONU, OSCE e CSI; repubblica presidenziale, Presidente Nursultan Nazarbaev; denuclearizzato entro il 1995",
+      "health": "sanità pubblica in difficoltà dopo il 1991",
+      "education": "scuola pubblica con obbligo di 11 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 12–24 mesi",
+        "strength": "circa 65.000 uomini in armi",
+        "nuclear": "arsenale nucleare smantellato entro il 1995",
+        "airbases": [
+          "Karaganda",
+          "Almaty",
+          "Aktobe"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno allo 0,8% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "autostrade limitate, rete stradale in cattivo stato",
+        "railways": "circa 14.000 km di ferrovie, scartamento largo",
+        "seaPorts": [
+          "Aktau (Caspio)",
+          "Atyrau (Caspio)"
+        ],
+        "airports": [
+          "Almaty",
+          "Astana",
+          "Karaganda"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "vastità del territorio e reti sparse",
+        "transizione post-sovietica",
+        "infrastrutture petrolifere e acqua"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "UZB": {
+      "name": "Uzbekistan",
+      "population": "circa 24 milioni",
+      "gdp": "PIL nominale intorno a 14–17 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 30% del PIL",
+      "growthPct": "crescita del 2000 intorno al +3–4%",
+      "currency": "sum",
+      "memberships": "membro ONU, OSCE e CSI; repubblica presidenziale, Presidente Islam Karimov; doppiamente senza sbocco al mare",
+      "institutions": "membro ONU, OSCE e CSI; repubblica presidenziale, Presidente Islam Karimov; doppiamente senza sbocco al mare",
+      "health": "sanità pubblica eredità sovietica, sottofinanziata",
+      "education": "scuola pubblica con obbligo di 9 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 12 mesi",
+        "strength": "circa 60.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Tashkent",
+          "Karshi",
+          "Termez"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 2–3% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "rete principale Tashkent–Samarcanda–Bukhara",
+        "railways": "circa 3.500 km di ferrovie, scartamento largo",
+        "seaPorts": [],
+        "airports": [
+          "Tashkent",
+          "Samarcanda",
+          "Bukhara"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "paese senza sbocco al mare",
+        "economia controllata dallo Stato",
+        "siccità e gestione idrica dell'Amu Darya"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "AZE": {
+      "name": "Azerbaigian",
+      "population": "circa 8 milioni",
+      "gdp": "PIL nominale intorno a 5–6 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico basso",
+      "growthPct": "crescita del 2000 intorno al +6% con il petrolio del Caspio",
+      "currency": "manat",
+      "memberships": "membro ONU, OSCE e CSI; repubblica presidenziale, Presidente Heydar Aliyev; Nagorno-Karabakh congelato",
+      "institutions": "membro ONU, OSCE e CSI; repubblica presidenziale, Presidente Heydar Aliyev; Nagorno-Karabakh congelato",
+      "health": "sanità pubblica in riforma dopo il 1991",
+      "education": "scuola pubblica con obbligo di 11 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 18 mesi",
+        "strength": "circa 70.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Nasosnaya",
+          "Kyurdamir",
+          "Ganja"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 3% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 1.500 km di autostrade principali",
+        "railways": "circa 2.100 km di ferrovie, in parte chiuse per il conflitto",
+        "seaPorts": [
+          "Baku (Caspio)",
+          "Sumgait (Caspio)"
+        ],
+        "airports": [
+          "Baku",
+          "Ganja"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "conflitto congelato e sfollati",
+        "transizione post-sovietica",
+        "oleodotti e infrastrutture del Caspio"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "GEO": {
+      "name": "Georgia",
+      "population": "circa 4,4 milioni",
+      "gdp": "PIL nominale intorno a 3 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 50% del PIL",
+      "growthPct": "crescita del 2000 intorno al +2%",
+      "currency": "lari",
+      "memberships": "membro ONU, OSCE, partenariato NATO; Presidente Eduard Shevardnadze; separatismo in Abkhazia e Ossezia del Sud",
+      "institutions": "membro ONU, OSCE, partenariato NATO; Presidente Eduard Shevardnadze; separatismo in Abkhazia e Ossezia del Sud",
+      "health": "sanità pubblica in difficoltà dopo i conflitti",
+      "education": "scuola pubblica con obbligo di 9 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 12–18 mesi",
+        "strength": "circa 25.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Tbilisi",
+          "Marneuli",
+          "Senaki"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 2% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 1.500 km di strade principali in cattivo stato",
+        "railways": "circa 1.600 km di ferrovie",
+        "seaPorts": [
+          "Batumi",
+          "Poti"
+        ],
+        "airports": [
+          "Tbilisi",
+          "Batumi",
+          "Kutaisi"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "conflitti congelati e sfollati",
+        "infrastrutture energetiche e idriche",
+        "transizione post-sovietica"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "MNG": {
+      "name": "Mongolia",
+      "population": "circa 2,4 milioni",
+      "gdp": "PIL nominale intorno a 1–1,1 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 40% del PIL",
+      "growthPct": "crescita del 2000 intorno al +1–2%",
+      "currency": "tögrög",
+      "memberships": "membro ONU e OSCE; repubblica parlamentare, Presidente Natsagiin Bagabandi; transizione dal socialismo dal 1990",
+      "institutions": "membro ONU e OSCE; repubblica parlamentare, Presidente Natsagiin Bagabandi; transizione dal socialismo dal 1990",
+      "health": "sanità pubblica in transizione, carenza di personale",
+      "education": "scuola pubblica con obbligo di 8 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 12 mesi",
+        "strength": "circa 10.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare; paese non nucleare dichiarato",
+        "airbases": [
+          "Ulan Bator",
+          "Nalaikh"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno all'1,5% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "poche strade asfaltate, collegamenti sterrati",
+        "railways": "circa 1.800 km di ferrovie Transmongoliane",
+        "seaPorts": [],
+        "airports": [
+          "Ulan Bator",
+          "Mörön",
+          "Hovd"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "distanze enormi e densità bassissima",
+        "pastorizia vulnerabile al clima",
+        "paese senza sbocco al mare"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "PAK": {
+      "name": "Pakistan",
+      "population": "circa 138 milioni",
+      "gdp": "PIL nominale intorno a 70–75 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 90% del PIL",
+      "growthPct": "crescita del 2000 intorno al +4%",
+      "currency": "rupia pakistana",
+      "memberships": "membro ONU, OCI, Saarc; governo militare di Pervez Musharraf dal 1999; tensioni con l'India dopo Kargil",
+      "institutions": "membro ONU, OCI, Saarc; governo militare di Pervez Musharraf dal 1999; tensioni con l'India dopo Kargil",
+      "health": "sanità pubblica con forte ruolo privato, risultati deboli",
+      "education": "scuola pubblica con obbligo di 5 anni, alfabetizzazione bassa",
+      "military": {
+        "conscription": "esercito volontario, nessuna leva",
+        "strength": "circa 620.000 uomini in armi",
+        "nuclear": "arsenale nucleare dichiarato dal 1998 (Chagai)",
+        "airbases": [
+          "Sargodha",
+          "Kamra",
+          "Mianwali"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 4–5% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 900 km di autostrade, rete in ampliamento",
+        "railways": "circa 8.800 km di ferrovie Pakistan Railways",
+        "seaPorts": [
+          "Karachi",
+          "Port Qasim",
+          "Gwadar (in costruzione)"
+        ],
+        "airports": [
+          "Karachi",
+          "Lahore",
+          "Islamabad"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "tensione con l'India e Kashmir",
+        "povertà rurale e acqua",
+        "instabilità politica dal 1999"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "BGD": {
+      "name": "Bangladesh",
+      "population": "circa 130 milioni",
+      "gdp": "PIL nominale intorno a 45–50 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 40% del PIL",
+      "growthPct": "crescita del 2000 intorno al +5–6%",
+      "currency": "taka",
+      "memberships": "membro ONU, Saarc e Commonwealth; repubblica parlamentare, Primo Ministro Sheikh Hasina",
+      "institutions": "membro ONU, Saarc e Commonwealth; repubblica parlamentare, Primo Ministro Sheikh Hasina",
+      "health": "sanità pubblica con grande ruolo delle ONG",
+      "education": "scuola pubblica con obbligo di 5 anni, alfabetizzazione in crescita",
+      "military": {
+        "conscription": "esercito volontario, nessuna leva",
+        "strength": "circa 130.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Dhaka",
+          "Chittagong",
+          "Jessore"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno all'1,5% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 300 km di autostrade, rete in ammodernamento",
+        "railways": "circa 2.800 km di ferrovie Bangladesh Railway",
+        "seaPorts": [
+          "Chittagong",
+          "Mongla"
+        ],
+        "airports": [
+          "Dhaka",
+          "Chittagong",
+          "Sylhet"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "inondazioni cicliche e delta del Gange",
+        "pressione demografica e povertà",
+        "infrastrutture e sicurezza energetica"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "LKA": {
+      "name": "Sri Lanka",
+      "population": "circa 19 milioni",
+      "gdp": "PIL nominale intorno a 16–18 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 90% del PIL",
+      "growthPct": "crescita del 2000 intorno al +6%",
+      "currency": "rupia srilankese",
+      "memberships": "membro ONU e Commonwealth; Presidente Chandrika Kumaratunga; guerra civile con i Tamil",
+      "institutions": "membro ONU e Commonwealth; Presidente Chandrika Kumaratunga; guerra civile con i Tamil",
+      "health": "sanità pubblica gratuita con buoni indicatori sociali",
+      "education": "scuola pubblica con obbligo fino a 14 anni, alfabetizzazione alta",
+      "military": {
+        "conscription": "esercito volontario, nessuna leva",
+        "strength": "circa 110.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Katunayake",
+          "Anuradhapura",
+          "Vavuniya"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 5% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 500 km di autostrade, rete nazionale discreta",
+        "railways": "circa 1.500 km di ferrovie",
+        "seaPorts": [
+          "Colombo",
+          "Galle",
+          "Trincomalee"
+        ],
+        "airports": [
+          "Colombo Bandaranaike"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "guerra civile e sfollati",
+        "dipendenza da tè e turismo",
+        "infrastrutture del Nord colpite dal conflitto"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "NPL": {
+      "name": "Nepal",
+      "population": "circa 24 milioni",
+      "gdp": "PIL nominale intorno a 5–6 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 45% del PIL",
+      "growthPct": "crescita del 2000 intorno al +4%",
+      "currency": "rupia nepalese agganciata alla rupia indiana",
+      "memberships": "membro ONU e Saarc; monarchia costituzionale, re Birendra fino al 2001; insurrezione maoista",
+      "institutions": "membro ONU e Saarc; monarchia costituzionale, re Birendra fino al 2001; insurrezione maoista",
+      "health": "sanità pubblica con grande ruolo di ONG e missioni",
+      "education": "scuola pubblica con obbligo di 5 anni, alfabetizzazione in crescita",
+      "military": {
+        "conscription": "esercito volontario, nessuna leva",
+        "strength": "circa 45.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Kathmandu",
+          "Pokhara",
+          "Surkhet"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno all'1,5% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "poche strade asfaltate, collegamenti montani difficili",
+        "railways": "nessuna rete ferroviaria significativa",
+        "seaPorts": [],
+        "airports": [
+          "Kathmandu",
+          "Pokhara",
+          "Biratnagar"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "paese himalayano senza sbocco al mare",
+        "insurrezione maoista",
+        "infrastrutture montane e sisma"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "THA": {
+      "name": "Thailandia",
+      "population": "circa 61 milioni",
+      "gdp": "PIL nominale intorno a 120–130 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 30% del PIL",
+      "growthPct": "crescita del 2000 intorno al +4–5% dopo la crisi del 1997",
+      "currency": "baht",
+      "memberships": "membro ONU, ASEAN e APEC; monarchia costituzionale, re Bhumibol Adulyadej",
+      "institutions": "membro ONU, ASEAN e APEC; monarchia costituzionale, re Bhumibol Adulyadej",
+      "health": "sanità pubblica con assicurazione universale dal 2001",
+      "education": "scuola pubblica con obbligo di 9 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 24 mesi con sorteggio",
+        "strength": "circa 300.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare; alleato degli Stati Uniti",
+        "airbases": [
+          "Korat",
+          "Udon Thani",
+          "Takhli"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno all'1,8% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 1.000 km di autostrade, rete nazionale estesa",
+        "railways": "circa 4.000 km di ferrovie statali",
+        "seaPorts": [
+          "Laem Chabang",
+          "Bangkok",
+          "Songkhla"
+        ],
+        "airports": [
+          "Bangkok Don Mueang",
+          "Phuket",
+          "Chiang Mai"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "crisi finanziaria del 1997 appena superata",
+        "disuguaglianza Bangkok–province",
+        "manutenzione delle reti ferroviarie"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "VNM": {
+      "name": "Vietnam",
+      "population": "circa 78 milioni",
+      "gdp": "PIL nominale intorno a 31–35 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 40% del PIL",
+      "growthPct": "crescita del 2000 intorno al +6–7%",
+      "currency": "đồng",
+      "memberships": "membro ASEAN e ONU; repubblica socialista a partito unico, Presidente Trần Đức Lương; riforma Đổi Mới dal 1986",
+      "institutions": "membro ASEAN e ONU; repubblica socialista a partito unico, Presidente Trần Đức Lương; riforma Đổi Mới dal 1986",
+      "health": "sanità pubblica con assicurazione in espansione",
+      "education": "scuola pubblica con obbligo di 9 anni, alfabetizzazione alta",
+      "military": {
+        "conscription": "leva obbligatoria di 18–24 mesi",
+        "strength": "circa 480.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Phan Rang",
+          "Nha Trang",
+          "Biên Hòa"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 5% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 500 km di autostrade, rete in crescita",
+        "railways": "circa 2.600 km di ferrovie, linea nord-sud a binario singolo",
+        "seaPorts": [
+          "Hải Phòng",
+          "Đà Nẵng",
+          "Sài Gòn"
+        ],
+        "airports": [
+          "Hanoi Nội Bài",
+          "Ho Chi Minh Tân Sơn Nhất",
+          "Đà Nẵng"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "economia in transizione dal piano al mercato",
+        "infrastrutture e acqua",
+        "disuguaglianza tra aree urbane e rurali"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "MYS": {
+      "name": "Malaysia",
+      "population": "circa 23 milioni",
+      "gdp": "PIL nominale intorno a 90–100 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 40% del PIL",
+      "growthPct": "crescita del 2000 intorno all'8–9%",
+      "currency": "ringgit",
+      "memberships": "membro ONU, ASEAN e OIC; monarchia elettiva federale, Primo Ministro Mahathir Mohamad",
+      "institutions": "membro ONU, ASEAN e OIC; monarchia elettiva federale, Primo Ministro Mahathir Mohamad",
+      "health": "sanità pubblica con forte ruolo privato",
+      "education": "scuola pubblica con obbligo di 9 anni; università statali",
+      "military": {
+        "conscription": "nessuna leva: forze volontarie",
+        "strength": "circa 100.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Butterworth",
+          "Kuantan",
+          "Kota Belud"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 2% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 2.000 km di autostrade, rete in espansione",
+        "railways": "circa 2.200 km di ferrovie malesi",
+        "seaPorts": [
+          "Port Klang",
+          "Tanjung Pelepas",
+          "Penang"
+        ],
+        "airports": [
+          "Kuala Lumpur",
+          "Penang",
+          "Kota Kinabalu"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "controlli sui capitali dopo il 1998",
+        "disuguaglianza tra Borneo e penisola",
+        "dipendenza dall'elettronica"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "SGP": {
+      "name": "Singapore",
+      "population": "circa 4 milioni, con molti stranieri",
+      "gdp": "PIL nominale intorno a 90–95 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico basso, riserve elevate",
+      "growthPct": "crescita del 2000 intorno al +9–10%",
+      "currency": "dollaro di Singapore",
+      "memberships": "membro ONU, ASEAN e APEC; repubblica parlamentare, Primo Ministro Goh Chok Tong; Città-Stato",
+      "institutions": "membro ONU, ASEAN e APEC; repubblica parlamentare, Primo Ministro Goh Chok Tong; Città-Stato",
+      "health": "sanità pubblica con risparmio individuale obbligatorio (Medisave)",
+      "education": "scuola pubblica con obbligo di 6 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 24 mesi",
+        "strength": "circa 60.000 uomini in armi, con servizio nazionale",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Paya Lebar",
+          "Tengah",
+          "Changi"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 4–5% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 150 km di autostrade urbane con pedaggio elettronico",
+        "railways": "circa 140 km di rete MRT e ferrovie verso la Malesia",
+        "seaPorts": [
+          "Singapore (container)",
+          "Jurong",
+          "Pasir Panjang"
+        ],
+        "airports": [
+          "Singapore Changi"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "dipendenza dal commercio e dall'acqua importata",
+        "costo della vita e lavoro straniero",
+        "spazio urbano limitato"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "PHL": {
+      "name": "Filippine",
+      "population": "circa 76 milioni",
+      "gdp": "PIL nominale intorno a 75–80 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 55% del PIL",
+      "growthPct": "crescita del 2000 intorno al +4%",
+      "currency": "peso filippino",
+      "memberships": "membro ONU, ASEAN e APEC; repubblica presidenziale, Presidente Joseph Estrada fino al gennaio 2001; insurrezioni nel Sud",
+      "institutions": "membro ONU, ASEAN e APEC; repubblica presidenziale, Presidente Joseph Estrada fino al gennaio 2001; insurrezioni nel Sud",
+      "health": "sanità pubblica con forte ruolo privato",
+      "education": "scuola pubblica con obbligo di 6 anni; università",
+      "military": {
+        "conscription": "esercito volontario, nessuna leva",
+        "strength": "circa 110.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare; alleato degli Stati Uniti",
+        "airbases": [
+          "Clark",
+          "Basa",
+          "Mactan"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 2% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 500 km di autostrade, rete in ammodernamento",
+        "railways": "circa 500 km di ferrovie, in parte dismesse",
+        "seaPorts": [
+          "Manila",
+          "Subic Bay",
+          "Cebu",
+          "Davao"
+        ],
+        "airports": [
+          "Manila Ninoy Aquino",
+          "Cebu Mactan",
+          "Davao"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "tifoni e infrastrutture costiere",
+        "povertà rurale e migrazione",
+        "insurrezioni nel Mindanao"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "ALB": {
+      "name": "Albania",
+      "population": "circa 3,4 milioni",
+      "gdp": "PIL nominale intorno a 3,5–4 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 50% del PIL",
+      "growthPct": "crescita del 2000 intorno al +7% dopo il collasso delle piramidi del 1997",
+      "currency": "lek",
+      "memberships": "membro ONU, OSCE, candidato NATO (2009); repubblica parlamentare, Presidente Rexhep Meidani",
+      "institutions": "membro ONU, OSCE, candidato NATO (2009); repubblica parlamentare, Presidente Rexhep Meidani",
+      "health": "sanità pubblica in ricostruzione dopo il 1997",
+      "education": "scuola pubblica con obbligo di 8 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 12 mesi",
+        "strength": "circa 25.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Tirana Rinas",
+          "Kuçovë"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 2% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "rete stradale in ammodernamento, poche autostrade",
+        "railways": "circa 450 km di ferrovie, in parte inattive",
+        "seaPorts": [
+          "Durazzo",
+          "Valona",
+          "Saranda"
+        ],
+        "airports": [
+          "Tirana Rinas"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "infrastrutture civili arretrate",
+        "emigrazione e rimesse",
+        "disordini del 1997 e armi diffuse"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "SVN": {
+      "name": "Slovenia",
+      "population": "circa 2 milioni",
+      "gdp": "PIL nominale intorno a 18–20 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 25% del PIL",
+      "growthPct": "crescita del 2000 intorno al +4%",
+      "currency": "tolar",
+      "memberships": "membro ONU, candidato UE e NATO (ingresso 2004); repubblica parlamentare, Primo Ministro Janez Drnovšek",
+      "institutions": "membro ONU, candidato UE e NATO (ingresso 2004); repubblica parlamentare, Primo Ministro Janez Drnovšek",
+      "health": "assicurazione sanitaria pubblica obbligatoria",
+      "education": "scuola pubblica con obbligo di 9 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 6–7 mesi",
+        "strength": "circa 7.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Cerklje",
+          "Brnik",
+          "Maribor"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno all'1,5% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 400 km di autostrade, rete in completamento",
+        "railways": "circa 1.200 km di ferrovie",
+        "seaPorts": [
+          "Capodistria (Koper)"
+        ],
+        "airports": [
+          "Lubiana Brnik",
+          "Maribor"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "accesso limitato al mare",
+        "corridoio V verso l'UE",
+        "transizione post-jugoslava"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "SVK": {
+      "name": "Slovacchia",
+      "population": "circa 5,4 milioni",
+      "gdp": "PIL nominale intorno a 20–22 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 25% del PIL",
+      "growthPct": "crescita del 2000 intorno al +2%",
+      "currency": "corona slovacca",
+      "memberships": "membro ONU, OSCE, candidato NATO e UE (2004); repubblica parlamentare, Primo Ministro Mikuláš Dzurinda",
+      "institutions": "membro ONU, OSCE, candidato NATO e UE (2004); repubblica parlamentare, Primo Ministro Mikuláš Dzurinda",
+      "health": "assicurazione sanitaria obbligatoria in riforma",
+      "education": "scuola pubblica con obbligo di 9 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 12 mesi (abolita nel 2006)",
+        "strength": "circa 40.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Sliač",
+          "Malacky",
+          "Prešov"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 2% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 300 km di autostrade, rete in espansione",
+        "railways": "circa 3.600 km di ferrovie",
+        "seaPorts": [],
+        "airports": [
+          "Bratislava",
+          "Košice",
+          "Poprad"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "paese senza sbocco al mare",
+        "disoccupazione elevata nelle regioni orientali",
+        "autostrade incomplete"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "BIH": {
+      "name": "Bosnia ed Erzegovina",
+      "population": "circa 3,8 milioni",
+      "gdp": "PIL nominale intorno a 6–7 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 40% del PIL",
+      "growthPct": "crescita del 2000 intorno al +5% dopo la guerra 1992–95",
+      "currency": "marco convertibile agganciato all'euro",
+      "memberships": "membro ONU; Stato tripartito con Alto Rappresentante internazionale, Presidenza collegiale; Dayton 1995",
+      "institutions": "membro ONU; Stato tripartito con Alto Rappresentante internazionale, Presidenza collegiale; Dayton 1995",
+      "health": "sanità pubblica in ricostruzione post-bellica",
+      "education": "scuola pubblica con obbligo di 9 anni; università statali",
+      "military": {
+        "conscription": "esercito federale, leva abolita nel 2005",
+        "strength": "circa 25.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Sarajevo",
+          "Tuzla",
+          "Banja Luka"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 3% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 200 km di autostrade, rete in ricostruzione",
+        "railways": "circa 1.000 km di ferrovie, in parte danneggiate",
+        "seaPorts": [],
+        "airports": [
+          "Sarajevo",
+          "Tuzla",
+          "Banja Luka"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "ricostruzione post-bellica e mine",
+        "frammentazione politica",
+        "infrastrutture civili da rinnovare"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "SRB": {
+      "name": "Repubblica Federale di Jugoslavia",
+      "population": "circa 10,5 milioni (Serbia e Montenegro)",
+      "gdp": "PIL nominale intorno a 10–12 miliardi di dollari",
+      "publicDebtPctGdp": "debito estero e isolamento dopo le sanzioni",
+      "growthPct": "crescita non affidabile dopo i bombardamenti NATO del 1999",
+      "currency": "dinaro jugoslavo",
+      "memberships": "membro ONU riammesso nel 2000; federazione presieduta da Vojislav Koštunica dopo le proteste del 5 ottobre",
+      "institutions": "membro ONU riammesso nel 2000; federazione presieduta da Vojislav Koštunica dopo le proteste del 5 ottobre",
+      "health": "sistema sanitario pubblico degradato dalle sanzioni",
+      "education": "scuola pubblica con obbligo di 8 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 12–18 mesi",
+        "strength": "circa 90.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Batajnica",
+          "Lađevci",
+          "Niš"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa non affidabile post-sanzioni"
+      },
+      "infrastructure": {
+        "motorways": "rete stradale danneggiata dai bombardamenti del 1999",
+        "railways": "circa 4.000 km di ferrovie, in parte danneggiate",
+        "seaPorts": [
+          "Bar (Montenegro)"
+        ],
+        "airports": [
+          "Belgrado",
+          "Podgorica"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "ricostruzione dopo i bombardamenti e caduta di Milošević",
+        "sanzioni e collasso economico",
+        "infrastrutture energetiche e stradali"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "MDA": {
+      "name": "Moldavia",
+      "population": "circa 3,6 milioni",
+      "gdp": "PIL nominale intorno a 1,2–1,4 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 60% del PIL",
+      "growthPct": "crescita del 2000 intorno al +2%",
+      "currency": "leu moldavo",
+      "memberships": "membro ONU, OSCE, partenariato con l'UE; Presidente Petru Lucinschi; Transnistria separatista",
+      "institutions": "membro ONU, OSCE, partenariato con l'UE; Presidente Petru Lucinschi; Transnistria separatista",
+      "health": "sanità pubblica in difficoltà, emigrazione di medici",
+      "education": "scuola pubblica con obbligo di 9 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 12 mesi",
+        "strength": "circa 12.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Chișinău",
+          "Mărculești"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno allo 0,5% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "poche strade asfaltate, rete in cattivo stato",
+        "railways": "circa 1.100 km di ferrovie, scartamento largo",
+        "seaPorts": [],
+        "airports": [
+          "Chișinău",
+          "Bălți"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "paese senza sbocco al mare",
+        "Transnistria e presenza militare russa",
+        "povertà e emigrazione"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "BLR": {
+      "name": "Belarus",
+      "population": "circa 10 milioni",
+      "gdp": "PIL nominale intorno a 12–15 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 25% del PIL",
+      "growthPct": "crescita del 2000 intorno al +5%",
+      "currency": "rublo bielorusso",
+      "memberships": "membro ONU e CSI; repubblica presidenziale autoritaria, Presidente Aleksandr Lukašenko; isolamento dopo il 1996",
+      "institutions": "membro ONU e CSI; repubblica presidenziale autoritaria, Presidente Aleksandr Lukašenko; isolamento dopo il 1996",
+      "health": "sanità pubblica eredità sovietica, sottofinanziata",
+      "education": "scuola pubblica con obbligo di 9 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 12–18 mesi",
+        "strength": "circa 80.000 uomini in armi",
+        "nuclear": "arsenale nucleare ritirato nel 1996",
+        "airbases": [
+          "Machulishchi",
+          "Baranovichi",
+          "Lida"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 2% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "rete principale discreta, autostrade limitate",
+        "railways": "circa 5.500 km di ferrovie, snodo del transito russo",
+        "seaPorts": [],
+        "airports": [
+          "Minsk",
+          "Gomel"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "economia dirigista e industria pesante",
+        "paese senza sbocco al mare ma snodo di transito",
+        "isolamento politico dall'UE"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "LUX": {
+      "name": "Lussemburgo",
+      "population": "circa 440.000",
+      "gdp": "PIL nominale intorno a 20–22 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 6% del PIL",
+      "growthPct": "crescita del 2000 intorno all'8%",
+      "currency": "franco lussemburghese fino al 2002, euro dal 1999",
+      "memberships": "membro fondatore UE e NATO, euro; granducato parlamentare, Primo Ministro Jean-Claude Juncker",
+      "institutions": "membro fondatore UE e NATO, euro; granducato parlamentare, Primo Ministro Jean-Claude Juncker",
+      "health": "assicurazione sanitaria pubblica obbligatoria",
+      "education": "scuola pubblica con obbligo fino a 15 anni; università in costituzione (2003)",
+      "military": {
+        "conscription": "leva obbligatoria abolita nel 1967, esercito volontario",
+        "strength": "circa 800 uomini in armi",
+        "nuclear": "nessun arsenale nucleare; sede di istituzioni UE",
+        "airbases": [
+          "Lussemburgo Findel"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno allo 0,8% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 150 km di autostrade, rete densa",
+        "railways": "circa 275 km di ferrovie",
+        "seaPorts": [],
+        "airports": [
+          "Lussemburgo Findel"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "paese senza sbocco al mare",
+        "piazza finanziaria internazionale",
+        "trasporti transfrontalieri con Francia, Belgio e Germania\"]"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "MLT": {
+      "name": "Malta",
+      "population": "circa 390.000",
+      "gdp": "PIL nominale intorno a 3,5–4 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 60% del PIL",
+      "growthPct": "crescita del 2000 intorno al +4%",
+      "currency": "lira maltese",
+      "memberships": "membro ONU e Commonwealth, candidato UE (ingresso 2004); repubblica parlamentare, Primo Ministro Eddie Fenech Adami",
+      "institutions": "membro ONU e Commonwealth, candidato UE (ingresso 2004); repubblica parlamentare, Primo Ministro Eddie Fenech Adami",
+      "health": "sanità pubblica gratuita",
+      "education": "scuola pubblica con obbligo fino a 16 anni; università statale",
+      "military": {
+        "conscription": "nessuna leva: forze volontarie",
+        "strength": "circa 2.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare; neutralità costituzionale",
+        "airbases": [
+          "Luqa"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno all'1% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 100 km di strade principali, nessuna autostrada",
+        "railways": "nessuna ferrovia",
+        "seaPorts": [],
+        "airports": [
+          "La Valletta",
+          "La Valletta Luqa"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "isola piccola con risorse limitate",
+        "dipendenza dal turismo e dai servizi",
+        "acqua desalinizzata\"]"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "ISL": {
+      "name": "Islanda",
+      "population": "circa 280.000",
+      "gdp": "PIL nominale intorno a 8–9 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 40% del PIL",
+      "growthPct": "crescita del 2000 intorno al +4%",
+      "currency": "corona islandese",
+      "memberships": "membro NATO e SEE, non UE; repubblica parlamentare, Primo Ministro Davíð Oddsson",
+      "institutions": "membro NATO e SEE, non UE; repubblica parlamentare, Primo Ministro Davíð Oddsson",
+      "health": "sanità pubblica universale",
+      "education": "sanità pubblica universale",
+      "military": {
+        "conscription": "nessuna leva: forze volontarie",
+        "strength": "circa 2.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare; membro NATO senza esercito permanente",
+        "airbases": [
+          "Keflavík (USAF fino al 2006)",
+          "Reykjavík"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa trascurabile, difesa affidata alla NATO"
+      },
+      "infrastructure": {
+        "motorways": "poche autostrade, rete nazionale lungo la costa",
+        "railways": "nessuna ferrovia",
+        "seaPorts": [
+          "Reykjavík",
+          "Akureyri",
+          "Hafnarfjörður"
+        ],
+        "airports": [
+          "Reykjavík Keflavík",
+          "Akureyri",
+          "Reykjavík città"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "scuola pubblica con obbligo fino a 16 anni; università statale",
+        "economia piccola e dipendente dalla pesca",
+        "vulcani e sismicità",
+        "nessun trasporto ferroviario"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "MKD": {
+      "name": "Macedonia",
+      "population": "circa 2 milioni",
+      "gdp": "PIL nominale intorno a 3,5–4 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 40% del PIL",
+      "growthPct": "crescita del 2000 intorno al +4%",
+      "currency": "denaro macedone",
+      "memberships": "membro ONU, OSCE; repubblica parlamentare, Presidente Boris Trajkovski; tensione interetnica con la minoranza albanese, accordo di Ocrida nel 2001",
+      "institutions": "membro ONU, OSCE; repubblica parlamentare, Presidente Boris Trajkovski; tensione interetnica con la minoranza albanese, accordo di Ocrida nel 2001",
+      "health": "sanità pubblica in transizione",
+      "education": "scuola pubblica con obbligo di 8 anni; università statali",
+      "military": {
+        "conscription": "leva obbligatoria di 9 mesi",
+        "strength": "circa 12.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Skopje Petrovec"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 3% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 200 km di autostrade",
+        "railways": "circa 700 km di ferrovie",
+        "seaPorts": [],
+        "airports": [
+          "Skopje",
+          "Ohrid"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "paese senza sbocco al mare",
+        "conflitto del 2001 e accordo di Ocrida",
+        "economia in transizione"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "CRI": {
+      "name": "Costa Rica",
+      "population": "circa 4 milioni",
+      "gdp": "PIL nominale intorno a 15–16 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 40% del PIL",
+      "growthPct": "crescita del 2000 intorno al +2%",
+      "currency": "colón costaricano",
+      "memberships": "membro ONU e OAS; repubblica presidenziale, Presidente Miguel Ángel Rodríguez; nessun esercito dal 1948",
+      "institutions": "membro ONU e OAS; repubblica presidenziale, Presidente Miguel Ángel Rodríguez; nessun esercito dal 1948",
+      "health": "sanità pubblica universale con buoni indicatori",
+      "education": "sanità pubblica universale con buoni indicatori",
+      "military": {
+        "conscription": "nessun esercito permanente dal 1948; polizia e guardia civile",
+        "strength": "circa 8.000 uomini di forze di sicurezza",
+        "nuclear": "nessun arsenale nucleare; paese smilitarizzato",
+        "airbases": [
+          "San José Juan Santamaría"
+        ],
+        "defenceSpendingPctGdp": "spesa per la sicurezza intorno allo 0,8% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 500 km di autostrade e strade principali",
+        "railways": "circa 950 km di ferrovie, merci",
+        "seaPorts": [
+          "Puerto Limón",
+          "Caldera"
+        ],
+        "airports": [
+          "San José Juan Santamaría",
+          "Liberia"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "scuola pubblica con obbligo fino a 15 anni; università statali",
+        "debito pubblico in crescita",
+        "infrastrutture stradali",
+        "dipendenza da turismo e elettronica"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "PAN": {
+      "name": "Panama",
+      "population": "circa 2,9 milioni",
+      "gdp": "PIL nominale intorno a 11–12 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 60% del PIL",
+      "growthPct": "crescita del 2000 intorno al +3%",
+      "currency": "balboa agganciato al dollaro",
+      "memberships": "membro ONU, OAS; repubblica presidenziale, Presidente Mireya Moscoso; canale tornato panamense nel 1999",
+      "institutions": "membro ONU, OAS; repubblica presidenziale, Presidente Mireya Moscoso; canale tornato panamense nel 1999",
+      "health": "sanità pubblica con forte ruolo privato",
+      "education": "scuola pubblica con obbligo di 6 anni",
+      "military": {
+        "conscription": "nessuna leva: forze di polizia e servizio nazionale",
+        "strength": "circa 12.000 uomini di forze di sicurezza",
+        "nuclear": "nessun arsenale nucleare; basi USA cedute nel 1999",
+        "airbases": [
+          "Tocumen",
+          "Howard (ex USAF, ceduta nel 1999)"
+        ],
+        "defenceSpendingPctGdp": "spesa per la sicurezza intorno al 2% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 500 km di autostrade con il corridoio Panamericano",
+        "railways": "nessuna ferrovia transistmica attiva per passeggeri",
+        "seaPorts": [
+          "Balboa",
+          "Cristóbal",
+          "Colón"
+        ],
+        "airports": [
+          "Panama City Tocumen"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "gestione del canale e del bacino idrico",
+        "disuguaglianza urbana",
+        "debito e infrastrutture\"]"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "CUB": {
+      "name": "Cuba",
+      "population": "circa 11 milioni",
+      "gdp": "PIL nominale non affidabile, economia pianificata",
+      "publicDebtPctGdp": "debito estero e embargo americano",
+      "growthPct": "crescita modesta, crisi dopo il crollo del blocco sovietico",
+      "currency": "peso cubano",
+      "memberships": "membro ONU e Movimento dei non allineati; repubblica socialista a partito unico, Presidente Fidel Castro; embargo USA dal 1962",
+      "institutions": "membro ONU e Movimento dei non allineati; repubblica socialista a partito unico, Presidente Fidel Castro; embargo USA dal 1962",
+      "health": "sanità pubblica universale con medici all'estero",
+      "education": "sanità pubblica universale con medici all'estero",
+      "military": {
+        "conscription": "leva obbligatoria di 24 mesi",
+        "strength": "circa 60.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare; crisi dei missili 1962",
+        "airbases": [
+          "San Antonio de los Baños",
+          "Holguín"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 3% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 600 km di autostrade, rete in cattivo stato",
+        "railways": "circa 4.000 km di ferrovie, in parte inattive",
+        "seaPorts": [
+          "L'Avana",
+          "Mariel",
+          "Santiago"
+        ],
+        "airports": [
+          "L'Avana José Martí",
+          "Santiago",
+          "Varadero"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "scuola pubblica con obbligo fino a 15 anni, alfabetizzazione alta",
+        "embargo e scarsità di valuta",
+        "abitazioni e trasporti",
+        "impianti energetici obsoleti"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "KGZ": {
+      "name": "Kirghizistan",
+      "population": "circa 4,9 milioni",
+      "gdp": "PIL nominale intorno a 1,4–1,6 miliardi di dollari",
+      "publicDebtPctGdp": "debito pubblico intorno al 90% del PIL",
+      "growthPct": "crescita del 2000 intorno al +5%",
+      "currency": "som",
+      "memberships": "membro ONU, OSCE, CSI e Organizzazione di Shangai; repubblica presidenziale, Presidente Askar Akayev",
+      "institutions": "membro ONU, OSCE, CSI e Organizzazione di Shangai; repubblica presidenziale, Presidente Askar Akayev",
+      "health": "debito estero elevato",
+      "education": "Osh\"],\"spesa per la difesa intorno al 2% del PIL\",\"sanità pubblica in difficoltà dopo il 1991\",\"scuola pubblica con obbligo di 9 anni; università statali\",[\"paese senza sbocco al mare e montuoso",
+      "military": {
+        "conscription": "leva obbligatoria di 18 mesi",
+        "strength": "circa 12.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare",
+        "airbases": [
+          "Kant (base russa)",
+          "Bishkek"
+        ],
+        "defenceSpendingPctGdp": "Osh\"],\"spesa per la difesa intorno al 2% del PIL\",\"sanità pubblica in difficoltà dopo il 1991\",\"scuola pubblica con obbligo di 9 anni; università statali\",[\"paese senza sbocco al mare e montuoso"
+      },
+      "infrastructure": {
+        "motorways": "poche strade asfaltate, collegamenti montani",
+        "railways": "circa 400 km di ferrovie, scartamento largo",
+        "seaPorts": [],
+        "airports": [
+          "Bishkek",
+          "Osh"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "debito estero elevato",
+        "transizione post-sovietica\"]"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    },
+    "TKM": {
+      "name": "Turkmenistan",
+      "population": "circa 4,5 milioni",
+      "gdp": "PIL nominale intorno a 2,9–3,5 miliardi di dollari (gas)",
+      "publicDebtPctGdp": "debito pubblico estero limitato",
+      "growthPct": "crescita del 2000 intorno al +18% per le esportazioni di gas",
+      "currency": "manat",
+      "memberships": "membro ONU, OSCE e CSI; repubblica presidenziale con regime di Saparmurat Nijazov; neutralità riconosciuta dall'ONU nel 1995",
+      "institutions": "membro ONU, OSCE e CSI; repubblica presidenziale con regime di Saparmurat Nijazov; neutralità riconosciuta dall'ONU nel 1995",
+      "health": "sanità pubblica in forte contrazione",
+      "education": "scuola pubblica con obbligo di 9 anni, istruzione in contrazione",
+      "military": {
+        "conscription": "leva obbligatoria di 18 mesi",
+        "strength": "circa 25.000 uomini in armi",
+        "nuclear": "nessun arsenale nucleare; neutralità dichiarata",
+        "airbases": [
+          "Mary",
+          "Ashgabat"
+        ],
+        "defenceSpendingPctGdp": "spesa per la difesa intorno al 3% del PIL"
+      },
+      "infrastructure": {
+        "motorways": "circa 500 km di strade principali, rete scarsa",
+        "railways": "circa 2.500 km di ferrovie, scartamento largo",
+        "seaPorts": [
+          "Turkmenbashi (Caspio)"
+        ],
+        "airports": [
+          "Ashgabat",
+          "Turkmenbashi",
+          "Mary"
+        ],
+        "energy": "fonti e importazioni coerenti con il 2000",
+        "digital": "telefonia GSM diffusa, internet su doppino"
+      },
+      "knownBottlenecks": [
+        "paese senza sbocco al mare",
+        "dipendenza dal gas e dal transito russo",
+        "siccità e acqua del Karakum\"]"
+      ],
+      "sources": [
+        "World Bank, World Development Indicators 2000",
+        "CIA, The World Factbook 2000",
+        "SIPRI Yearbook 2000",
+        "statistiche nazionali e annuari dei trasporti 2000"
+      ]
+    }
+  },
+  "pending": [
+    "ABW",
+    "AFG",
+    "AGO",
+    "AIA",
+    "ALD",
+    "AND",
+    "ARM",
+    "ASM",
+    "ATF",
+    "ATG",
+    "BDI",
+    "BEN",
+    "BFA",
+    "BHR",
+    "BHS",
+    "BLZ",
+    "BMU",
+    "BOL",
+    "BRB",
+    "BRN",
+    "BTN",
+    "BWA",
+    "CAF",
+    "CHL",
+    "CIV",
+    "CMR",
+    "COD",
+    "COG",
+    "COK",
+    "COL",
+    "COM",
+    "CPV",
+    "CYN",
+    "CYP",
+    "DJI",
+    "DMA",
+    "DOM",
+    "DZA",
+    "ECU",
+    "ERI",
+    "ETH",
+    "FJI",
+    "FLK",
+    "FRO",
+    "FSM",
+    "GAB",
+    "GGY",
+    "GHA",
+    "GIN",
+    "GMB",
+    "GNB",
+    "GNQ",
+    "GRD",
+    "GRL",
+    "GTM",
+    "GUM",
+    "GUY",
+    "HKG",
+    "HND",
+    "HTI",
+    "IDN",
+    "IMN",
+    "IOA",
+    "IOT",
+    "JAM",
+    "JEY",
+    "KEN",
+    "KHM",
+    "KIR",
+    "KNA",
+    "LAO",
+    "LBN",
+    "LBR",
+    "LBY",
+    "LCA",
+    "LIE",
+    "LSO",
+    "MAR",
+    "MDG",
+    "MHL",
+    "MLI",
+    "MMR",
+    "MNP",
+    "MOZ",
+    "MRT",
+    "MUS",
+    "MWI",
+    "NAM",
+    "NCL",
+    "NER",
+    "NGA",
+    "NIC",
+    "NRU",
+    "OMN",
+    "PCN",
+    "PER",
+    "PLW",
+    "PNG",
+    "PRI",
+    "PRK",
+    "PRY",
+    "PSE",
+    "PYF",
+    "QAT",
+    "RWA",
+    "SAH",
+    "SDN",
+    "SEN",
+    "SGS",
+    "SHN",
+    "SLE",
+    "SLV",
+    "SMR",
+    "SOL",
+    "SOM",
+    "SPM",
+    "STP",
+    "SUR",
+    "SWZ",
+    "SYC",
+    "SYR",
+    "TCD",
+    "TGO",
+    "TJK",
+    "TON",
+    "TTO",
+    "TUN",
+    "TWN",
+    "TZA",
+    "UGA",
+    "URY",
+    "VCT",
+    "VEN",
+    "VUT",
+    "WLF",
+    "WSM",
+    "YEM",
+    "ZMB",
+    "ZWE"
+  ]
+}
