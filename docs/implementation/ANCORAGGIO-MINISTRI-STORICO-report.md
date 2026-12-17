@@ -13,8 +13,9 @@ Base `4cde9b71`. Nessuna modifica a concept, cinque moduli, meccaniche o salvata
 ## Copertura per scenario (scelta: tutte le nazioni giocabili, in blocchi)
 
 - Millennium Dawn ha **217 nazioni giocabili** su 226 entità della mappa.
-- **Blocco 1 (questo commit): 14 documentate** — Italia, Germania, Stati Uniti, Russia, Cina, Francia, Regno Unito, Giappone, India, Brasile, Canada, Spagna, Polonia, Turchia.
-- Le altre **203** sono elencate in `pending` nella scheda: il contesto dei ministri dichiara che la scheda manca e vieta di inventare fatti.
+- **Blocco 1: 14 documentate** — Italia, Germania, Stati Uniti, Russia, Cina, Francia, Regno Unito, Giappone, India, Brasile, Canada, Spagna, Polonia, Turchia.
+- **Blocco 2: +24 documentate** — Svezia, Norvegia, Danimarca, Finlandia, Paesi Bassi, Belgio, Svizzera, Austria, Portogallo, Grecia, Irlanda, Repubblica Ceca, Ungheria, Romania, Bulgaria, Croazia, Ucraina, Lituania, Lettonia, Estonia, Egitto, Sudafrica, Argentina, Corea del Sud.
+- Le altre **179** sono elencate in `pending` nella scheda: il contesto dei ministri dichiara che la scheda manca e vieta di inventare fatti.
 - Il test di copertura confronta la scheda con `map-identity.json`: ogni nazione giocabile deve essere **documentata o in attesa**, senza sovrapposizioni né silenzi. Chi aggiunge una nazione deve toglierla da `pending`, e chi la toglie senza sostituirla fa fallire il test.
 
 ## Verifica
@@ -25,7 +26,7 @@ Base `4cde9b71`. Nessuna modifica a concept, cinque moduli, meccaniche o salvata
 
 ## Limiti dichiarati
 
-- Restano **203 nazioni in attesa** (blocchi successivi): ricevono un contesto che dichiara l'assenza e vieta di inventare fatti. Le cifre delle schede sono ordini di grandezza coerenti al 2000, non misure puntuali; ogni blocco va autorato con fonti, non generato.
+- Restano **179 nazioni in attesa** (dopo i blocchi 1–2) (blocchi successivi): ricevono un contesto che dichiara l'assenza e vieta di inventare fatti. Le cifre delle schede sono ordini di grandezza coerenti al 2000, non misure puntuali; ogni blocco va autorato con fonti, non generato.
 - Il controllo di coerenza è sul **contesto** e sulla regola, non su una generazione reale del modello: un test che dipendesse dal provider sarebbe instabile. La verifica con domande reali ai ministri resta un collaudo manuale.
 - Il tetto di token del test JEV-W3 è passato da 5000 a 6000 perché la scheda aggiunge ~620 token di fatti; il prompt resta limitato e non contiene la cronologia.
 - Nessun deployment in questa fase.
