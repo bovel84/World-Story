@@ -16,6 +16,8 @@ import { z } from 'zod';
 
 const text = z.string().min(1).max(600);
 const list = z.array(z.string().min(1).max(120)).max(30);
+const names = z.array(z.string().min(1).max(40)).max(30);
+const notes = z.array(z.string().min(1).max(90)).max(12);
 
 const countrySchema = z.object({
   name: z.string().min(1).max(80),
@@ -32,18 +34,18 @@ const countrySchema = z.object({
     conscription: text,
     strength: text,
     nuclear: text,
-    airbases: list,
+    airbases: names,
     defenceSpendingPctGdp: text,
   }),
   infrastructure: z.object({
     motorways: text,
     railways: text,
-    seaPorts: list,
-    airports: list,
+    seaPorts: names,
+    airports: names,
     energy: text,
     digital: text,
   }),
-  knownBottlenecks: list,
+  knownBottlenecks: notes,
   sources: list,
 });
 
@@ -53,6 +55,8 @@ const sheetSchema = z.object({
   asOf: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   provenance: z.string().min(1).max(600),
   countries: z.record(z.string().min(2).max(12), countrySchema),
+  /** Codici giocabili non ancora documentati: dichiarati, mai inventati. */
+  pending: z.array(z.string().min(2).max(12)).max(400).default([]),
 });
 
 export type HistoricalCountry = z.infer<typeof countrySchema>;
@@ -74,6 +78,10 @@ export function loadHistoricalSheet(scenarioDirectory: string): HistoricalSheet 
   }
   cache.set(file, parsed);
   return parsed;
+}
+
+export function historicalSheetCoverage(sheet: HistoricalSheet | null): { documented: number; pending: number } {
+  return { documented: sheet ? Object.keys(sheet.countries).length : 0, pending: sheet?.pending.length ?? 0 };
 }
 
 export function historicalSheetFor(sheet: HistoricalSheet | null, polityId: string | null | undefined): HistoricalCountry | null {

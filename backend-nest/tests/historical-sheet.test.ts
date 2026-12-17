@@ -27,6 +27,18 @@ describe('Scheda storica di scenario', () => {
     expect(italy?.health).toMatch(/833\/1978|1978/);
     expect(historicalSheetFor(sheet, 'DEU')?.infrastructure.airports).toContain('Francoforte');
     expect(sheet?.provenance).toMatch(/storici/i);
+    // Copertura per scenario: ogni nazione giocabile è documentata o dichiarata
+    // in attesa; nessuna terza possibilità, nessun silenzio.
+    const map = JSON.parse(require('node:fs').readFileSync(path.join(PRESET, 'map-identity.json'), 'utf8'));
+    const playable = Object.entries(map.entities as Record<string, { playable?: boolean }>)
+      .filter(([, value]) => value.playable === true).map(([code]) => code).sort();
+    const documented = Object.keys(sheet?.countries ?? {});
+    expect(documented).toContain('ITA');
+    expect(documented).toContain('USA');
+    expect(new Set([...documented, ...(sheet?.pending ?? [])]).size).toBe(playable.length);
+    expect([...documented, ...(sheet?.pending ?? [])].sort()).toEqual(playable);
+    expect(documented.filter(code => (sheet?.pending ?? []).includes(code))).toEqual([]);
+    expect(sheet?.pending.length).toBeLessThanOrEqual(playable.length);
   });
 
   it('una scheda assente non inventa nulla e lo dichiara', () => {

@@ -10,6 +10,13 @@ Base `4cde9b71`. Nessuna modifica a concept, cinque moduli, meccaniche o salvata
 - **Porti derivati esclusi**: le infrastrutture generate dalla capacità nazionale (`metadata.derivedFrom = national_capacity`, id `derived-*`) non vengono più presentate come impianti nominati nel contesto dei ministri. Se un fatto di infrastruttura è interamente derivato, il campo sparisce dal registro fattuale passato al ministro.
 - **Contesto**: la scheda entra nel contesto ministeriale (chat e streaming, apertura e sedute) insieme alla baseline storica narrativa. Se lo scenario non ha scheda, il contesto lo dichiara e vieta di inventare.
 
+## Copertura per scenario (scelta: tutte le nazioni giocabili, in blocchi)
+
+- Millennium Dawn ha **217 nazioni giocabili** su 226 entità della mappa.
+- **Blocco 1 (questo commit): 14 documentate** — Italia, Germania, Stati Uniti, Russia, Cina, Francia, Regno Unito, Giappone, India, Brasile, Canada, Spagna, Polonia, Turchia.
+- Le altre **203** sono elencate in `pending` nella scheda: il contesto dei ministri dichiara che la scheda manca e vieta di inventare fatti.
+- Il test di copertura confronta la scheda con `map-identity.json`: ogni nazione giocabile deve essere **documentata o in attesa**, senza sovrapposizioni né silenzi. Chi aggiunge una nazione deve toglierla da `pending`, e chi la toglie senza sostituirla fa fallire il test.
+
 ## Verifica
 
 - Nuovo test di coerenza storica (`backend-nest/tests/historical-coherence.test.ts`): sei domande sonda (infrastrutture, forze armate, sanità, scuola, economia per l'Italia; infrastrutture e difesa per la Germania). Verifica che i fatti chiave siano nel contesto (6.400 km di autostrade, 16.000 km FS, Genova/Trieste/Fiumicino/Malpensa, leva 10 mesi e legge 331/2000, basi di Pratica di Mare/Sigonella/Aviano, SSN 833/1978, ~57 milioni, debito ~109%, crescita ~3,5–4%, Germania ~82 milioni, Autobahn, Wehrpflicht, Francoforte, Amburgo) e che le frasi di inesistenza da registro vuoto siano riconosciute come errore. Le risposte corrette non ne contengono.
@@ -18,7 +25,7 @@ Base `4cde9b71`. Nessuna modifica a concept, cinque moduli, meccaniche o salvata
 
 ## Limiti dichiarati
 
-- La scheda è autorata per **Italia e Germania**; le altre nazioni di Millennium Dawn ricevono un contesto che dichiara l'assenza e vieta di inventare fatti. Coprirle richiede fonti verificabili, non generazione automatica.
+- Restano **203 nazioni in attesa** (blocchi successivi): ricevono un contesto che dichiara l'assenza e vieta di inventare fatti. Le cifre delle schede sono ordini di grandezza coerenti al 2000, non misure puntuali; ogni blocco va autorato con fonti, non generato.
 - Il controllo di coerenza è sul **contesto** e sulla regola, non su una generazione reale del modello: un test che dipendesse dal provider sarebbe instabile. La verifica con domande reali ai ministri resta un collaudo manuale.
 - Il tetto di token del test JEV-W3 è passato da 5000 a 6000 perché la scheda aggiunge ~620 token di fatti; il prompt resta limitato e non contiene la cronologia.
 - Nessun deployment in questa fase.
